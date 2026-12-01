@@ -69,7 +69,7 @@ if(device!=='desktop'){
 await page.getByText('正在首次同步…').waitFor();
 await page.getByRole('alert').filter({hasText:'样本暂时无法同步'}).waitFor();
 await page.getByRole('button',{name:'重试同步',exact:true}).click();
-await page.getByRole('button',{name:'1 个日程没有地点'}).click();
+await page.getByRole('button',{name:'补全地点（1）'}).click();
 await page.getByRole('button',{name:/会场乙.*测试路/}).click();
 const retry=page.getByRole('button',{name:'重试路线',exact:true});await retry.waitFor();
 await context.setOffline(true);
@@ -97,7 +97,7 @@ syncError='';payload=[];await page.reload();await page.getByText('已同步 · �
   payload=events;
   await page.evaluate(()=>localStorage.setItem('wayline.businessTrips.google:owner',JSON.stringify({home:'苏州',boundaries:{}})));
   await page.reload();
-  await page.getByRole('button',{name:'1 个日程没有地点'}).click();
+  await page.getByRole('button',{name:'补全地点（1）'}).click();
   await page.getByRole('button',{name:'是',exact:true}).click();
   await page.locator('.today-stop').nth(1).waitFor();
   await page.locator('[data-library-destination="business-trips"]').click();

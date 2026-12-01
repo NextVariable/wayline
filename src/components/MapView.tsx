@@ -48,6 +48,13 @@ interface FootprintMap {
 
 function mapPadding(detail: boolean) {
   const mobile = window.matchMedia("(max-width:700px)").matches;
+  // In the docked workspace the map already excludes the rail and the mobile timeline.
+  const viewport = document.querySelector<HTMLElement>(".unified-workspace > .workspace-map");
+  if (viewport) {
+    const x = Math.min(42, Math.floor(viewport.clientWidth / 8));
+    const y = Math.min(34, Math.floor(viewport.clientHeight / 8));
+    return {top:y, bottom:y, left:x, right:x};
+  }
   const header = document.querySelector<HTMLElement>(".workspace-header");
   const railInset = header ? parseFloat(getComputedStyle(header).left) || 24 : 24;
   const railWidth =
@@ -1029,7 +1036,7 @@ export function MapView({
 
   const overviewFit = useRef("");
   const hasSelectedPlace = !!selectedPlace;
-  const overviewKey = JSON.stringify(places.map((p) => [p.type, p.id, p.lat, p.lng]));
+  const overviewKey = JSON.stringify(places.map((p) => [p.type, p.id, p.lng, p.lat]));
   useEffect(() => {
     const map = mapRef.current,
       AMap = amapRef.current;

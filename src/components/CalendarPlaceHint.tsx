@@ -63,7 +63,7 @@ export function CalendarPlaceHint({ pending, onConfirm, onAccept, onReject, onIg
   return <section className={`calendar-place-hint${open ? " is-open" : ""}`} aria-label="没有地点的日程"
       onKeyDown={event=>{ if (event.key==="Escape" && open) { event.stopPropagation(); setOpen(false); toggle.current?.focus(); } }}>
     <button type="button" ref={toggle} className="calendar-hint-toggle" aria-expanded={open} onClick={() => setOpen(v => !v)}>
-      <MapPin size={15} aria-hidden="true" />{pending.length} 个日程没有地点
+      <MapPin size={15} aria-hidden="true" />补全地点（{pending.length}）
     </button>
     {open && <ul className="calendar-hint-list">
       {pending.map(e => {

@@ -129,7 +129,7 @@ export function RouteLeg({
             </div>}
             {plan?.bufferPending && <small>车站或机场的预留为建议值，需要确认。</small>}
           </details>}
-          {risk && !plan?.advice && <p className="leg-risk">{risk.basis}</p>}
+          {!failed && risk && !plan?.advice && <p className="leg-risk">{risk.basis}</p>}
           {!failed && plan?.advice && !["sufficient","tight"].includes(plan.status) &&
             <p className="leg-advice" data-bad={plan.status === "insufficient"}>{plan.advice}</p>}
           {note}
@@ -138,7 +138,7 @@ export function RouteLeg({
             {source}{observedAt ? ` · ${clock.format(new Date(observedAt))} 查询` : ""}
           </p>}
           <div className="leg-actions">
-            <button type="button" className="text-action" onClick={onRetry}>刷新路线</button>
+            {!failed && <button type="button" className="text-action" onClick={onRetry}>刷新路线</button>}
             {navigation && !readDemoMode() && <a className="leg-nav" href={navigation.href} target={navigation.target} rel="noopener noreferrer"
               onClick={onNavigate}><Navigation size={13} aria-hidden="true" />查看计划路线</a>}
           </div>

@@ -2049,7 +2049,7 @@ export default function App() {
           onChooseMode={chooseTodayMode}
           onRetry={() => setRetryTodayRoutes(count => count + 1)}
           conflicts={todayConflicts}
-          actions={todayActions}
+          actions={todayActions.filter(action => !todaySegments.some(segment => !segment.result && segment.risk && action.riskIds.includes(segment.risk.id) && segment.risk.type === "commute-time"))}
           onAction={runAction}
           now={demoActive ? demoNow : clockNow}
           onCompare={setCompareLeg}
