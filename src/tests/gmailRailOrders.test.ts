@@ -210,3 +210,17 @@ it("uses only the replacement itinerary in an authenticated railway amendment no
   expect(collectRailOrders([before,notice,refund],now).orders).toEqual([]);
   expect(parseRailMessage(mail("改签申请尚未确认", {subject:"网上购票系统-用户改签通知"})).kind).toBe("review");
 });
+
+it("retains the last read after reconnect and a failed retry without broadening the query", async () => {
+  const { service, fetcher, advance } = setup();
+  const token = { access_token: "test", refresh_token: "test", expires_in: 3600 };
+  await service.connect("owner", token);
+  const saved = await service.sync("owner");
+  await service.connect("owner", token);
+  advance(61_000);
+  fetcher.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+  await expect(service.sync("owner")).rejects.toThrow("上次结果已保留");
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(fetcher.mock.calls.at(-2)?.[0]);
+  expect(await service.status("owner")).toMatchObject({orders:saved.orders,lastSync:saved.lastSync});
+  expect(await service.sync("owner")).toMatchObject({orders:saved.orders});
+});

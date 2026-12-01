@@ -39,7 +39,7 @@ export function GoogleCalendarConnection({ connection, demo = false }: { connect
     </div>
     {!status && !error && <p className="field-help" role="status">正在检查连接…</p>}
     {status?.configured === false && <p className="field-help">{demo ? "示例空间不读取日历。" : "此网站还无法连接 Google 日历。你可以先导入日历文件。"}</p>}
-    {status?.configured && !status.connected && <p className="field-help">未连接。连接后可选择要同步的日历。</p>}
+    {status?.configured && !status.connected && <p className="field-help">当前空间还未连接日历。连接后可选择需要的日历。</p>}
     {status?.connected && <>
       <div className="google-sync-state">
         <span role="status">{syncLabel}</span>

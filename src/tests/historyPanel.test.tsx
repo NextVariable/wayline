@@ -64,3 +64,12 @@ it("offers every month represented in a cross-month trip", () => {
   expect(markup).toContain('value="2026-10"');
   expect(markup).toContain('value="2026-11"');
 });
+
+it("shows a past mailbox booking even when there are no calendar trips", () => {
+  const markup = renderToStaticMarkup(<HistoryPanel trips={[]} looseOrders={[{id:"ticket",kind:"rail",source:"Gmail",number:"G123",start:"2026-11-28T09:00:00+08:00",to:{name:"上海站",city:"上海"}}]}
+    mapIndices={{}} onTrip={noop} onBack={noop} onEvent={noop} onOverview={noop} onSchedule={noop}/>);
+  expect(markup).toContain("未关联行程的订单");
+  expect(markup).toContain("G123");
+  expect(markup).toContain('value="2026-11"');
+  expect(markup).not.toContain("过去的行程会出现在这里");
+});

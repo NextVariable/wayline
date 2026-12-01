@@ -6,7 +6,10 @@ import type { BusinessTrip } from "../lib/businessTrips";
 import { localDateKey } from "../lib/todayMap";
 import { TripBookingRow } from "./TripBookingRow";
 
+import type { TripBooking } from "../lib/businessOrders";
+
 interface Props {
+  looseOrders?: TripBooking[];
   unified?: boolean;
   trips: BusinessTrip[];
   selected?: BusinessTrip;
@@ -33,14 +36,17 @@ const rangeLabel = (trip: BusinessTrip) => {
 const dayOf = (start: string) => start.length === 10 ? start : localDateKey(start);
 
 /** 有限深度的历史工作台：只回看已经过去的计划安排，不表示实际到访。 */
-export function HistoryPanel({ unified = false, trips, selected, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
+export function HistoryPanel({ unified = false, trips, looseOrders = [], selected, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
   const panel = usePanelFocus(true);
   const [cityFilter, setCityFilter] = useState("all");
   const [monthFilter, setMonthFilter] = useState("all");
-  const cities = useMemo(() => [...new Set(trips.flatMap(trip => trip.cities))].sort(), [trips]);
-  const monthsList = useMemo(() => [...new Set(trips.flatMap(trip => trip.days.map(day => day.date.slice(0, 7))))].sort((a, b) => b.localeCompare(a)), [trips]);
+  const cities = useMemo(() => [...new Set([...trips.flatMap(trip => trip.cities), ...looseOrders.flatMap(order => [order.from?.city, order.to.city].filter((city): city is string => !!city))])].sort(), [trips, looseOrders]);
+  const monthsList = useMemo(() => [...new Set([...trips.flatMap(trip => trip.days.map(day => day.date.slice(0, 7))), ...looseOrders.map(order => dayOf(order.start).slice(0, 7))])].sort((a, b) => b.localeCompare(a)), [trips, looseOrders]);
   const visible = useMemo(() => trips.filter(trip => (cityFilter === "all" || trip.cities.includes(cityFilter)) &&
     (monthFilter === "all" || trip.days.some(day => day.date.startsWith(monthFilter)))), [trips, cityFilter, monthFilter]);
+  const visibleOrders = looseOrders.filter(order =>
+    (monthFilter === "all" || dayOf(order.start).startsWith(monthFilter)) &&
+    (cityFilter === "all" || order.from?.city === cityFilter || order.to.city === cityFilter));
   const rowsByDay = new Map<string, Trip["timeline"]>();
   if (selected) for (const row of timeline ?? selected.days.flatMap(day => day.events.map(event => ({ kind: "event" as const, event })))) {
     const date = dayOf(row.kind === "event" ? row.event.start : row.booking.start);
@@ -93,7 +99,7 @@ export function HistoryPanel({ unified = false, trips, selected, selectedEventId
         </>
       ) : (
         <>
-          {!!trips.length && <div className="history-filters" role="group" aria-label="历史筛选">
+          {(!!trips.length || !!looseOrders.length) && <div className="history-filters" role="group" aria-label="历史筛选">
             <label>城市<select value={cityFilter} onChange={event => setCityFilter(event.target.value)}>
               <option value="all">全部城市</option>
               {cities.map(city => <option key={city} value={city}>{city}</option>)}
@@ -103,8 +109,8 @@ export function HistoryPanel({ unified = false, trips, selected, selectedEventId
               {monthsList.map(month => <option key={month} value={month}>{month.replace("-", " 年 ")} 月</option>)}
             </select></label>
           </div>}
-          {!trips.length && <p className="field-help">过去的行程会出现在这里。</p>}
-          {!!trips.length && !visible.length && <p className="field-help">没有符合筛选条件的历史行程。</p>}
+          {!trips.length && !looseOrders.length && <p className="field-help">过去的行程会出现在这里。</p>}
+          {!!trips.length && !visible.length && !visibleOrders.length && <p className="field-help">没有符合筛选条件的历史行程。</p>}
           <ul className="business-trip-list">{groupByMonth(visible).map(([month, group]) => (
             <li key={month} className="history-month">
               <h2>{months.format(new Date(group[0].days[0].date + "T12:00:00"))}</h2>
@@ -121,6 +127,13 @@ export function HistoryPanel({ unified = false, trips, selected, selectedEventId
               ))}</ul>
             </li>
           ))}</ul>
+          {!!visibleOrders.length && <section aria-label="未关联行程的订单">
+            <h2>未关联行程的订单</h2>
+            {visibleOrders.map(order => <div key={order.id}>
+              <time dateTime={order.start}>{dayOf(order.start)}</time>
+              <ol className="wayline-timeline trip-timeline"><TripBookingRow order={order} now={now} /></ol>
+            </div>)}
+          </section>}
         </>
       )}
     </section>

@@ -967,6 +967,13 @@ export default function App() {
   [calendarEvents, userPlaces, mailbox, bookingCities]);
   const historyPlans = useMemo(() => assignTripBookings(pastTrips, businessHome, historyBookings),
     [pastTrips, businessHome, historyBookings]);
+  const pastUnassignedOrders = useMemo(() => {
+    const assigned = new Set([...historyPlans.values(), ...bookingPlan.values()].flatMap(plan =>
+      [...plan.legs, ...plan.nights].flatMap(part => part.orders.map(order => order.id))));
+    return historyBookings.filter(order => !assigned.has(order.id) &&
+      localDateKey(order.end || order.start) < effectiveTodayKey)
+      .sort((a, b) => b.start.localeCompare(a.start));
+  }, [historyPlans, bookingPlan, historyBookings, effectiveTodayKey]);
   const selectedHistoryTrip = historySelection?.owner === activeUser.id
     ? pastTrips.find(trip => trip.id === historySelection.id) : undefined;
   const historyTimeline = selectedHistoryTrip
@@ -2141,6 +2148,7 @@ export default function App() {
       {activeOverlay === "history" && <HistoryPanel
         unified={unifiedWorkspace}
         trips={pastTrips}
+        looseOrders={pastUnassignedOrders}
         selected={selectedHistoryTrip}
         selectedEventIds={selectedPlace?.calendarEventIds}
         mapIndices={historyMapIndices}

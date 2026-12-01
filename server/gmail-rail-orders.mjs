@@ -226,7 +226,8 @@ export function createGmailOrders({ vault, fetcher, now, env }) {
     if (!refresh) throw error(400, 'Google 未提供持续读取权限，请重新授权 Gmail');
     await save(id, {
       token: { access: token.access_token, refresh, expiresAt: now() + Number(token.expires_in || 3600) * 1000 },
-      messages: {}, lastSync: null, partial: false, fullSync:previous?.fullSync === true,
+      messages: previous?.messages ?? {}, lastSync: previous?.lastSync ?? null, partial: previous?.partial ?? false,
+      parserVersion:previous?.parserVersion, fullSync:previous?.fullSync === true,
     }, previous);
   }
 
@@ -243,8 +244,17 @@ export function createGmailOrders({ vault, fetcher, now, env }) {
 
   async function request(url, options = {}) {
     let res;
-    try { res = await fetcher(url, { ...options, signal: AbortSignal.timeout(10_000) }); }
-    catch { throw error(502, '暂时无法连接 Gmail，请稍后重试'); }
+    const attempts = options.method === 'POST' ? 1 : 2;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        res = await fetcher(url, { ...options, signal: AbortSignal.timeout(10_000) });
+        break;
+      } catch (issue) {
+        if (attempt < attempts) continue;
+        const reason = issue?.name === 'TimeoutError' ? 'Gmail 响应超时' : '暂时无法连接 Gmail';
+        throw error(502, reason + '。上次结果已保留，请稍后点更新。');
+      }
+    }
     if (res.status === 401) throw error(401, 'Gmail 授权已失效，请重新连接');
     if (res.status === 403) throw error(403, 'Gmail API 尚未启用或该账号没有读取权限');
     if (!res.ok) {
