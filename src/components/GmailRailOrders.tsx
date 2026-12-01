@@ -16,6 +16,7 @@ interface Mailbox {
   orders: RailOrder[];
   bookings?: GmailBooking[];
   reviewCount: number;
+  changes?: unknown[];
 }
 
 const departureFormat = new Intl.DateTimeFormat("zh-CN", {
@@ -122,7 +123,7 @@ export function GmailRailOrders({ email, events, demo, onSignIn }: {
       </div>
       {mailbox.connected && !reconnect && <p className="field-help" role="status">{mailbox.lastSync ? "已连接" : "已连接，等待首次读取"}</p>}
       {reconnect && <p className="field-help" role="status">连接已失效，请重新授权。</p>}
-      {mailbox.connected && mailbox.lastSync && <small className="gmail-rail-time" role="status">上次读取 {syncTime.format(mailbox.lastSync)}</small>}
+      {mailbox.connected && mailbox.lastSync && <small className="gmail-rail-time" role="status">上次读取 {syncTime.format(mailbox.lastSync)} · {mailbox.orders.length + (mailbox.bookings?.length ?? 0)} 条订单{mailbox.changes?.length ? ` · ${mailbox.changes.length} 条变更` : ""}</small>}
       {!mailbox.connected && <p className="field-help">Google 会请求邮箱只读权限。Wayline 读取支持来源的车票、航班和住宿确认邮件。</p>}
       {mailbox.connected && <>
         {!!orders.length && <ul className="gmail-rail-list">{orders.map(order => (

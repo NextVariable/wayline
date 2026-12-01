@@ -137,7 +137,7 @@ export function collectMailBookings(messages, now) {
   const changes = messages.filter(row => row?.kind === 'booking-change');
   const bookings = new Map();
   for (const row of [...messages].sort((a,b)=>(a?.receivedAt ?? 0)-(b?.receivedAt ?? 0))) {
-    if (row?.kind !== 'booking' || Date.parse(row.booking.end) < now - DAY) continue;
+    if (row?.kind !== 'booking' || Date.parse(row.booking.end) < now - 90 * DAY) continue;
     if (changes.some(change => change.domain === row.domain && change.receivedAt >= row.receivedAt &&
         (!change.reference || !row.reference || change.reference === row.reference))) continue;
     bookings.set(row.booking.id, row.booking);
@@ -157,7 +157,7 @@ export function collectRailOrders(messages, now, { includePast = false } = {}) {
       continue;
     }
     for (const order of row.journeys) {
-      if (includePast || Date.parse(order.departAt) >= now - DAY) orders.set(order.id, order);
+      if (includePast || Date.parse(order.departAt) >= now - 90 * DAY) orders.set(order.id, order);
     }
   }
   return { orders: [...orders.values()].sort((a, b) => a.departAt.localeCompare(b.departAt)), reviewCount };
@@ -179,7 +179,7 @@ export function collectBookingChanges(messages, now) {
       from:journey.origin, to:journey.destination,
     }));
     for (const booking of historical) {
-      if (Date.parse(booking.end ?? booking.start) < now - DAY) continue;
+      if (Date.parse(booking.end ?? booking.start) < now - 90 * DAY) continue;
       const matchingReference = !!notice.reference && notice.reference === row.reference &&
         (row.kind !== 'confirmed' || row.journeys.length === 1);
       const state = matchingReference ? notice.state ?? 'review' : 'review';

@@ -283,3 +283,34 @@ it("returns verified route numbers even when the model rewrites them", async () 
   expect(result.message).toContain("08:20");
   expect(result.message).not.toContain("一定能准时");
 });
+
+it("keeps imported workspace facts and old replies out of every provider call", async () => {
+  const secret = "private-fixture-291";
+  const fake = provider([
+    { toolCalls: [{ id: "lookup", name: "get_booking_context", arguments: "{}" }] },
+    { content: JSON.stringify({ message: "请查看订单。" }) },
+    { content: JSON.stringify({ items: [{ title: "会议" }] }) },
+  ]);
+  const routes = createAiRoutes({
+    config: config(), provider: fake, proposals: createProposalStore(), services,
+    budget: createAiBudget({ config: config(), store: createMemoryUsageStore() }),
+  });
+  const snapshot = {
+    ...context, revision: secret, activeCity: secret,
+    bookings: [{ id: "b", title: secret, source: "gmail" }],
+    events: [{ ...context.events[0], title: secret, source: "google-calendar" }],
+    trips: [{ id: "t", title: secret }], places: [{id:"p", name:secret}],
+    actions: [{ id:"a", title:secret }], commutes: [{fromEventId:"a",toEventId:"b",status:secret}],
+  };
+  const ask = (question: string) => routes({ route: "/api/ai/copilot", request: {}, body: {
+    owner:"u1", context:snapshot, messages:[{role:"assistant",content:secret},{role:"user",content:question}],
+  }});
+  expect((await ask("已订订单"))?.payload.message).toBe(secret);
+  expect(fake.calls).toHaveLength(0);
+  expect((await ask("帮我安排出行"))?.payload.ok).toBe(true);
+  expect(fake.calls).toHaveLength(2);
+  await routes({ route:"/api/ai/intake", request:{}, body:{ owner:"u1", text:"明天开会",
+    places:[{id:"p",name:secret,city:secret}],activeCity:secret } });
+  expect(fake.calls).toHaveLength(3);
+  expect(JSON.stringify(fake.calls)).not.toContain(secret);
+});

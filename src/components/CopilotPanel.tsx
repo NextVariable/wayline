@@ -76,6 +76,12 @@ export function CopilotPanel({
   const send = async (question = draft) => {
     const text = question.trim();
     if (!text || busy) return;
+    if (seed?.example && text === seed.text) {
+      push({ role: "user", content: text });
+      push({ role: "assistant", content: seed.example });
+      setDraft("");
+      return;
+    }
     if (demo) {
       push({ role: "user", content: text });
       const matchesSeed = seed?.text === text && seed.example;

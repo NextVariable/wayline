@@ -5,6 +5,7 @@
 import { isDemoRequest, demoResponse } from "../demo-guard.mjs";
 import { aiStatusPayload } from "./config.mjs";
 import { ContextError, sanitizeCopilotContext } from "./context.mjs";
+import { shanghaiDay } from "./schemas.mjs";
 import { runCopilot, runIntake } from "./harness.mjs";
 
 const INVALID_MODEL_CODES = new Set(["invalid_output", "empty_result", "empty_input", "invalid_arguments"]);
@@ -45,7 +46,7 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
         provider,
         budget,
         config,
-        input: { owner, text: payload.text, activeCity: payload.activeCity },
+        input: { owner, text: payload.text },
         places,
         now: now(),
       });
@@ -61,13 +62,32 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
           return { status: error.status ?? 400, payload: { ok: false, code: error.code, error: error.message } };
         return { status: 400, payload: { ok: false, code: "invalid_context", error: "上下文格式无效" } };
       }
+      // Workspace snapshots combine calendar, mailbox and local data. Their
+      // provenance is not independently verifiable here. Use them locally only.
+      const latest = Array.isArray(payload.messages) ? payload.messages.at(-1) : null;
+      if (latest?.role !== "user" || typeof latest.content !== "string" || !latest.content.trim())
+        return { status: 422, payload: { ok: false, code: "empty_input" } };
+      const question = latest.content.trim();
+      let localAnswer;
+      if (/通勤风险|时间冲突|来得及|待核对/.test(question))
+        localAnswer = context.actions.map(item => item.problem || item.title).join("；") ||
+          context.commutes.map(item => item.advice).filter(Boolean).join("；") || "暂时没有可核对的通勤提醒。";
+      else if (/订单|已订|预订情况/.test(question))
+        localAnswer = context.bookings.map(item => item.title).filter(Boolean).join("；") || "当前行程还没有关联订单。";
+      else if (/今天.*安排|明天.*安排/.test(question)) {
+        const day = shanghaiDay(now() + (question.includes("明天") ? 86_400_000 : 0));
+        localAnswer = context.events.filter(item => shanghaiDay(Date.parse(item.start)) === day)
+          .map(item => item.title).join("、") || "这一天还没有安排。";
+      }
+      if (localAnswer) return { status: 200, payload: { ok: true, message: localAnswer, trace: [], proposal: null } };
+      const modelContext = sanitizeCopilotContext({}, { owner: "workspace", now: now() });
       const result = await runCopilot({
         provider,
         budget,
         config,
         proposals,
-        input: { owner, messages: payload.messages },
-        context,
+        input: { owner, messages: [latest] },
+        context: { ...modelContext, revision: context.revision },
         services,
         now: now(),
       });

@@ -2007,7 +2007,7 @@ export default function App() {
           syncWarning={!freshness.calendarCurrent && todayStops.some(stop => stop.event.google)}
           onNavigate={rememberLegFocus}
           onExplainAction={copilotStatus.enabled || demoActive ? (action) => {
-            setCopilotSeed({ id: Date.now(), text: `请解释这条提醒：${action.title}`, example: demoActive ? `${action.problem} ${action.nextStep.label}` : undefined });
+            setCopilotSeed({ id: Date.now(), text: "这条提醒是什么意思？", example: `${action.problem} ${action.nextStep.label}` });
             setCopilotOpen(true);
           } : undefined}
           onFocus={id => {
