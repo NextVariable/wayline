@@ -34,7 +34,10 @@ import {
 import { routeCandidates } from "../lib/routeInteractions";
 import { usePanelFocus } from "../lib/usePanelFocus";
 
+export type ScheduleView = "agenda" | "sources" | "import" | "compose" | "intake";
+
 export function ScheduleAssistant({
+  entry = "agenda", onEntryConsumed,
   open,
   calendarEvents = [], onCalendarChange, onCalendarImport, onCalendarRemove, googleCalendar, gmailAccount, onGoogleSignIn,
   activeCity,
@@ -53,6 +56,8 @@ export function ScheduleAssistant({
   onEditSchedule,
 }: {
   open: boolean;
+  entry?: ScheduleView;
+  onEntryConsumed?: () => void;
   calendarEvents?:CalendarEntry[];
   googleCalendar?:GoogleCalendarState;
   gmailAccount?: string;
@@ -77,7 +82,7 @@ export function ScheduleAssistant({
 }) {
   const ref = usePanelFocus(open);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [view, setView] = useState<"agenda" | "sources" | "import" | "compose" | "intake">("agenda");
+  const [view, setView] = useState<ScheduleView>(entry);
   const [notice, setNotice] = useState("");
   const [showPast, setShowPast] = useState(false);
   const screen = editSchedule ? "compose" : view;
@@ -91,6 +96,15 @@ export function ScheduleAssistant({
       else heading.current?.focus({ preventScroll: true });
     });
   };
+  useEffect(() => {
+    if (!open) { setView("agenda"); return; }
+    if (entry === "agenda") return;
+    setView(entry);
+    if (entry === "compose") setDetailsOpen(true);
+    onEntryConsumed?.();
+    const frame = requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [open, entry, onEntryConsumed]);
   const back = () => {
     if (screen === "agenda") { onClose(); return; }
     if (editSchedule) onEditSchedule(null);
@@ -386,7 +400,7 @@ export function ScheduleAssistant({
       }} />}
       {screen === "intake" && <div className="intake-panel">
         <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
-        <p className="intake-sub">写成一段话即可。识别后会逐条列出，修改并确认后才写入日程。</p>
+        <p className="intake-sub">确认识别结果后再保存到日程。</p>
         <textarea
           id="intake-text"
           rows={4}
@@ -636,7 +650,7 @@ export function ScheduleAssistant({
           open={detailsOpen}
           onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
         >
-          <summary>修改地点、日期或类型</summary>
+          <summary>地点、日期和时间</summary>
           <div className="smart-options-body">
             {cityPlaces.length > 0 && (
               <label htmlFor="schedule-place">

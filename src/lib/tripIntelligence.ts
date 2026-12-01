@@ -19,9 +19,9 @@ export function tripTimeline(trip: BusinessTrip, plan: TripPlan): Trip["timeline
   return timeline.sort((left, right) => at(left) - at(right));
 }
 
-export function buildTravelWorkspace({events, settings, day, mailbox, cities, todayKey, dayOf}: {
+export function buildTravelWorkspace({events, settings, day, mailbox, cities, todayKey, selectedDayKey, dayOf}: {
   events:CalendarEvent[]; settings:BusinessTripSettings; day:Date; cities:string[];
-  todayKey?:string; dayOf?:(event:CalendarEvent)=>string;
+  todayKey?:string; selectedDayKey?:string; dayOf?:(event:CalendarEvent)=>string;
   mailbox?:{ orders:RailOrder[]; bookings?:GmailBooking[]; changes?:BookingChange[]; lastSync:number|null };
 }) {
   const bookings = collectTripBookings(events, mailbox?.orders ?? [], mailbox?.bookings ?? [], cities, mailbox?.changes, mailbox?.lastSync);
@@ -47,7 +47,7 @@ export function buildTravelWorkspace({events, settings, day, mailbox, cities, to
     const model:Trip = {...trip,timeline,segments};
     return [trip.id,model] as const;
   }));
-  const todayDay = pickDay(events,day,{todayKey:today,dayOf:keyOf});
+  const todayDay = selectedDayKey ? {dateKey:selectedDayKey,isToday:selectedDayKey===today,nextLabel:undefined} : pickDay(events,day,{todayKey:today,dayOf:keyOf});
   return {home,trips,plans,tripModels,today:todayDay,
     stops:todayDay ? stopsOfDay(events,todayDay.dateKey,keyOf) : [],
     pairs:todayDay ? legPairs(events,todayDay.dateKey,keyOf) : []};

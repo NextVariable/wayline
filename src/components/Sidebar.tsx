@@ -67,6 +67,7 @@ const categoryIcons = {
 
 type Props = {
   todayPanel?: React.ReactNode;
+  unified?: boolean;
   calendarHint?: React.ReactNode;
   demoBanner?: React.ReactNode;
   placeAliases?: Record<string, Place>;
@@ -463,11 +464,11 @@ export function Sidebar(props: Props) {
         
         {guideHome && <div className="guide-library is-library-home">
           <>
-            <nav className="workspace-tabs" aria-label="工作区">
+            {!props.unified && <nav className="workspace-tabs" aria-label="工作区">
               <button type="button" className="is-active" aria-current="page" onClick={props.onHome}>今天</button>
               {props.onOpenBusinessTrips && <button type="button" data-library-destination="business-trips" onClick={props.onOpenBusinessTrips}>行程</button>}
               {props.onOpenHistory && <button type="button" data-library-destination="history" onClick={props.onOpenHistory}>历史</button>}
-            </nav>
+            </nav>}
             {props.todayPanel}
             <nav className="place-home-navigation is-aux" aria-label="地点">
               <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><span>地点搜索与收藏</span><span className="place-count">{scoped.length}</span><ChevronRight size={14}/></button></LibraryHoverEntry>

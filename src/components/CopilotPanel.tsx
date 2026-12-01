@@ -31,6 +31,7 @@ const statusLine = (status: AiStatus, demo: boolean) => {
 
 export function CopilotPanel({
   open,
+  embedded = false,
   onOpenChange,
   status,
   context,
@@ -40,6 +41,7 @@ export function CopilotPanel({
   onApply,
 }: {
   open: boolean;
+  embedded?: boolean;
   onOpenChange: (open: boolean) => void;
   status: AiStatus;
   context: CopilotContext;
@@ -59,8 +61,8 @@ export function CopilotPanel({
   useEffect(() => {
     if (!open) return;
     if (seed) setDraft(seed.text);
-    requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open, seed]);
+    if (!embedded || !matchMedia("(pointer: coarse)").matches) requestAnimationFrame(() => inputRef.current?.focus());
+  }, [open, seed, embedded]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
@@ -131,9 +133,10 @@ export function CopilotPanel({
   };
 
   const close = () => onOpenChange(false);
-  const compact = typeof window !== "undefined" && window.matchMedia("(max-width:700px)").matches;
+  const compact = !embedded && typeof window !== "undefined" && window.matchMedia("(max-width:700px)").matches;
 
   if (!open) {
+    if (embedded) return null;
     return (
       <button
         type="button"
@@ -148,7 +151,7 @@ export function CopilotPanel({
   }
 
   return (
-    <aside className="copilot-panel" aria-label="行程助手" role={compact ? "dialog" : undefined} aria-modal={compact || undefined}
+    <aside className={embedded ? "copilot-panel is-embedded" : "copilot-panel"} aria-label="行程助手" role={compact ? "dialog" : undefined} aria-modal={compact || undefined}
       onKeyDown={event => {
         if (event.key === "Escape") close();
         if (!compact || event.key !== "Tab") return;

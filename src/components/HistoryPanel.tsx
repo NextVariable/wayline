@@ -7,6 +7,7 @@ import { localDateKey } from "../lib/todayMap";
 import { TripBookingRow } from "./TripBookingRow";
 
 interface Props {
+  unified?: boolean;
   trips: BusinessTrip[];
   selected?: BusinessTrip;
   selectedEventIds?: string[];
@@ -32,7 +33,7 @@ const rangeLabel = (trip: BusinessTrip) => {
 const dayOf = (start: string) => start.length === 10 ? start : localDateKey(start);
 
 /** 有限深度的历史工作台：只回看已经过去的计划安排，不表示实际到访。 */
-export function HistoryPanel({ trips, selected, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
+export function HistoryPanel({ unified = false, trips, selected, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
   const panel = usePanelFocus(true);
   const [cityFilter, setCityFilter] = useState("all");
   const [monthFilter, setMonthFilter] = useState("all");
@@ -50,17 +51,17 @@ export function HistoryPanel({ trips, selected, selectedEventIds, mapIndices, ti
   return (
     <section className="workspace-panel business-trips-panel history-panel" ref={panel} aria-label="历史">
       <header className="panel-heading">
-        <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
+        {(selected || !unified) && <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
           <ChevronLeft size={15} aria-hidden="true" />{selected ? "历史" : "今天"}
-        </button>
+        </button>}
         <h1>{selected ? selected.cities.join(" → ") : "历史"}</h1>
         {selected
           ? <button type="button" className="text-action" onClick={onOverview}>全程地图</button>
-          : <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
+          : !unified && <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
       </header>
-      <p className="history-note">
+      {(selected || !unified) && <p className="history-note">
         {selected ? `${rangeLabel(selected)} · 计划行程，未记录实际到访` : "过去的计划安排，可回看日期、地点与订单；不代表实际足迹。"}
-      </p>
+      </p>}
       {selected ? (
         <>
           {[...rowsByDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => (
@@ -102,7 +103,7 @@ export function HistoryPanel({ trips, selected, selectedEventIds, mapIndices, ti
               {monthsList.map(month => <option key={month} value={month}>{month.replace("-", " 年 ")} 月</option>)}
             </select></label>
           </div>}
-          {!trips.length && <p className="field-help">还没有已经过去的行程。历史只保留过去的计划安排。</p>}
+          {!trips.length && <p className="field-help">过去的行程会出现在这里。</p>}
           {!!trips.length && !visible.length && <p className="field-help">没有符合筛选条件的历史行程。</p>}
           <ul className="business-trip-list">{groupByMonth(visible).map(([month, group]) => (
             <li key={month} className="history-month">

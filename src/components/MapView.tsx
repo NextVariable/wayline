@@ -611,6 +611,7 @@ export function MapView({
   todayFocus,
   stayArea,
   demo = false,
+  showMiniMap = true,
 }: {
   city: City;
   places: Place[];
@@ -631,6 +632,7 @@ export function MapView({
   todayFocus?: string | null;
   stayArea?: Place;
   demo?: boolean;
+  showMiniMap?: boolean;
   routeOverview?: boolean;
   routeFitCommand?: number;
   footprint?: FootprintMap;
@@ -1295,7 +1297,7 @@ export function MapView({
         />
       )}
 
-      {!demo&&(mapReady||mapError)&&<ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={mapReady&&!mapError?amapRef.current ?? undefined:undefined} appearance={mode}/>}
+      {showMiniMap&&!demo&&(mapReady||mapError)&&<ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={mapReady&&!mapError?amapRef.current ?? undefined:undefined} appearance={mode}/>}
 
       {/* 加载中 */}
       {!mapReady && !mapError && (

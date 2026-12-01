@@ -6,8 +6,8 @@ import type { CalendarEntry } from "../lib/calendarEvents";
 
 const time = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 type ImportResult = Pick<ReturnType<typeof planCalendarImport>, "added" | "updated" | "duplicates">;
-export const importSummary = ({added, updated, duplicates, skipped}: ImportResult & {skipped: number}) =>
-  `新增 ${added} · 更新 ${updated} · 重复 ${duplicates} · 跳过 ${skipped}`;
+export const importSummary = ({added, updated, duplicates, skipped, failed = 0}: ImportResult & {skipped: number; failed?: number}) =>
+  `新增 ${added} · 更新 ${updated} · 重复 ${duplicates} · 跳过 ${skipped} · 失败 ${failed}`;
 
 export function CalendarImport({existing, onImport, onDone}: {
   existing: CalendarEntry[];
@@ -23,7 +23,8 @@ export function CalendarImport({existing, onImport, onDone}: {
   const [error, setError] = useState("");
   const chosen = preview?.events.filter(event => selected.includes(event.id)) ?? [];
   const plan = planCalendarImport(existing, chosen);
-  const skipped = preview ? preview.skipped + preview.outside + preview.events.length - chosen.length : 0;
+  const failed = preview?.warnings.length ?? 0;
+  const skipped = preview ? Math.max(0, preview.skipped - failed) + preview.outside + preview.events.length - chosen.length : 0;
 
   function read(content: string, {from, through} = range) {
     try {
@@ -73,7 +74,7 @@ export function CalendarImport({existing, onImport, onDone}: {
     {preview && <>
       <p className="field-help" role="status">
         文件中读到 {preview.readCount} 条记录{preview.outside > 0 ? ` · 至少 ${preview.outside} 条在范围外` : ""}
-        <br />{importSummary({...plan, duplicates: plan.duplicates + preview.fileDuplicates, skipped})}
+        <br />{importSummary({...plan, duplicates: plan.duplicates + preview.fileDuplicates, skipped, failed})}
       </p>
       {preview.recurrenceThrough && <p className="field-help">重复日程展开至 {preview.recurrenceThrough}，更远的日期可通过调整范围导入。</p>}
       {preview.events.length > 0 ? <>
@@ -91,7 +92,7 @@ export function CalendarImport({existing, onImport, onDone}: {
         <button type="button" className="primary-action" disabled={plan.changes.length === 0} onClick={() => {
           try {
             const result = onImport(chosen);
-            onDone(chosen, importSummary({...result, duplicates: result.duplicates + preview.fileDuplicates, skipped}));
+            onDone(chosen, importSummary({...result, duplicates: result.duplicates + preview.fileDuplicates, skipped, failed}));
           } catch { setError("保存失败，原记录未改变，请重试"); }
         }}>确认导入</button>
       </> : <p role="status">所选范围内没有可导入日程。</p>}

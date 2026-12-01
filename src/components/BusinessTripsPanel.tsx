@@ -11,6 +11,7 @@ import { TripActions } from "./TripActions";
 import { TripBookingRow } from "./TripBookingRow";
 
 interface Props {
+  unified?: boolean;
   home: string;
   connections?: ReactNode;
   timeline?: Trip["timeline"];
@@ -43,7 +44,7 @@ const rangeLabel = (trip: { days: { date: string }[] }) => {
 };
 const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-export function BusinessTripsPanel({ home, cities, trips, selected, selectedEventIds, mapIndices, onHome, onTrip, onBack, onEvent, onOverview, onBoundary, connections, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
+export function BusinessTripsPanel({ unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, onTrip, onBack, onEvent, onOverview, onBoundary, connections, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
   const panel = usePanelFocus(true);
   const details = useRef<HTMLDetailsElement>(null);
   const showConnections = (segmentId?: string) => {
@@ -65,13 +66,13 @@ export function BusinessTripsPanel({ home, cities, trips, selected, selectedEven
   return (
     <section className="workspace-panel business-trips-panel" ref={panel} aria-label="行程">
       <header className="panel-heading">
-        <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
+        {(selected || !unified) && <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
           <ChevronLeft size={15} aria-hidden="true" />{selected ? "行程" : "今天"}
-        </button>
+        </button>}
         <h1>{selected ? selected.cities.join(" → ") : "行程"}</h1>
         {selected
           ? <button type="button" className="text-action" onClick={onOverview}>全程地图</button>
-          : <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
+          : !unified && <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
       </header>
       {selected && <p className="trip-range">
         {rangeLabel(selected)} · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
