@@ -1449,6 +1449,12 @@ export default function App() {
     setSettingsOpen(false);
     setSidebarOpen(true);
   };
+  const returnToAccount = () => {
+    auxiliaryOrigin.current = [];
+    setShowLocalSpace(false);
+    setActiveOverlay(null);
+    addToast("已返回账号空间，可以查看账号的日程和订单。", "info");
+  };
   const enterDemoWorkspace = (fresh = false) => {
     const now = Date.now();
     if (fresh) resetDemo(now); else enterDemo(now);
@@ -2143,7 +2149,7 @@ export default function App() {
           (place.calendarEventIds ?? []).map(id => [id, index + 1])))}
         onHome={home => {
           if (cityKey(home) === cityKey(businessSettings.home) && (home || !effectiveBusinessSettings.home)) return;
-          saveBusinessSettings({ home, boundaries: {}, inferHome: !!home });
+          saveBusinessSettings({ ...businessSettings, home, boundaries: {}, inferHome: !!home });
           setBusinessSelection(null);
           setSelectedPlace(null);
         }}
@@ -2257,11 +2263,7 @@ export default function App() {
           onUseCloudVersion={() => void workspaceSync.useCloudVersion()}
    onSignIn={() => void account.signIn().catch(error => addToast(error instanceof Error ? error.message : "暂时无法登录，请稍后重试", "error"))}
           onSignOut={() => void account.signOut().catch(() => addToast("退出未完成，请重试", "error"))}
-          onReturnToAccount={() => {
-            auxiliaryOrigin.current = [];
-            setShowLocalSpace(false);
-            setActiveOverlay(null);
-          }}
+          onReturnToAccount={returnToAccount}
           onDemo={() => enterDemoWorkspace()}
           onDeleteAccount={async () => {
             await deleteAccount();
@@ -2292,7 +2294,10 @@ export default function App() {
             }
             if (user.id !== activeUser.id) auxiliaryOrigin.current = [];
             if (accountReady) setShowLocalSpace(true);
-            if (user.id !== activeUser.id) setActiveUser(user);
+            if (user.id !== activeUser.id) {
+              setActiveUser(user);
+              if (accountReady) addToast("正在查看本机空间。账号的安排和连接保存在账号空间。", "info");
+            }
             return true;
           }}
           open={activeOverlay === "account"}
@@ -2315,6 +2320,7 @@ export default function App() {
           calendarEvents={calendarEvents}
           googleCalendar={googleCalendar}
           onGoogleSignIn={account.signIn}
+          onReturnToAccount={signedInUser && activeUser.method !== "google" && !demoActive ? returnToAccount : undefined}
           gmailAccount={activeUser.method === "google" && account.status === "signed-in" ? account.account.email : undefined}
           onCalendarChange={incoming=>commitCalendarEvents(mergeCalendarEntries(calendarCurrent.current.events,incoming))}
           onCalendarImport={incoming => {

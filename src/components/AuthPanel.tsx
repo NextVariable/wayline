@@ -103,7 +103,7 @@ export function AuthPanel({
         {accountStatus === "signed-in" ? <>
           <div className="account-identity"><strong>{accountEmail}</strong>{user.method === "google"
             ? SYNC_LABEL[syncState] && <small role="status">{SYNC_LABEL[syncState]}</small>
-            : <small>当前查看本机空间</small>}</div>
+            : <small>当前查看本机空间 · {user.method === "guest" ? "默认空间" : user.label}</small>}</div>
           {user.method !== "google" && onReturnToAccount && <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>}
           <button type="button" className="text-action account-sign-out" onClick={onSignOut}><LogOut size={15} />退出</button>
  </> : accountStatus === "loading" ? <p className="field-help" role="status">正在确认登录…</p> : <>
@@ -130,7 +130,7 @@ export function AuthPanel({
           finally { setBusy(false); }
         }}>永久删除此账号</button>
       </details>}
-      {spaces.some(space => space.method === "local") && <div className="space-list" aria-label="本机空间">
+      {(user.method === "google" || spaces.some(space => space.method !== "google" && space.id !== "guest")) && <div className="space-list" aria-label="本机空间">
         {spaces.filter(space => space.method !== "google").map((space) => (
           <button
             key={space.id}
@@ -140,7 +140,7 @@ export function AuthPanel({
             }}
           >
             <FolderOpen size={17} />
-            <span>{space.id === "guest" ? "默认空间" : space.label}</span>
+            <span>{space.id === "guest" ? "本机默认空间" : space.label}</span>
             {space.id === user.id && (
               <>
                 <Check size={15} />

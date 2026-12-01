@@ -25,6 +25,7 @@ it('shows the account email, sync state and sign-out when signed in', () => {
   const html = render({accountStatus: 'signed-in', accountEmail: 'a@example.com', syncState: 'idle', user: {id: 'google:abc', label: 'a@example.com', method: 'google'}});
   expect(html).toContain('a@example.com');
   expect(html).toContain('已同步');
+  expect(html).toContain('本机默认空间');
   expect(html).toContain('退出');
   expect(html).not.toContain('用 Google 登录');
   expect(html).not.toContain('资料保存在此浏览器');

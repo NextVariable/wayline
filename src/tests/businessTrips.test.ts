@@ -83,3 +83,18 @@ it("does not attach one booking to two possible trips", () => {
   const plans = assignTripBookings(trips,"苏州",bookings);
   expect([...plans.values()].flatMap(plan=>plan.legs.flatMap(leg=>leg.orders))).toEqual([]);
 });
+
+it("retains a confirmed association while the ticket matches and releases it after a city change", () => {
+  const trips = groupBusinessTrips([event("上午","14","上海","10"), event("下午","14","上海","15")],
+    {...home,boundaries:{下午:"split"}},date);
+  const [order] = collectTripBookings([], [{id:"early",train:"G1",origin:"苏州",destination:"上海虹桥",departAt:"2026-11-14T07:00:00+08:00"}], [], ["上海","苏州"]);
+  const candidates = new Map<string,string[]>();
+  assignTripBookings(trips,"苏州",[order],{},candidates);
+  expect(candidates.get(order.id)).toEqual(trips.map(trip=>trip.id));
+  const choice = {[order.id]:trips[1].id};
+  const attached = assignTripBookings(trips,"苏州",[order],choice);
+  expect(attached.get(trips[1].id)?.legs.flatMap(leg=>leg.orders)).toEqual([order]);
+  const changed = {...order,to:{name:"南京南站",city:"南京"}};
+  const after = assignTripBookings(trips,"苏州",[changed],choice);
+  expect([...after.values()].flatMap(plan=>plan.legs.flatMap(leg=>leg.orders))).toEqual([]);
+});

@@ -39,7 +39,7 @@ export type ScheduleView = "agenda" | "sources" | "import" | "compose" | "intake
 export function ScheduleAssistant({
   entry = "agenda", onEntryConsumed,
   open,
-  calendarEvents = [], onCalendarChange, onCalendarImport, onCalendarRemove, googleCalendar, gmailAccount, onGoogleSignIn,
+  calendarEvents = [], onCalendarChange, onCalendarImport, onCalendarRemove, googleCalendar, gmailAccount, onGoogleSignIn, onReturnToAccount,
   activeCity,
   places,
   contextPlaces,
@@ -61,6 +61,7 @@ export function ScheduleAssistant({
   calendarEvents?:CalendarEntry[];
   googleCalendar?:GoogleCalendarState;
   gmailAccount?: string;
+  onReturnToAccount?: () => void;
   onGoogleSignIn?: () => Promise<unknown>;
   onCalendarChange?:(events:CalendarEntry[])=>void;
   onCalendarImport?: (events: CalendarEntry[]) => {added: number; updated: number; duplicates: number};
@@ -389,7 +390,11 @@ export function ScheduleAssistant({
       </>}
       {screen === "sources" && <div className="schedule-sources">
         {googleCalendar && <GoogleCalendarConnection connection={googleCalendar} demo={owner.startsWith("demo:")} />}
-        <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />
+        {onReturnToAccount ? <section aria-label="账号来源">
+          <strong>当前查看本机空间</strong>
+          <p className="field-help">此处只显示本机空间的日历。账号的日历和 Gmail 订单保存在账号空间。</p>
+          <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>
+        </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}
         {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入 .ics 文件</button>}
       </div>}
       {screen === "import" && onCalendarImport && <CalendarImport existing={calendarEvents} onImport={onCalendarImport} onDone={(imported, summary) => {

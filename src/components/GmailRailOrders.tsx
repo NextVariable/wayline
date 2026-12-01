@@ -45,7 +45,7 @@ export function GmailRailOrders({ email, events, demo, onSignIn }: {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (demo) return;
+    if (demo || !email) return;
     setError("");
     const pending = new AbortController();
     controller.current = pending;
@@ -99,6 +99,7 @@ export function GmailRailOrders({ email, events, demo, onSignIn }: {
   };
 
   const unavailable = demo ? "示例空间不读取邮箱。"
+    : !email ? "登录账号后可以查看这个账号的出行订单。"
     : mailbox?.reason === "google_unavailable" ? "此网站还无法连接 Google 账号。暂时可以从日历导入行程。"
     : mailbox?.reason === "disabled" ? "此网站尚未开放 Gmail 订单同步。仍可从日历查看已有行程。"
     : mailbox?.reason === "sign_in" ? "请先用 Google 账号登录，再连接 Gmail 订单。"
@@ -106,7 +107,7 @@ export function GmailRailOrders({ email, events, demo, onSignIn }: {
   if (unavailable || !mailbox) return <section className="gmail-rail-orders" aria-label="Gmail 订单">
     <div className="calendar-import-heading"><strong><TrainFront size={16} aria-hidden="true" />Gmail 订单</strong></div>
     <p className="field-help" role="status">{unavailable}</p>
-    {mailbox?.reason === "sign_in" && onSignIn && <button type="button" className="text-action" onClick={() => {
+    {!demo && (!email || mailbox?.reason === "sign_in") && onSignIn && <button type="button" className="text-action" onClick={() => {
       void onSignIn().catch(issue => setError(userFacingError(issue, "暂时无法登录，请重试")));
     }}>用 Google 登录</button>}
     {!mailbox && error && <button type="button" className="text-action" onClick={() => setReload(value => value + 1)}>重试检查</button>}
