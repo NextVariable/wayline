@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import type { TravelRisk } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
-import { routeMapLink } from "../lib/navigationLinks";
+import { readDemoMode } from "../lib/demoScope";
+import { destinationNavigation, routeMapLink } from "../lib/navigationLinks";
 import { type TodayLegPair, type TodayStop, type TravelMode } from "../lib/todayMap";
 import { pairDeparture, type LegResult } from "../lib/useTodayLegs";
 import { departureReminder, sourceLabel, type LegAssessment } from "../lib/smartRoutes";
@@ -81,6 +82,9 @@ export function TodayPanel({ heading, stops, segments, loading, focused, onSelec
           const { event, place } = stop;
           const segment = fromEvent.get(event.id);
           const next = event.id === nextStopId;
+          const inbound = next ? segments.find(item => item.pair.to.event.id === event.id) : undefined;
+          const nav = next && !readDemoMode() ? (inbound && !inbound.pair.sameSpot
+            ? routeMapLink(inbound.pair.from.place,place,inbound.mode) : destinationNavigation(place)) : null;
           const subtitle = [
             place.name !== event.title ? place.name : "",
             event.local ? (event.local.origin === "intake" ? "智能录入" : "手动录入") : "",
@@ -103,6 +107,8 @@ export function TodayPanel({ heading, stops, segments, loading, focused, onSelec
                   </span>
                   {subtitle && <small>{subtitle}</small>}
                 </button>
+                {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
+                  target={nav.target} rel="noopener noreferrer" onClick={() => { if (inbound) onNavigate?.(inbound.pair.id); }}>导航 ↗</a>}
               </li>
               {segment && (
                 <li className="timeline-item is-leg">

@@ -69,7 +69,22 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
         return { status: 422, payload: { ok: false, code: "empty_input" } };
       const question = latest.content.trim();
       let localAnswer;
-      if (/通勤风险|时间冲突|来得及|待核对/.test(question))
+      if (/缺.*地点|地点.*(补全|待确认)/.test(question)) {
+        const missing = context.events.filter(event => !event.placeId && !event.stale && !event.allDay);
+        localAnswer = missing.length ? missing.map(event => event.title).join("、") + "。可在今天的安排旁点「补全地点」。" : "当前没有需要补全地点的定时安排。";
+      } else if (/当前出行|这趟出差/.test(question) && !/订单|通勤|多久|冲突/.test(question))
+        localAnswer = context.trips.map(trip => [trip.title,trip.startDate,trip.endDate].join(" · ")).join("；") || "当前还没有归组的出差。";
+      else if (/酒店到会议地点要多久/.test(question))
+        localAnswer = "请在行程中选择酒店和会议之间的路段，核对这两个地点之间的耗时。";
+      else if (/通勤耗时|建议.*出发/.test(question)) {
+        localAnswer = context.commutes.map(leg => {
+          const from = context.events.find(event => event.id === leg.fromEventId);
+          const to = context.events.find(event => event.id === leg.toEventId);
+          if (!from || !to || from.stale || to.stale || leg.pending || leg.routeMinutes == null || !leg.observedAt ||
+              leg.source === "estimate" || leg.observedAt > now() || now() - leg.observedAt > 15 * 60_000) return "";
+          return from.title + " → " + to.title + "，路线约 " + leg.routeMinutes + " 分钟" + (leg.reference ? "（参考）" : "");
+        }).filter(Boolean).join("；") || "当前没有可核对的通勤耗时，请在时间线上查看对应路段。";
+      } else if (/通勤风险|时间冲突|来得及|待核对/.test(question))
         localAnswer = context.actions.map(item => item.problem || item.title).join("；") ||
           context.commutes.map(item => item.advice).filter(Boolean).join("；") || "暂时没有可核对的通勤提醒。";
       else if (/订单|已订|预订情况/.test(question))

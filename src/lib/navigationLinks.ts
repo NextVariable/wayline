@@ -61,6 +61,15 @@ const mapLink = (amap: boolean, href: string, mobile: boolean) => ({
   target: mobile ? undefined : "_blank",
 });
 
+/** Omitting the origin lets AMap ask for the traveller’s departure point. */
+export function destinationNavigation(place: Place, mobile = prefersMapApp()) {
+  if (!usesAmap(place)) return null;
+  const url = new URL("https://uri.amap.com/navigation");
+  const point = routeEndpoint(place, "driving", "to");
+  url.search = new URLSearchParams({to: `${point.lng},${point.lat},${place.name}`, coordinate:"gaode", callnative:mobile ? "1" : "0"}).toString();
+  return mapLink(true,url.toString(),mobile);
+}
+
 export function placeMapLink(place: Place, mobile = prefersMapApp()) {
   const amap = usesAmap(place);
   const url = new URL(amap ? "https://uri.amap.com/marker" : "https://www.google.com/maps/search/");

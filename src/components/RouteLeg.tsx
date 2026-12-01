@@ -84,6 +84,7 @@ export function RouteLeg({
         </button>
         {failed && <button type="button" className="leg-retry" onClick={onRetry}>重试路线</button>}
       </div>
+      {!open && !reminder && plan?.latestDeparture && !sameSpot && <small className="leg-departure">建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</small>}
       {reminder && <p className="leg-reminder" role="status">{reminder}</p>}
       {open && (
         <div className="leg-detail">

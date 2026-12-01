@@ -6,29 +6,17 @@
 
 Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起。打开就能看见今天去哪、两场会之间怎么走、时间够不够。跨城日程可以归成一趟出差，已确认的订单和未安排的部分一目了然。
 
-## 当前产品范围
+## 如何使用
 
-Wayline 的长期定位是 **AI-native Business Travel Workspace**。当前阶段仅支持**中国大陆商务出行**，这是阶段性的市场与技术实施范围，不是永久地域限制。
+- **出发前**连接 Google Calendar 和 Gmail。会议和已订交通、住宿可按出差归组，缺少的地点或订单标为待核对。
+- **当天**查看下一站、逐段通勤和时间余量，在时间线上补全地点或进入高德导航。
+- **结束后**按月份和城市回看计划及已关联订单。
 
-- 正式范围：中国大陆城市内及跨城市商务出行；高德地图为唯一地图、POI 与路线供应商；DeepSeek 为当前 AI 模型供应商；Google Calendar、Gmail、ICS、自然语言及手动录入为信息来源；响应式 Web；Today、Trips、History 三个工作台。
-- 暂缓：Google Maps、海外地图与路线、港澳台及海外出行验收、多地图供应商切换、海外交通服务适配、全球化部署与完整国际化。
-- Google Calendar、Gmail、Google OAuth 与 Google Maps 是不同服务；暂缓 Google Maps 不影响其他 Google 服务。
-- 阶段范围不写入不可逆的产品限制；时区、坐标、城市与来源仍保留扩展能力。
+当前产品是面向中国大陆的 **AI-native Business Travel Workspace**。高德提供地图和路线，DeepSeek 解析主动录入的安排。Google 来源均只读，订单解析和私人行程问答在本地处理。当前范围以 [PRODUCT.md](PRODUCT.md) 为准。
 
-范围与未决事项见 [M5 范围裁决与未决事项](docs/m5-scope-and-decisions.md)。
+## 当前版本与证据
 
-[本地运行](#本地运行) · [项目文档](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [发布验收](docs/release-readiness.md)
-
-## 当前功能
-
-| 功能 | 使用方式 |
-| --- | --- |
-| 今天的地图 | Google 日历或 `.ics` 导入的日程上图。逐段切换步行、地铁公交、打车或自驾，查看耗时与迟到风险，再打开地图导航。 |
-| 一趟出差 | 按日期与常驻城市归组外地日程。支持拆分、合并和查看全程地图。 |
-| 交通与住宿 | 汇总日历及受支持的 Gmail 订单。交通未订时可查询参考班次，住宿未订时可查看推荐区域。 |
-| 地点与足迹 | 搜索、收藏和按城市查看地点，导入轨迹或补记到访。资料可以备份并恢复到独立空间。 |
-
-**当前版本 `1.0.0-rc.5`，处于 DEVELOPMENT FROZEN / PRIVATE BETA READY。** 本地工程与远端 CI 已通过；Google 日历/Gmail 真实授权、Safari 与实体手机、生产告警仍阻断正式发布。启动、局域网手机访问与内测清单见 [RC.5 Private Beta 准备说明](docs/rc5-private-beta.md)；发布验收见[发布验收](docs/release-readiness.md)。
+开发主线为 `codex/spatial-showcase-handoff`，基于 RC.5，尚待合入 main。真实 Google Calendar 同步曾在专用日历验收；真实 Gmail 已读到一张 12306 改签车票。跨来源归组、航班与酒店的真实样本及手机真机仍需验收。详见[整合记录](docs/product-integration.md)。
 
 ## 本地运行
 
@@ -37,6 +25,7 @@ Wayline 的长期定位是 **AI-native Business Travel Workspace**。当前阶�
 ```bash
 git clone https://github.com/NextVariable/wayline.git
 cd wayline
+git switch codex/spatial-showcase-handoff
 npm ci
 npm run build
 npm start

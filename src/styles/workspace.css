@@ -196,3 +196,19 @@
   .unified-workspace.assistant-open:not(:has(.workspace-sidebar.is-searching)) .places-search-toolbar,
   .unified-workspace.assistant-open .workspace-sidebar > .demo-banner { display: none; }
 }
+
+.unified-workspace .today-timeline .is-next:has(.next-stop-navigation) {
+  grid-template-columns: 46px 14px minmax(0,1fr) auto;
+  align-items: center;
+  background: var(--work-focus);
+}
+.next-stop-navigation {
+  color: var(--brand); font-weight: 600; text-decoration: none;
+  min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center;
+}
+.leg-departure { display: block; color: var(--text-secondary); margin-block: 2px 6px; }
+.workspace-empty .text-action + .text-action { margin-inline-start: 12px; }
+.workspace-off-map .calendar-hint-search { margin-block: 6px 12px; }
+.workspace-off-map .calendar-hint-search button { width: auto; flex-shrink: 0; }
+
+.trip-inline-risk { grid-column: 3; justify-self: start; text-align: start; min-height: 44px; }

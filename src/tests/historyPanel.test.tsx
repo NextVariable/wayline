@@ -55,3 +55,12 @@ it("filters history by city and month without inventing visits", () => {
   expect(markup).toContain("全部城市");
   expect(markup).toContain("全部月份");
 });
+
+it("offers every month represented in a cross-month trip", () => {
+  const trip = trips[0];
+  const days = [trip.days[0], { ...trip.days[1], date: "2026-11-01" }];
+  const markup = renderToStaticMarkup(<HistoryPanel trips={[{ ...trip, days }]} selectedEventIds={[]} mapIndices={{}}
+    onTrip={noop} onBack={noop} onEvent={noop} onOverview={noop} onSchedule={noop} />);
+  expect(markup).toContain('value="2026-10"');
+  expect(markup).toContain('value="2026-11"');
+});

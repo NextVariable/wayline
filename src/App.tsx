@@ -1,4 +1,4 @@
-import { isDesktopShowcase } from "./lib/spatialMedia";
+import { isDesktopShowcase, isShowcase } from "./lib/spatialMedia";
 import { ActionMenu } from "./components/ActionMenu";
 import type { ScheduleView } from "./components/ScheduleAssistant";
 import { planCalendarImport } from "./lib/calendarImportPlan";
@@ -21,7 +21,7 @@ import { readPlaceAliases, writePlaceAliases, type PlaceAliases } from "./lib/pl
 import { useCalendarPlaces } from "./lib/useCalendarPlaces";
 import { calendarMapPlaces, pendingPlaces, confirmPlace, acceptSuggestion, rejectSuggestion, ignorePlace } from "./lib/calendarPlaces";
 import { GoogleCalendarConnection } from "./components/GoogleCalendarConnection";
-import { CalendarPlaceHint } from "./components/CalendarPlaceHint";
+import { CalendarPlaceHint, SearchPlace } from "./components/CalendarPlaceHint";
 import { TodayPanel, type TodaySegment } from "./components/TodayPanel";
 import { CopilotPanel } from "./components/CopilotPanel";
 import { OFFLINE_AI_STATUS, fetchAiStatus, type AiProposal, type AiStatus } from "./lib/aiClient";
@@ -262,8 +262,8 @@ export default function App() {
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [settingsOpen]);
-  const account = useAccount(!isDesktopShowcase);
-  const [localUser, setActiveUser] = useState<AppUser>(() => isDesktopShowcase ? DEMO_USER : loadActiveUser());
+  const account = useAccount(!isShowcase);
+  const [localUser, setActiveUser] = useState<AppUser>(() => isShowcase ? DEMO_USER : loadActiveUser());
   const [showLocalSpace, setShowLocalSpace] = useState(false);
   const [demoBoot] = useState(() => {
     const active = readDemoMode();
@@ -369,7 +369,7 @@ export default function App() {
     restored: cityRestored,
   } = useCityView(activeUser.id);
   const [userPlaces, setUserPlaces] = useState<Place[]>(() =>
-    loadUserPlaces(loadActiveUser()),
+    loadUserPlaces(activeUser),
   );
   // Local schedules join synced calendar events as workspace events, keeping
   // their Wayline identity instead of pretending to be external calendar data.
@@ -426,7 +426,7 @@ export default function App() {
   const { addToast } = useToast();
   // One-off notices around sign-in and sync.
   useEffect(() => {
-    if (isDesktopShowcase) return;
+    if (isShowcase) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("signin") === "denied") {
       addToast("已取消登录", "info");
@@ -478,7 +478,15 @@ export default function App() {
     city: string;
     layers: Partial<Record<SystemLayer, { places: Place[]; message: string }>>;
   }>({ city: "", layers: {} });
+  const displayedDay = pickedDay ?? effectiveTodayKey;
+  const [manualScopeDay, setManualScopeDay] = useState("");
+  const dayScope = JSON.stringify([activeUser.id,displayedDay]);
+  const dayCities = new Set(workspaceEvents.filter(event => !event.google?.stale && !event.google?.deletedAt &&
+    (demoActive ? eventDay(event) : localDateKey(event.start)) === displayedDay).map(event => event.place?.city).filter(Boolean));
+  const contextualCity = unifiedWorkspace && !activeOverlay && cityScope === "current" && manualScopeDay !== dayScope && dayCities.size === 1
+    ? [...dayCities][0] : undefined;
   const city =
+    (contextualCity ? allCities.find(item => cityKey(item.name) === cityKey(contextualCity)) : undefined) ??
     allCities.find((item) => cityKey(item.name) === cityKey(activeCity)) ??
     cities[3];
   const calendarCurrent=useRef({owner:activeUser.id,events:calendarEvents,route:routePlaces,city});
@@ -520,7 +528,6 @@ export default function App() {
       setSelectedPlace({ ...selectedPlace, calendarEventIds: eventIds });
     }
   }, [workspaceEvents, selectedPlace]);
-  const displayedDay = pickedDay ?? effectiveTodayKey;
   const dateOptions = [-1, 0, 1].map(offset => {
     const date = new Date(displayedDay + "T12:00:00");
     date.setDate(date.getDate() + offset);
@@ -1153,6 +1160,7 @@ export default function App() {
   }, [activeUser, userPlaces, demoActive]);
 
   const changeCity = (nextCity: CityName) => {
+    setManualScopeDay(dayScope);
     explicitLocation.current = false;
     manualCityAt.current = Date.now();
     setLocationFocus(0);
@@ -1446,7 +1454,7 @@ export default function App() {
   };
   const leaveDemoWorkspace = () => {
     exitDemo();
-    if (isDesktopShowcase) { window.location.assign("/"); return; }
+    if (isShowcase) { window.location.assign("/"); return; }
     setDemoActive(false);
     setBusinessSelection(null);
     setSelectedPlace(null);
@@ -1602,6 +1610,7 @@ export default function App() {
     setCompareLeg(null);
     rememberLegFocus(null);
   };
+  const [editingLocation, setEditingLocation] = useState<{owner:string; eventId:string} | null>(null);
   const dayEvents = workspaceEvents.filter(event => (demoActive ? eventDay(event) : localDateKey(event.start)) === displayedDay);
   const placedIds = new Set(todayStops.map(stop => stop.event.id));
   const offMapEvents = dayEvents.filter(event => !placedIds.has(event.id));
@@ -1668,6 +1677,7 @@ export default function App() {
             )}
             selection={selectedCityNames ?? [activeCity]}
             onSelectionChange={(chosen) => {
+              setManualScopeDay(dayScope);
               explicitLocation.current = false;
               manualCityAt.current = Date.now();
               setLocationFocus(0);
@@ -1966,11 +1976,11 @@ export default function App() {
             </div>
             {!dayEvents.length && <div className="workspace-empty">
               <h2>这一天还没有安排</h2>
-              <p>添加一条安排，或导入现有日历。</p>
+              <button type="button" className="text-action" onClick={() => openScheduleAt("compose")}>新建安排</button>
               <button type="button" className="text-action" onClick={() => openScheduleAt("sources")}>查看日历来源</button>
             </div>}
           </div>}
-          {(googleCalendar.status?.configured || (googleCalendar.error && activeUser.method === "google")) && !googleCalendar.status?.lastSync && <div className="calendar-first-use">
+          {(googleCalendar.status?.configured || (googleCalendar.error && activeUser.method === "google")) && !googleCalendar.status?.lastSync && (!unifiedWorkspace || dayEvents.length > 0) && <div className="calendar-first-use">
             {account.status === "guest" && !googleCalendar.status?.connected
               ? <button type="button" className="text-action" onClick={() => void account.signIn().catch(error => addToast(error instanceof Error ? error.message : "暂时无法登录，请重试", "error"))}>用 Google 登录，连接日历</button>
               : (activeUser.method === "google" || googleCalendar.status?.connected) &&
@@ -2003,7 +2013,7 @@ export default function App() {
           onBufferChange={chooseBuffer}
           onAccessChange={chooseRoadAccess}
           nextStopId={!unifiedWorkspace || displayedDay === effectiveTodayKey
-            ? todayStops.find(stop => Date.parse(stop.event.start)>=clockNow)?.event.id : undefined}
+            ? todayStops.find(stop => Date.parse(stop.event.start)>=(demoActive ? demoNow : clockNow))?.event.id : undefined}
           syncWarning={!freshness.calendarCurrent && todayStops.some(stop => stop.event.google)}
           onNavigate={rememberLegFocus}
           onExplainAction={copilotStatus.enabled || demoActive ? (action) => {
@@ -2017,11 +2027,22 @@ export default function App() {
         />}
           {unifiedWorkspace && offMapEvents.length > 0 && <section className="workspace-off-map" aria-label="其他安排">
             <h2>其他安排</h2>
-            <ul>{offMapEvents.map(event => <li key={event.id}>
-              <button type="button" onClick={() => openScheduleAt("agenda")}>
-                <strong>{event.title}</strong><small>{event.google?.stale ? "待同步" : event.allDay ? "全天" : event.placeResolution?.status === "online" ? "线上" : "地点待确认"}</small>
-              </button>
-            </li>)}</ul>
+            <ul>{offMapEvents.map(event => {
+              const editable = !event.place && !event.google?.stale && !event.google?.deletedAt &&
+                !["online","ignored"].includes(event.placeResolution?.status ?? "") &&
+                calendarEvents.some(entry => entry.id === event.id);
+              const editing = editable && editingLocation?.owner === activeUser.id && editingLocation.eventId === event.id;
+              return <li key={event.id}>
+                {editable ? <button type="button" aria-expanded={editing} aria-label={`补全「${event.title}」地点`}
+                  onClick={() => setEditingLocation(editing ? null : {owner:activeUser.id,eventId:event.id})}>
+                  <strong>{event.title}</strong><small>{editing ? "收起" : "补全地点"}</small>
+                </button> : <button type="button" onClick={() => openScheduleAt("agenda")}>
+                  <strong>{event.title}</strong><small>{event.google?.stale ? "待同步" : event.allDay ? "全天" : event.placeResolution?.status === "online" ? "线上" : "查看安排"}</small>
+                </button>}
+                {editing && <SearchPlace event={event} onSearch={text => searchPlaceCandidates(text, calendarSearchCity(text,city), {quick:true,aiFallback:false})}
+                  onConfirm={(id,place) => fixCalendarPlace(events => confirmPlace(events,placeAliases,id,place))} />}
+              </li>;
+            })}</ul>
           </section>}
 
         </>}

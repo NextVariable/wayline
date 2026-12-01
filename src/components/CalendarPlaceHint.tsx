@@ -20,7 +20,7 @@ const when = (e: CalendarEntry) => {
   return e.allDay ? day : `${day} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
-function SearchPlace({ event, onSearch, onConfirm }: { event: CalendarEntry; onSearch: Props["onSearch"]; onConfirm: Props["onConfirm"] }) {
+export function SearchPlace({ event, onSearch, onConfirm }: { event: CalendarEntry; onSearch: Props["onSearch"]; onConfirm: Props["onConfirm"] }) {
   const [results, setResults] = useState<Place[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);

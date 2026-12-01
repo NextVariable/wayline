@@ -38,7 +38,7 @@ export function HistoryPanel({ unified = false, trips, selected, selectedEventId
   const [cityFilter, setCityFilter] = useState("all");
   const [monthFilter, setMonthFilter] = useState("all");
   const cities = useMemo(() => [...new Set(trips.flatMap(trip => trip.cities))].sort(), [trips]);
-  const monthsList = useMemo(() => [...new Set(trips.map(trip => trip.days[0].date.slice(0, 7)))].sort((a, b) => b.localeCompare(a)), [trips]);
+  const monthsList = useMemo(() => [...new Set(trips.flatMap(trip => trip.days.map(day => day.date.slice(0, 7))))].sort((a, b) => b.localeCompare(a)), [trips]);
   const visible = useMemo(() => trips.filter(trip => (cityFilter === "all" || trip.cities.includes(cityFilter)) &&
     (monthFilter === "all" || trip.days.some(day => day.date.startsWith(monthFilter)))), [trips, cityFilter, monthFilter]);
   const rowsByDay = new Map<string, Trip["timeline"]>();

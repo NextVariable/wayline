@@ -3,6 +3,8 @@ export const spatialMedia = {
   reduced: "(prefers-reduced-motion: reduce)",
 };
 
-export const isDesktopShowcase = typeof window !== "undefined" &&
-  /^\/showcase\/?$/.test(window.location?.pathname ?? "") &&
+export const isShowcase = typeof window !== "undefined" &&
+  /^\/showcase\/?$/.test(window.location?.pathname ?? "");
+
+export const isDesktopShowcase = isShowcase &&
   !window.matchMedia?.(spatialMedia.compact).matches;

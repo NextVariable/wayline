@@ -63,6 +63,14 @@ export function BusinessTripsPanel({ unified = false, home, cities, trips, selec
     rows.push(row);
     rowsByDay.set(date,rows);
   }
+  const eventActions = new Map<string, TripAction[]>();
+  const generalActions: TripAction[] = [];
+  const timelineIds = new Set([...rowsByDay.values()].flat().flatMap(row => row.kind === "event" ? [row.event.id] : []));
+  for (const action of actions) {
+    const id = action.eventIds.find(value => timelineIds.has(value));
+    if (id && onAction) eventActions.set(id,[...(eventActions.get(id) ?? []),action]);
+    else generalActions.push(action);
+  }
   return (
     <section className="workspace-panel business-trips-panel" ref={panel} aria-label="行程">
       <header className="panel-heading">
@@ -78,7 +86,7 @@ export function BusinessTripsPanel({ unified = false, home, cities, trips, selec
         {rangeLabel(selected)} · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
       </p>}
       {selected ? <>
-        <TripActions actions={actions} onAction={action => {
+        <TripActions actions={generalActions} onAction={action => {
           if (onAction) { onAction(action); return; }
           if (action.nextStep.kind === "review-calendar" || action.nextStep.kind === "confirm-place") onSchedule();
           else showConnections(action.segmentId);
@@ -106,6 +114,10 @@ export function BusinessTripsPanel({ unified = false, home, cities, trips, selec
                   <span><strong>{event.title}</strong>{event.place?.name !== event.title && <small>{event.place?.name}</small>}</span>
                   <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>
                 </button>
+                {onAction && eventActions.get(event.id)?.map(action =>
+                  <button key={action.id} className="trip-inline-risk text-action" type="button" onClick={() => onAction(action)}>
+                    {action.title} · {action.nextStep.label}
+                  </button>)}
               </li>;
             })}</ol>
           </section>;
