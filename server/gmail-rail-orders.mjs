@@ -8,7 +8,7 @@ const DAY = 86400000;
 const gmailRoot = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 const trainPattern = '(?:[GDCZTKSLY]\\d{1,5}|\\d{4})';
 const stationPattern = '[\\p{Script=Han}A-Za-z0-9·（）()]{2,22}';
-const subjectOK = /购票成功|订票成功|车票购买成功|电子客票通知|改签成功|退票成功|取消成功|停运通知|变更到站成功/;
+const subjectOK = /购票成功|订票成功|车票购买成功|电子客票通知|用户改签通知|改签成功|退票成功|取消成功|停运通知|变更到站成功/;
 const uncertainty = /改签|退票|停运|取消|变更到站/;
 
 const digest = text => createHash('sha256').update(text).digest('hex');
@@ -58,13 +58,16 @@ export function parseRailMessage(message) {
   if (!/^mx\.google\.com\s*;/i.test(authentication) ||
       !/(?:\bdmarc=pass\b[^;]*\bheader\.from=rails\.com\.cn(?=[;\s]|$)|\bdkim=pass\b[^;]*\bheader\.(?:i=@|d=)rails\.com\.cn(?=[;\s]|$)|\bspf=pass\b[^;]*\bsmtp\.mailfrom=[^;\s]*@rails\.com\.cn(?=[;\s]|$))/i.test(authentication))
     return { kind: 'review', reference, receivedAt };
-  if (uncertainty.test(subject)) return { kind: 'change', reference, receivedAt, state: /退票|取消|停运/.test(subject) ? 'cancelled' : 'changed' };
+  const replacement = /用户改签通知/.test(subject) && /成功改签车票/.test(content)
+    ? content.split(/改签后的车票信息如下\s*[:：]/)[1]?.split(/(?:改签前|原车票信息|温馨提示)/)[0] : undefined;
+  if (/用户改签通知/.test(subject) && !replacement) return { kind: 'review', reference, receivedAt };
+  if (!replacement && uncertainty.test(subject)) return { kind: 'change', reference, receivedAt, state: /退票|取消|停运/.test(subject) ? 'cancelled' : 'changed' };
   if (/待支付|未支付|候补兑现失败/.test(subject) || /(?:订单状态\s*[:：]\s*(?:待支付|未支付)|请在[^\n。]{0,24}(?:分钟|小时)内[^\n。]{0,16}支付)/.test(content))
     return { kind: 'review', reference, receivedAt };
 
   const journeys = new Map();
   // Each occurrence is parsed in its own block so one passenger or train cannot supply fields to another.
-  const blocks = content.split(/(?=乘车日期\s*[:：]|发车日期\s*[:：]|(?<=\n)\s*\d{1,2}[、.．]\s*)/);
+  const blocks = (replacement ?? content).split(/(?=乘车日期\s*[:：]|发车日期\s*[:：]|(?<=\n)\s*\d{1,2}[、.．]\s*)/);
   for (const block of blocks) {
     const candidates = [...new Set(Array.from(block.matchAll(new RegExp(
       `(?:车次\\s*[:：]?\\s*(${trainPattern})(?![A-Z0-9])|(?:^|[^A-Z0-9])(${trainPattern})\\s*次(?:列车)?)`, 'gi'
@@ -88,6 +91,8 @@ export function parseRailMessage(message) {
     const id = digest([train, origin, destination, departAt].join('|'));
     journeys.set(id, { id, train, origin, destination, departAt, ...(arriveAt ? { arriveAt } : {}) });
   }
+  if (replacement) return { kind: 'change', reference, receivedAt, state: 'changed',
+    ...(journeys.size && reference ? { replacements: [...journeys.values()] } : {}) };
   return journeys.size ? { kind: 'confirmed', reference, receivedAt, journeys: [...journeys.values()] }
     : { kind: 'review', reference, receivedAt };
 }
@@ -148,11 +153,17 @@ export function collectMailBookings(messages, now) {
 export function collectRailOrders(messages, now, { includePast = false } = {}) {
   const changes = messages.filter(row => row?.kind === 'change');
   const orders = new Map();
-  let reviewCount = messages.filter(row => row?.kind === 'review' || row?.kind === 'change').length;
-  for (const row of [...messages].sort((a,b)=>(a?.receivedAt ?? 0)-(b?.receivedAt ?? 0))) {
-    if (row?.kind !== 'confirmed') continue;
+  const confirmed = messages.filter(row => row?.kind === 'confirmed');
+  for (const notice of changes) {
+    if (!notice.replacements?.length) continue;
+    if (changes.some(later => later !== notice && later.receivedAt >= notice.receivedAt &&
+      (!later.reference || notice.reference === later.reference))) continue;
+    confirmed.push({ kind: 'confirmed', reference: notice.reference, receivedAt: notice.receivedAt, journeys: notice.replacements, notice });
+  }
+  let reviewCount = messages.filter(row => row?.kind === 'review' || (row?.kind === 'change' && !row.replacements?.length)).length;
+  for (const row of confirmed.sort((a,b)=>a.receivedAt-b.receivedAt)) {
     // Without an order reference we cannot safely match amendments. Show the uncertainty, not a fixed departure.
-    if (changes.some(change => change.receivedAt >= row.receivedAt && (!change.reference || !row.reference || change.reference === row.reference))) {
+    if (changes.some(change => change !== row.notice && change.receivedAt >= row.receivedAt && (!change.reference || !row.reference || change.reference === row.reference))) {
       reviewCount += 1;
       continue;
     }
@@ -269,7 +280,7 @@ export function createGmailOrders({ vault, fetcher, now, env }) {
     let pageToken = '';
     const query = singleSample
       ? `from:${sender} newer_than:90d {subject:"购票成功" subject:"订票成功" subject:"电子客票通知"}`
-      : `newer_than:90d {from:${sender} ${bookingDomains.map(domain => 'from:' + domain).join(' ')}} {subject:购票 subject:订票 subject:电子客票 subject:出票 subject:预订 subject:订单 subject:退票 subject:改签 subject:取消 subject:退订 subject:退款 subject:停运 subject:变更到站}`;
+      : `newer_than:90d {from:${sender} ${bookingDomains.map(domain => 'from:' + domain).join(' ')}} {subject:购票 subject:订票 subject:电子客票 subject:出票 subject:预订 subject:订单 subject:退票 subject:改签 subject:取消 subject:退订 subject:退款 subject:停运 subject:变更到站} -subject:"验证邮箱" -subject:"用户邮箱修改"`;
     for (let page = 0; page < (singleSample ? 1 : 2); page++) {
       if (rows[id] !== current) throw error(409, 'Gmail 连接已变更，请重试');
       const params = new URLSearchParams({ q: query, maxResults: singleSample ? '1' : '50',
@@ -290,7 +301,7 @@ export function createGmailOrders({ vault, fetcher, now, env }) {
       if (rows[id] !== current) throw error(409, 'Gmail 连接已变更，请重试');
       await Promise.all(list.slice(offset, offset + 5).map(async messageId => {
         const key = digest(messageId);
-        if (Object.hasOwn(current.messages, key) && (current.parserVersion === 3 || (current.messages[key] && !['change','booking-change'].includes(current.messages[key].kind)))) {
+        if (Object.hasOwn(current.messages, key) && (current.parserVersion === 4)) {
           messages[key] = current.messages[key];
         } else {
           const message = await request(`${gmailRoot}/${encodeURIComponent(messageId)}?format=full&fields=internalDate,payload`, { headers });
@@ -299,7 +310,7 @@ export function createGmailOrders({ vault, fetcher, now, env }) {
       }));
     }
     if (rows[id] !== current) throw error(409, 'Gmail 连接已变更，请重试');
-    await save(id, { token, messages, lastSync: now(), partial: !!pageToken, parserVersion:3, fullSync:current.fullSync === true }, current);
+    await save(id, { token, messages, lastSync: now(), partial: !!pageToken, parserVersion:4, fullSync:current.fullSync === true }, current);
     return status(id);
   }
 

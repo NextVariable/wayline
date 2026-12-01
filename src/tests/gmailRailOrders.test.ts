@@ -200,3 +200,13 @@ it("does not mark every rail leg in a shared reference as definitely cancelled",
   const refund=parseRailMessage(mail("订单号 E123456789",{subject:"12306退票成功",timestamp:now}));
   expect(collectBookingChanges([confirmation,refund],now).map((row:{state:string})=>row.state)).toEqual(["review","review"]);
 });
+
+it("uses only the replacement itinerary in an authenticated railway amendment notice", () => {
+  const content = "成功改签车票1张。订单号码E123456789。改签后的车票信息如下: 1.测试旅客，2026年11月16日09:12开，南京南站-杭州东站，G999次列车，二等座。";
+  const notice = parseRailMessage(mail(content, { subject:"网上购票系统-用户改签通知", timestamp:now }));
+  const before = parseRailMessage(mail());
+  expect(collectRailOrders([before,notice],now).orders).toMatchObject([{train:"G999",origin:"南京南",destination:"杭州东",departAt:"2026-11-16T09:12:00+08:00"}]);
+  const refund = parseRailMessage(mail("订单号码E123456789", {subject:"退票成功", timestamp:now+1000}));
+  expect(collectRailOrders([before,notice,refund],now).orders).toEqual([]);
+  expect(parseRailMessage(mail("改签申请尚未确认", {subject:"网上购票系统-用户改签通知"})).kind).toBe("review");
+});
