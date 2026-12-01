@@ -26,7 +26,7 @@ interface Props {
 
 const dates = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
 const months = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" });
-const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 const dateLabel = (date: string) => dates.format(new Date(date + "T12:00:00"));
 const rangeLabel = (trip: BusinessTrip) => {
   const first = trip.days[0].date;
@@ -111,9 +111,9 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], selecte
           </div>}
           {!trips.length && !looseOrders.length && <p className="field-help">过去的行程会出现在这里。</p>}
           {!!trips.length && !visible.length && !visibleOrders.length && <p className="field-help">没有符合筛选条件的历史行程。</p>}
-          <ul className="business-trip-list">{groupByMonth(visible).map(([month, group]) => (
+          <ul className="business-trip-list">{groupByMonth(visible,monthFilter).map(([month, group]) => (
             <li key={month} className="history-month">
-              <h2>{months.format(new Date(group[0].days[0].date + "T12:00:00"))}</h2>
+              <h2>{months.format(new Date(month + "-01T12:00:00"))}</h2>
               <ul>{group.map(trip => (
                 <li key={trip.id}>
                   <button type="button" className="business-trip-row" onClick={() => onTrip(trip.id)}>
@@ -140,10 +140,10 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], selecte
   );
 }
 
-function groupByMonth(trips: BusinessTrip[]): [string, BusinessTrip[]][] {
+function groupByMonth(trips: BusinessTrip[], selectedMonth:string): [string, BusinessTrip[]][] {
   const groups = new Map<string, BusinessTrip[]>();
   for (const trip of trips) {
-    const month = trip.days[0].date.slice(0, 7);
+    const month = selectedMonth === "all" ? trip.days[0].date.slice(0, 7) : selectedMonth;
     groups.set(month, [...(groups.get(month) ?? []), trip]);
   }
   return [...groups].sort(([a], [b]) => b.localeCompare(a));

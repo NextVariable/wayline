@@ -10,7 +10,12 @@ import { CityPicker } from "./CityPicker";
 import { TripActions } from "./TripActions";
 import { TripBookingRow } from "./TripBookingRow";
 
+import type {TripBooking} from "../lib/businessOrders";
+
 interface Props {
+  looseOrders?:TripBooking[];
+  candidates?:Map<string,string[]>;
+  onAssign?:(orderId:string,tripId:string)=>void;
   unified?: boolean;
   home: string;
   connections?: ReactNode;
@@ -42,9 +47,9 @@ const rangeLabel = (trip: { days: { date: string }[] }) => {
   const last = trip.days.at(-1)!.date;
   return first === last ? dateLabel(first) : `${dateLabel(first)}–${dateLabel(last)}`;
 };
-const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-export function BusinessTripsPanel({ unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, onTrip, onBack, onEvent, onOverview, onBoundary, connections, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
+export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, onTrip, onBack, onEvent, onOverview, onBoundary, connections, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
   const panel = usePanelFocus(true);
   const details = useRef<HTMLDetailsElement>(null);
   const showConnections = (segmentId?: string) => {
@@ -142,6 +147,15 @@ export function BusinessTripsPanel({ unified = false, home, cities, trips, selec
             </button>
           </li>
         ))}</ul>
+        {!!looseOrders.length && <section aria-label="未关联行程的订单"><h2>未关联行程的订单</h2>
+          {looseOrders.map(order => <div key={order.id}>
+            <time dateTime={order.start}>{localDateKey(order.start)}</time>
+            <ol className="wayline-timeline"><TripBookingRow order={order} now={now} /></ol>
+            {!!candidates?.get(order.id)?.length && <label>归入行程 <select value="" onChange={e=>onAssign?.(order.id,e.target.value)}>
+              <option value="" disabled>选择行程</option>{trips.filter(trip=>candidates.get(order.id)?.includes(trip.id)).map(trip=>
+                <option key={trip.id} value={trip.id}>{rangeLabel(trip)} · {trip.cities.join(" → ")} · {trip.days[0].events[0].title}</option>)}
+            </select></label>}
+          </div>)}</section>}
       </>}
     </section>
   );

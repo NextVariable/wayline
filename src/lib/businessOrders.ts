@@ -212,15 +212,18 @@ export function tripNeeds(trip: BusinessTrip, home: string) {
   return { legs, nights };
 }
 
-export function assignTripBookings(trips: BusinessTrip[], home: string, orders: TripBooking[]) {
+export function assignTripBookings(trips: BusinessTrip[], home: string, orders: TripBooking[], choices:Record<string,string> = {}, ambiguous?: Map<string,string[]>) {
   const results = new Map(trips.map(trip => [trip.id, tripNeeds(trip, home)]));
   for (const order of orders) {
     const date = chinaDate(order.start);
+    const selectedPlan = results.get(choices[order.id]);
     if (order.kind === "stay") {
       const end = order.end ? chinaDate(order.end) : nextDate(date);
       const matches = [...results.values()].map(plan => plan.nights.filter(night => order.to.city &&
         cityKey(order.to.city) === cityKey(night.city) && night.date >= date && night.date < end)).filter(matches => matches.length);
-      if (matches.length === 1) for (const night of matches[0]) night.orders.push(order);
+      const nights = matches.length === 1 ? matches[0] : matches.find(rows => selectedPlan?.nights.includes(rows[0]));
+      if (nights) for (const night of nights) night.orders.push(order);
+      else if (matches.length > 1) ambiguous?.set(order.id,[...results].filter(([,plan]) => matches.some(rows => plan.nights.includes(rows[0]))).map(([id]) => id));
       continue;
     }
     const candidates = [...results.values()].flatMap(plan => plan.legs).filter(leg =>
@@ -232,7 +235,11 @@ export function assignTripBookings(trips: BusinessTrip[], home: string, orders: 
       const feasible = candidates.filter(leg =>
         (!leg.after || Date.parse(order.start) >= Date.parse(leg.after)) &&
         (!leg.before || Date.parse(order.end ?? order.start) <= Date.parse(leg.before)));
+      const options = feasible.length ? feasible : candidates;
+      const selected = options.filter(leg => selectedPlan?.legs.includes(leg));
       if (feasible.length === 1) feasible[0].orders.push(order);
+      else if (selected.length === 1) selected[0].orders.push(order);
+      else if (options.length > 1) ambiguous?.set(order.id,[...results].filter(([,plan]) => options.filter(leg => plan.legs.includes(leg)).length === 1).map(([id]) => id));
     }
   }
   return results;

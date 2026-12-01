@@ -37,3 +37,7 @@ export function chinaDeparture(value) {
 }
 
 export const routeMinutes = seconds => Math.ceil(seconds / 60);
+
+export function routeValidityMs(mode, future) {
+  return (future || mode === "walking" ? 1440 : mode === "transit" ? 15 : 5) * 60_000;
+}

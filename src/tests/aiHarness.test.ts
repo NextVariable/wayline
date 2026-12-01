@@ -314,3 +314,10 @@ it("keeps imported workspace facts and old replies out of every provider call", 
   expect(fake.calls).toHaveLength(3);
   expect(JSON.stringify(fake.calls)).not.toContain(secret);
 });
+
+it("requires the matching signed-in account for every Google workspace AI endpoint", async () => {
+  const routes = createAiRoutes({config:config(), budget:createAiBudget({config:config(),store:createMemoryUsageStore()}),
+    provider:provider([]), proposals:createProposalStore(), services, accountFor:async()=>null});
+  for (const path of ["status","intake","copilot","confirm"])
+    expect((await routes({route:"/api/ai/"+path,body:{owner:"google:other"},request:{}})).status).toBe(403);
+});

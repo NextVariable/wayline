@@ -1,3 +1,4 @@
+import {routeValidityMs} from "../../shared/route-input.mjs";
 /**
  * HTTP surface for the AI harness. Kept separate from server/index.mjs so the
  * same handlers can be exercised in tests with a mock provider.
@@ -25,12 +26,14 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
     const account = accountFor ? await accountFor(request) : null;
     const owner = typeof payload.owner === "string" ? payload.owner.trim().slice(0, 120) : "";
 
-    if (route === "/api/ai/status") {
-      return { status: 200, payload: aiStatusPayload(config, budget.snapshot(owner || undefined)) };
-    }
-    if (!owner) return { status: 400, payload: { ok: false, code: "owner_required", error: "缺少账号标识" } };
-    if (account?.id && account.id !== owner)
-      return { status: 403, payload: { ok: false, code: "owner_mismatch", error: "上下文不属于当前账号" } };
+    const accountOwner = account?.id ? "google:" + account.id : null;
+    if ((owner.startsWith("google:") && owner !== accountOwner) ||
+        (account && owner && owner !== accountOwner && owner !== account.id) ||
+        (!account && /^[a-f0-9]{64}$/i.test(owner)))
+      return { status:403, payload:{ok:false,code:"owner_mismatch",error:"请切换到对应账号后重试"} };
+    if (route === "/api/ai/status")
+      return {status:200,payload:aiStatusPayload(config,budget.snapshot(owner || undefined))};
+    if (!owner) return {status:400,payload:{ok:false,code:"owner_required",error:"请重新打开当前空间"}};
 
     if (route === "/api/ai/intake") {
       // The client sends the full local pool (system + saved places); truncating
@@ -76,17 +79,25 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
         localAnswer = context.trips.map(trip => [trip.title,trip.startDate,trip.endDate].join(" · ")).join("；") || "当前还没有归组的出差。";
       else if (/酒店到会议地点要多久/.test(question))
         localAnswer = "请在行程中选择酒店和会议之间的路段，核对这两个地点之间的耗时。";
-      else if (/通勤耗时|建议.*出发/.test(question)) {
+      else if (/通勤耗时|多久|出发|来得及|准时|通勤风险/.test(question)) {
+        const departureQuestion = /出发/.test(question);
         localAnswer = context.commutes.map(leg => {
           const from = context.events.find(event => event.id === leg.fromEventId);
           const to = context.events.find(event => event.id === leg.toEventId);
-          if (!from || !to || from.stale || to.stale || leg.pending || leg.routeMinutes == null || !leg.observedAt ||
-              leg.source === "estimate" || leg.observedAt > now() || now() - leg.observedAt > 15 * 60_000) return "";
-          return from.title + " → " + to.title + "，路线约 " + leg.routeMinutes + " 分钟" + (leg.reference ? "（参考）" : "");
-        }).filter(Boolean).join("；") || "当前没有可核对的通勤耗时，请在时间线上查看对应路段。";
-      } else if (/通勤风险|时间冲突|来得及|待核对/.test(question))
-        localAnswer = context.actions.map(item => item.problem || item.title).join("；") ||
-          context.commutes.map(item => item.advice).filter(Boolean).join("；") || "暂时没有可核对的通勤提醒。";
+          if (!from || !to) return "";
+          const pair = context.routePairs.find(pair => pair.fromEventId === from.id && pair.toEventId === to.id);
+          const future = Date.parse(pair?.departure || from.end) > now();
+          const prefix = from.title + " → " + to.title + "：";
+          if (from.stale || to.stale || leg.pending || ["pending","stale","overlap"].includes(leg.status) ||
+              leg.routeMinutes == null || !leg.observedAt || leg.source !== "amap" ||
+              leg.observedAt > now() || now() - leg.observedAt > routeValidityMs(leg.mode, future))
+            return prefix + "请先核对时间和路线。";
+          if (departureQuestion && !leg.latestDeparture) return prefix + "出发时间待确认。";
+          const time = leg.latestDeparture && new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(leg.latestDeparture));
+          return prefix + (departureQuestion ? "建议 " + time + " 前出发" : "路线约 " + leg.routeMinutes + " 分钟" + (leg.advice ? "，" + leg.advice : "")) + (leg.reference ? "（参考）" : "");
+        }).filter(Boolean).join("；") || "当前没有可核对的路段。请先在时间线上查看路线。";
+      } else if (/时间冲突|待核对/.test(question))
+        localAnswer = context.actions.map(item => item.problem || item.title).join("；") || "暂时没有需要核对的提醒。";
       else if (/订单|已订|预订情况/.test(question))
         localAnswer = context.bookings.map(item => item.title).filter(Boolean).join("；") || "当前行程还没有关联订单。";
       else if (/今天.*安排|明天.*安排/.test(question)) {

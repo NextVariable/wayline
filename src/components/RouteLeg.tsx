@@ -80,7 +80,7 @@ export function RouteLeg({
         <button type="button" className="leg-summary" aria-expanded={open} onClick={toggle}>
           <span className="leg-primary">{primary}</span>
           {synthetic && <span className="leg-synthetic">示例</span>}
-          {label.text && <span className="leg-state" data-tone={label.tone}>{label.text}</span>}
+          {!failed && !loading && label.text && <span className="leg-state" data-tone={label.tone}>{label.text}</span>}
         </button>
         {failed && <button type="button" className="leg-retry" onClick={onRetry}>重试路线</button>}
       </div>
@@ -130,7 +130,7 @@ export function RouteLeg({
             {plan?.bufferPending && <small>车站或机场的预留为建议值，需要确认。</small>}
           </details>}
           {risk && !plan?.advice && <p className="leg-risk">{risk.basis}</p>}
-          {plan?.advice && !["sufficient","tight"].includes(plan.status) &&
+          {!failed && plan?.advice && !["sufficient","tight"].includes(plan.status) &&
             <p className="leg-advice" data-bad={plan.status === "insufficient"}>{plan.advice}</p>}
           {note}
           {mode === "transit" && plannedAt && <p className="leg-note">计划出发 {clock.format(new Date(plannedAt))}</p>}
@@ -140,7 +140,7 @@ export function RouteLeg({
           <div className="leg-actions">
             <button type="button" className="text-action" onClick={onRetry}>刷新路线</button>
             {navigation && !readDemoMode() && <a className="leg-nav" href={navigation.href} target={navigation.target} rel="noopener noreferrer"
-              onClick={onNavigate}><Navigation size={13} aria-hidden="true" />{navigation.label}</a>}
+              onClick={onNavigate}><Navigation size={13} aria-hidden="true" />查看计划路线</a>}
           </div>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { routeValidityMs } from "../../shared/route-input.mjs";
 import type { RouteEvidence } from "./tripDomain";
 import { localDateKey, routeProviderMode, type TodayLegPair, type TravelMode } from "./todayMap";
 
@@ -33,14 +34,14 @@ export const DEFAULT_COMMUTE_BUFFER = 10;
 export const TIGHT_REMAINING_MINUTES = 10;
 export const DEPARTURE_REMINDER_LEAD_MINUTES = 10;
 const MINUTE = 60_000;
-const MAX_FUTURE_AGE = 24 * 60 * MINUTE;
+
 
 /** 分模式时效：步行结构稳定，打车/自驾受路况影响最大。未来日一律按参考处理。 */
 export const ROUTE_TTLS: Record<TravelMode, number> = {
-  walking: 24 * 60 * MINUTE,
-  transit: 15 * MINUTE,
-  driving: 5 * MINUTE,
-  selfDrive: 5 * MINUTE,
+  walking: routeValidityMs("walking", false),
+  transit: routeValidityMs("transit", false),
+  driving: routeValidityMs("driving", false),
+  selfDrive: routeValidityMs("selfDrive", false),
 };
 
 /** 铁路/机场缓冲采用 PRD 建议值，不是供应商官方规则，界面上标注待确认。 */
@@ -111,7 +112,7 @@ export function legRouteState(pair: TodayLegPair, route: RouteEvidence | undefin
   if (!route.observedAt || route.observedAt > now + MINUTE) return "stale";
   const future = isFutureLeg(pair, now);
   const queriedBeforeDeparture = isFutureLeg(pair, route.observedAt);
-  const maxAge = future ? MAX_FUTURE_AGE : ROUTE_TTLS[mode] ?? ROUTE_TTLS[routeProviderMode(mode) as TravelMode] ?? ROUTE_TTLS.transit;
+  const maxAge = routeValidityMs(mode, future);
   if (now - route.observedAt > maxAge) return "stale";
   if ((route.source === "estimate" || route.source === "synthetic")) return "reference";
   return future || queriedBeforeDeparture ? "reference" : "fresh";
@@ -207,6 +208,13 @@ export function assessLeg(input: {
   const latestDeparture = new Date(Date.parse(pair.to.event.start) - (minutes + accessMinutes + buffer.minutes) * MINUTE).toISOString();
   const estimateOnly = route?.source === "estimate";
   // 未来日期与估算路线只给参考语义：即使按参考值算不过来，也不输出确定的风险结论。
+  // 车站/机场预留采用 PRD 建议值而非供应商规则，未确认前保持待确认。
+  if (buffer.pending) {
+    return {
+      ...base, status: "pending", remainingMinutes: remaining, latestDeparture: null, shortBy: 0,
+      advice: `车站/机场预留按建议值 ${buffer.minutes} 分钟，确认后再判断`,
+    };
+  }
   if (reference) {
     return {
       ...base, status: "reference", remainingMinutes: remaining, latestDeparture,
@@ -216,13 +224,6 @@ export function assessLeg(input: {
         : remaining < 0
           ? `参考路线可能不足 ${-remaining} 分钟，出发前需复核`
           : `按参考路线约余 ${remaining} 分钟，出发前需复核`,
-    };
-  }
-  // 车站/机场预留采用 PRD 建议值而非供应商规则，未确认前保持待确认。
-  if (buffer.pending) {
-    return {
-      ...base, status: "pending", remainingMinutes: remaining, latestDeparture: null, shortBy: 0,
-      advice: `车站/机场预留按建议值 ${buffer.minutes} 分钟，确认后再判断`,
     };
   }
   if (remaining < 0) {

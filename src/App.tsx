@@ -1,3 +1,5 @@
+import { classifyLocation } from "./lib/calendarPlaces";
+import { destinationNavigation } from "./lib/navigationLinks";
 import { isDesktopShowcase, isShowcase } from "./lib/spatialMedia";
 import { ActionMenu } from "./components/ActionMenu";
 import type { ScheduleView } from "./components/ScheduleAssistant";
@@ -965,15 +967,14 @@ export default function App() {
     mailbox?.singleSample ? [] : mailbox?.orders ?? [], mailbox?.singleSample ? [] : mailbox?.bookings ?? [],
     bookingCities, mailbox?.singleSample ? [] : mailbox?.changes, mailbox?.lastSync),
   [calendarEvents, userPlaces, mailbox, bookingCities]);
-  const historyPlans = useMemo(() => assignTripBookings(pastTrips, businessHome, historyBookings),
-    [pastTrips, businessHome, historyBookings]);
-  const pastUnassignedOrders = useMemo(() => {
+  const historyPlans = useMemo(() => assignTripBookings(pastTrips, businessHome, historyBookings,businessSettings.bookingTrips),
+    [pastTrips, businessHome, historyBookings,businessSettings.bookingTrips]);
+  const unassignedOrders = useMemo(() => {
     const assigned = new Set([...historyPlans.values(), ...bookingPlan.values()].flatMap(plan =>
       [...plan.legs, ...plan.nights].flatMap(part => part.orders.map(order => order.id))));
-    return historyBookings.filter(order => !assigned.has(order.id) &&
-      localDateKey(order.end || order.start) < effectiveTodayKey)
+    return historyBookings.filter(order => !assigned.has(order.id))
       .sort((a, b) => b.start.localeCompare(a.start));
-  }, [historyPlans, bookingPlan, historyBookings, effectiveTodayKey]);
+  }, [historyPlans, bookingPlan, historyBookings]);
   const selectedHistoryTrip = historySelection?.owner === activeUser.id
     ? pastTrips.find(trip => trip.id === historySelection.id) : undefined;
   const historyTimeline = selectedHistoryTrip
@@ -1621,6 +1622,32 @@ export default function App() {
   const dayEvents = workspaceEvents.filter(event => (demoActive ? eventDay(event) : localDateKey(event.start)) === displayedDay);
   const placedIds = new Set(todayStops.map(stop => stop.event.id));
   const offMapEvents = dayEvents.filter(event => !placedIds.has(event.id));
+  const eventClock = new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  const nowAt = demoActive ? demoNow : clockNow;
+  const ordered = dayEvents.filter(event => !event.google?.deletedAt && event.placeResolution?.status !== "ignored")
+    .sort((a,b) => Date.parse(a.start)-Date.parse(b.start));
+  const lead = ordered.find(event => !event.allDay && Date.parse(event.end) > nowAt);
+  const liveLead = unifiedWorkspace && todayVisible && !activeOverlay && !workspaceCollapsed && lead;
+  const leadStop = todayStops.find(stop => stop.event.id === lead?.id);
+  const inbound = todaySegments.find(segment => segment.pair.to.event.id === lead?.id);
+  const leadNav = leadStop && !demoActive ? destinationNavigation(leadStop.place) : null;
+  const renderOffMap = (event: typeof workspaceEvents[number]) => {
+              const editable = !event.allDay && classifyLocation(event.location) !== "online" && !event.place && !event.google?.stale && !event.google?.deletedAt &&
+                !["online","ignored"].includes(event.placeResolution?.status ?? "") &&
+                calendarEvents.some(entry => entry.id === event.id);
+              const editing = editable && editingLocation?.owner === activeUser.id && editingLocation.eventId === event.id;
+              return <li key={event.id} className="workspace-off-map">
+                <time>{event.allDay ? "全天" : eventClock.format(new Date(event.start))}</time>
+                {editable ? <button type="button" aria-expanded={editing} aria-label={`补全「${event.title}」地点`}
+                  onClick={() => setEditingLocation(editing ? null : {owner:activeUser.id,eventId:event.id})}>
+                  <strong>{liveLead && event.id === lead?.id ? "" : event.title}</strong><small>{editing ? "收起" : "补全地点"}</small>
+                </button> : <button type="button" onClick={() => openScheduleAt("agenda")}>
+                  <strong>{liveLead && event.id === lead?.id ? "" : event.title}</strong><small>{event.google?.stale ? "待同步" : event.allDay ? "全天" : event.placeResolution?.status === "online" ? "线上" : "查看安排"}</small>
+                </button>}
+                {editing && <SearchPlace event={event} onSearch={text => searchPlaceCandidates(text, calendarSearchCity(text,city), {quick:true,aiFallback:false})}
+                  onConfirm={(id,place) => fixCalendarPlace(events => confirmPlace(events,placeAliases,id,place))} />}
+              </li>;
+  };
   const workspaceNav = (
     <nav className="workspace-nav" aria-label="工作区">
       <button aria-current={!activeOverlay ? "page" : undefined} onClick={() => {
@@ -1774,6 +1801,13 @@ export default function App() {
           地点
         </button>
       </nav>)}
+      {liveLead && <section className="workspace-next" aria-label="当前出行安排">
+        <small>{displayedDay} · {Date.parse(lead.start) <= nowAt ? "进行中" : leadStop ? "下一站" : "下一项安排"} · {eventClock.format(new Date(lead.start))}</small>
+        {leadStop ? <button type="button" className="lead-focus" data-calendar-stop={lead.id} onClick={() => {setTodayPin({owner:activeUser.id,event:lead.id});togglePlaceSelection(todayPlaces.find(place => samePlace(place,leadStop.place)) ?? leadStop.place);}}>{lead.title}</button> : <strong>{lead.title}</strong>}
+        {leadStop ? <span>{leadStop.place.name} {leadNav && <a className="next-stop-navigation" href={leadNav.href} target={leadNav.target} rel="noopener noreferrer">导航 ↗</a>}</span>
+          : <ul>{renderOffMap(lead)}</ul>}
+        {inbound?.plan.latestDeparture && <small>按计划路线 · {inbound.plan.routeMinutes} 分钟 · {eventClock.format(new Date(inbound.plan.latestDeparture))} 前出发{inbound.plan.reference ? "（参考）" : ""}</small>}
+      </section>}
       <div className="workspace-map">
         {unifiedWorkspace && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
           onClick={() => setMapCompact(value => !value)}>{mapCompact ? "展开地图" : "收起地图"}</button>}
@@ -1974,7 +2008,7 @@ export default function App() {
         unified={unifiedWorkspace}
         todayPanel={todayVisible && <>
           {unifiedWorkspace && <div className="workspace-day">
-            <h1>{dayLabel.format(new Date(displayedDay + "T12:00:00"))}</h1>
+            {!liveLead && <h1>{dayLabel.format(new Date(displayedDay + "T12:00:00"))}</h1>}
             <div className="workspace-date-strip" role="group" aria-label="选择日期">
               {dateOptions.map(option => <button type="button" key={option.key} aria-pressed={option.key === displayedDay}
                 onClick={() => changeTodayDate(option.key)}>{option.key === effectiveTodayKey ? `今天 · ${option.label}` : option.label}</button>)}
@@ -1987,7 +2021,7 @@ export default function App() {
               <button type="button" className="text-action" onClick={() => openScheduleAt("sources")}>查看日历来源</button>
             </div>}
           </div>}
-          {(googleCalendar.status?.configured || (googleCalendar.error && activeUser.method === "google")) && !googleCalendar.status?.lastSync && (!unifiedWorkspace || dayEvents.length > 0) && <div className="calendar-first-use">
+          {(googleCalendar.status?.configured || (googleCalendar.error && activeUser.method === "google")) && !googleCalendar.status?.lastSync && !unifiedWorkspace && <div className="calendar-first-use">
             {account.status === "guest" && !googleCalendar.status?.connected
               ? <button type="button" className="text-action" onClick={() => void account.signIn().catch(error => addToast(error instanceof Error ? error.message : "暂时无法登录，请重试", "error"))}>用 Google 登录，连接日历</button>
               : (activeUser.method === "google" || googleCalendar.status?.connected) &&
@@ -1996,7 +2030,9 @@ export default function App() {
           {googleCalendar.status?.connected && googleCalendar.status.lastSync && !today && <p className="calendar-first-use field-help" role="status">
             {googleCalendar.error ? "日历同步未完成" : googleCalendar.status.events?.length ? "已同步 · 暂无可上图的日程" : "已同步 · 此时间范围内没有日程"}
           </p>}
-          {(today || todayConflicts.length > 0) && <TodayPanel
+          {(today || todayConflicts.length > 0 || offMapEvents.length > 0) && <TodayPanel
+          otherEvents={unifiedWorkspace ? ordered.filter(e => !placedIds.has(e.id) && (!liveLead || e.id !== lead?.id)).map(e => ({id:e.id,start:e.start,row:renderOffMap(e)})) : []}
+          featuredId={liveLead ? lead.id : undefined}
           heading={unifiedWorkspace ? "时间线" : !today ? "今天" : today.isToday ? `今天 · ${dayLabel.format(new Date(today.dateKey + "T00:00:00"))}`
             : `${workspaceEvents.some(event => !event.google?.stale && (demoActive ? eventDay(event) : localDateKey(event.start)) === effectiveTodayKey)
               ? "下一个有地点的日程" : "今天没有安排 · 下一天是"} ${today.nextLabel}`}
@@ -2032,25 +2068,7 @@ export default function App() {
             rememberLegFocus(focusedTodayLeg === id ? null : id);
           }}
         />}
-          {unifiedWorkspace && offMapEvents.length > 0 && <section className="workspace-off-map" aria-label="其他安排">
-            <h2>其他安排</h2>
-            <ul>{offMapEvents.map(event => {
-              const editable = !event.place && !event.google?.stale && !event.google?.deletedAt &&
-                !["online","ignored"].includes(event.placeResolution?.status ?? "") &&
-                calendarEvents.some(entry => entry.id === event.id);
-              const editing = editable && editingLocation?.owner === activeUser.id && editingLocation.eventId === event.id;
-              return <li key={event.id}>
-                {editable ? <button type="button" aria-expanded={editing} aria-label={`补全「${event.title}」地点`}
-                  onClick={() => setEditingLocation(editing ? null : {owner:activeUser.id,eventId:event.id})}>
-                  <strong>{event.title}</strong><small>{editing ? "收起" : "补全地点"}</small>
-                </button> : <button type="button" onClick={() => openScheduleAt("agenda")}>
-                  <strong>{event.title}</strong><small>{event.google?.stale ? "待同步" : event.allDay ? "全天" : event.placeResolution?.status === "online" ? "线上" : "查看安排"}</small>
-                </button>}
-                {editing && <SearchPlace event={event} onSearch={text => searchPlaceCandidates(text, calendarSearchCity(text,city), {quick:true,aiFallback:false})}
-                  onConfirm={(id,place) => fixCalendarPlace(events => confirmPlace(events,placeAliases,id,place))} />}
-              </li>;
-            })}</ul>
-          </section>}
+
 
         </>}
         isOpen={sidebarOpen}
@@ -2087,6 +2105,9 @@ export default function App() {
           setScheduleOrigin("business-trips");
           setActiveOverlay("schedule");
         })}
+        looseOrders={unassignedOrders.filter(order => localDateKey(order.end || order.start) >= effectiveTodayKey)}
+        candidates={model.ambiguous}
+        onAssign={(orderId,tripId) => saveBusinessSettings({...businessSettings,bookingTrips:{...businessSettings.bookingTrips,[orderId]:tripId}})}
         timeline={selectedModel?.timeline}
         actions={tripActions}
         now={clockNow}
@@ -2148,7 +2169,7 @@ export default function App() {
       {activeOverlay === "history" && <HistoryPanel
         unified={unifiedWorkspace}
         trips={pastTrips}
-        looseOrders={pastUnassignedOrders}
+        looseOrders={unassignedOrders.filter(order => localDateKey(order.end || order.start) < effectiveTodayKey)}
         selected={selectedHistoryTrip}
         selectedEventIds={selectedPlace?.calendarEventIds}
         mapIndices={historyMapIndices}

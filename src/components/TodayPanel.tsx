@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { TravelRisk } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
 import { readDemoMode } from "../lib/demoScope";
@@ -25,6 +25,8 @@ export interface TodaySegment {
 }
 
 interface Props {
+  otherEvents?: {id:string;start:string;row:ReactNode}[];
+  featuredId?: string;
   heading: string;
   stops: TodayStop[];
   segments: TodaySegment[];
@@ -50,10 +52,10 @@ interface Props {
   selectedStopId?: string;
 }
 
-const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-export function TodayPanel({ heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
-  if (!stops.length && !conflicts.length) return null;
+export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
+  if (!stops.length && !conflicts.length && !otherEvents.length) return null;
   const fromEvent = new Map(segments.map(segment => [segment.pair.from.event.id, segment]));
   return (
     <section className="today-panel" aria-labelledby="today-map-heading">
@@ -75,16 +77,18 @@ export function TodayPanel({ heading, stops, segments, loading, focused, onSelec
           <small>{actions[0].nextStep.label}</small>
         </button>
         {actions.length > 1 && <span className="today-attention-count">{actions.length - 1} 项见行程</span>}
-        {onExplainAction && <button type="button" className="text-action today-attention-explain" onClick={() => onExplainAction(actions[0])}>解释</button>}
+        {onExplainAction && <button type="button" className="text-action today-attention-explain" onClick={() => onExplainAction(actions[0])}>查看原因</button>}
       </div>}
       <ol className="wayline-timeline today-timeline">
-        {stops.map(stop => {
+        {[...stops.map(stop => ({start:stop.event.start,stop})), ...otherEvents]
+          .sort((a,b) => Date.parse(a.start)-Date.parse(b.start)).map(entry => {
+          if (!("stop" in entry)) return entry.row;
+          const stop = entry.stop;
           const { event, place } = stop;
           const segment = fromEvent.get(event.id);
           const next = event.id === nextStopId;
           const inbound = next ? segments.find(item => item.pair.to.event.id === event.id) : undefined;
-          const nav = next && !readDemoMode() ? (inbound && !inbound.pair.sameSpot
-            ? routeMapLink(inbound.pair.from.place,place,inbound.mode) : destinationNavigation(place)) : null;
+          const nav = next && !readDemoMode() ? destinationNavigation(place) : null;
           const subtitle = [
             place.name !== event.title ? place.name : "",
             event.local ? (event.local.origin === "intake" ? "智能录入" : "手动录入") : "",
@@ -92,7 +96,7 @@ export function TodayPanel({ heading, stops, segments, loading, focused, onSelec
           ].filter(Boolean).join(" · ");
           return (
             <Fragment key={event.id}>
-              <li className={`timeline-item is-stop${next ? " is-next" : ""}`} aria-current={next ? "step" : undefined}>
+              {event.id !== featuredId && <li className={`timeline-item is-stop${next ? " is-next" : ""}`} aria-current={next ? "step" : undefined}>
                 <span className="tl-time">
                   <time dateTime={event.start}>{clock.format(new Date(event.start))}</time>
                   {event.local?.endPending
@@ -109,7 +113,7 @@ export function TodayPanel({ heading, stops, segments, loading, focused, onSelec
                 </button>
                 {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
                   target={nav.target} rel="noopener noreferrer" onClick={() => { if (inbound) onNavigate?.(inbound.pair.id); }}>导航 ↗</a>}
-              </li>
+              </li>}
               {segment && (
                 <li className="timeline-item is-leg">
                   <span className="tl-time" aria-hidden="true" />

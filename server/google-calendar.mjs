@@ -53,7 +53,13 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
   }
   async function jsonBody(req){let text='';for await(const part of req){text+=part;if(text.length>16000)failure(413,'日历请求过大');}try{return JSON.parse(text||'{}');}catch{failure(400,'日历请求无效');}}
   const jsonFetch=async(url,options={})=>{
-    const response=await fetcher(url,{...options,signal:AbortSignal.timeout(15000)});let body;try{body=await response.json();}catch{failure(502,'Google 日历暂时不可用');}
+    const attempts = options.method === 'POST' ? 1 : 2;
+    let response;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try { response = await fetcher(url,{...options,signal:AbortSignal.timeout(15000)}); break; }
+      catch { if (attempt === attempts) failure(502,'暂时连不上 Google 日历，稍后可重试同步'); }
+    }
+    let body;try{body=await response.json();}catch{failure(502,'Google 日历暂时不可用');}
     if (!response.ok) {
       if (body?.error === 'invalid_grant' || response.status === 401)
         failure(401,'Google 授权已失效，请重新连接');

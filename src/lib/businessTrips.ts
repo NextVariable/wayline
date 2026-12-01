@@ -15,6 +15,7 @@ export interface BusinessTripSettings {
   home: string;
   boundaries: Record<string, "split" | "join">;
   inferHome?: boolean;
+  bookingTrips?: Record<string,string>;
 }
 export const emptyTripSettings: BusinessTripSettings = { home: "", boundaries: {} };
 
@@ -68,6 +69,7 @@ export function readBusinessTripSettings(owner: string): BusinessTripSettings {
     return {
       home: value.home,
       ...(value.inferHome === false && { inferHome: false }),
+      ...(value.bookingTrips && { bookingTrips:Object.fromEntries(Object.entries(value.bookingTrips).filter(([, id]) => typeof id === "string")) as Record<string,string> }),
       boundaries: Object.fromEntries(Object.entries(value.boundaries ?? {}).filter(
         (entry): entry is [string, "split" | "join"] => entry[1] === "split" || entry[1] === "join")),
     };

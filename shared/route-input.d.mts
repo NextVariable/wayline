@@ -12,3 +12,5 @@ export function routeEndpoint(place: RoutePoint & { id?:string; citycode?:string
 export function plannedDeparture(value:unknown): string | undefined;
 export function chinaDeparture(value:unknown): {date:string;time:string} | undefined;
 export function routeMinutes(seconds:number): number;
+
+export function routeValidityMs(mode:string, future:boolean):number;

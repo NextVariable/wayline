@@ -29,7 +29,8 @@ export function buildTravelWorkspace({events, settings, day, mailbox, cities, to
   const today = todayKey ?? dayKey(day);
   const keyOf = dayOf ?? ((event: CalendarEvent) => dayKey(event.start));
   const trips = groupBusinessTrips(events, {...settings,home}, today);
-  const plans = assignTripBookings(trips, home, bookings);
+  const ambiguous = new Map<string,string[]>();
+  const plans = assignTripBookings(trips, home, bookings, settings.bookingTrips, ambiguous);
   const tripModels = new Map(trips.map(trip => {
     const plan = plans.get(trip.id)!;
     const timeline = tripTimeline(trip, plan);
@@ -48,7 +49,7 @@ export function buildTravelWorkspace({events, settings, day, mailbox, cities, to
     return [trip.id,model] as const;
   }));
   const todayDay = selectedDayKey ? {dateKey:selectedDayKey,isToday:selectedDayKey===today,nextLabel:undefined} : pickDay(events,day,{todayKey:today,dayOf:keyOf});
-  return {home,trips,plans,tripModels,today:todayDay,
+  return {home,trips,plans,ambiguous,tripModels,today:todayDay,
     stops:todayDay ? stopsOfDay(events,todayDay.dateKey,keyOf) : [],
     pairs:todayDay ? legPairs(events,todayDay.dateKey,keyOf) : []};
 }

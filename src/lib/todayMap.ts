@@ -33,10 +33,11 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
 export const defaultMode = (_directKm: number, crossCity: boolean): TravelMode =>
   crossCity ? "driving" : "transit";
 
-/** Local calendar day of an instant on this device, as YYYY-MM-DD. */
+const businessDate = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"});
 export function localDateKey(value: string | number | Date) {
-  const d = new Date(value);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const instant = new Date(value);
+  return Number.isFinite(instant.getTime()) ? businessDate.format(instant) : "";
 }
 
 /** Not all-day, not an online meeting, not ignored: the events that can sit on a timeline. */

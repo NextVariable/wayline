@@ -16,7 +16,7 @@ Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起
 
 ## 当前版本与证据
 
-开发主线为 `codex/spatial-showcase-handoff`，基于 RC.5，尚待合入 main。真实 Google Calendar 同步曾在专用日历验收；真实 Gmail 已读到一张 12306 改签车票。跨来源归组、航班与酒店的真实样本及手机真机仍需验收。详见[整合记录](docs/product-integration.md)。
+开发主线为 `codex/spatial-showcase-handoff`，基于 RC.5，尚待合入 main。真实 Google Calendar 同步曾在专用日历验收；真实 Gmail 已读到一张 12306 改签车票。真实铁路改签订单在重复读取后保持一条，也可在历史中独立回看。当前账号的日历授权、跨来源实单归组、航班、酒店和真机导航仍需验收。详见[整合记录](docs/product-integration.md)。
 
 ## 本地运行
 
