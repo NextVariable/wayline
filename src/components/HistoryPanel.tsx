@@ -4,11 +4,13 @@ import { usePanelFocus } from "../lib/usePanelFocus";
 import type { Trip } from "../lib/tripDomain";
 import type { BusinessTrip } from "../lib/businessTrips";
 import { localDateKey } from "../lib/todayMap";
-import { TripBookingRow } from "./TripBookingRow";
+import { BookingTripChoice, TripBookingRow } from "./TripBookingRow";
 
 import type { TripBooking } from "../lib/businessOrders";
 
 interface Props {
+  candidates?: Map<string,string[]>;
+  onAssign?: (orderId:string,tripId:string)=>void;
   looseOrders?: TripBooking[];
   unified?: boolean;
   trips: BusinessTrip[];
@@ -36,7 +38,7 @@ const rangeLabel = (trip: BusinessTrip) => {
 const dayOf = (start: string) => start.length === 10 ? start : localDateKey(start);
 
 /** 有限深度的历史工作台：只回看已经过去的计划安排，不表示实际到访。 */
-export function HistoryPanel({ unified = false, trips, looseOrders = [], selected, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
+export function HistoryPanel({ unified = false, trips, looseOrders = [], candidates, onAssign, selected, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
   const panel = usePanelFocus(true);
   const [cityFilter, setCityFilter] = useState("all");
   const [monthFilter, setMonthFilter] = useState("all");
@@ -88,7 +90,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], selecte
                           {event.place?.name !== event.title && <small>{event.place?.name}</small>}
                           {event.google?.deletedAt && <small className="trip-order-state" data-state="cancelled">来源已删除 · 仅保留历史</small>}
                         </span>
-                        <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>
+                        {mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
                       </button>
                     </li>
                   );
@@ -110,7 +112,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], selecte
             </select></label>
           </div>}
           {!trips.length && !looseOrders.length && <p className="field-help">过去的行程会出现在这里。</p>}
-          {!!trips.length && !visible.length && !visibleOrders.length && <p className="field-help">没有符合筛选条件的历史行程。</p>}
+          {(!!trips.length || !!looseOrders.length) && !visible.length && !visibleOrders.length && <p className="field-help">这个月份或城市没有行程和订单。</p>}
           <ul className="business-trip-list">{groupByMonth(visible,monthFilter).map(([month, group]) => (
             <li key={month} className="history-month">
               <h2>{months.format(new Date(month + "-01T12:00:00"))}</h2>
@@ -132,6 +134,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], selecte
             {visibleOrders.map(order => <div key={order.id}>
               <time dateTime={order.start}>{dayOf(order.start)}</time>
               <ol className="wayline-timeline trip-timeline"><TripBookingRow order={order} now={now} /></ol>
+              <BookingTripChoice orderId={order.id} trips={trips} candidates={candidates} onAssign={onAssign} />
             </div>)}
           </section>}
         </>

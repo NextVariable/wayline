@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import {routeValidityMs} from "../../shared/route-input.mjs";
 /**
  * HTTP surface for the AI harness. Kept separate from server/index.mjs so the
@@ -19,21 +20,33 @@ function intakeStatus(result) {
 }
 
 export function createAiRoutes({ config, budget, provider, proposals, services, accountFor, now = Date.now }) {
-  return async function handleAiRoute({ route, body, request }) {
+  return async function handleAiRoute({ route, body, request, response }) {
     if (!route.startsWith("/api/ai/")) return null;
     const payload = body && typeof body === "object" ? body : {};
     if (isDemoRequest(request, payload)) return { status: 403, payload: demoResponse };
     const account = accountFor ? await accountFor(request) : null;
-    const owner = typeof payload.owner === "string" ? payload.owner.trim().slice(0, 120) : "";
+    const requestedOwner = typeof payload.owner === "string" ? payload.owner.trim().slice(0, 120) : "";
 
     const accountOwner = account?.id ? "google:" + account.id : null;
-    if ((owner.startsWith("google:") && owner !== accountOwner) ||
-        (account && owner && owner !== accountOwner && owner !== account.id) ||
-        (!account && /^[a-f0-9]{64}$/i.test(owner)))
+    if ((requestedOwner.startsWith("google:") && requestedOwner !== accountOwner) ||
+        (account && requestedOwner && requestedOwner !== accountOwner && requestedOwner !== account.id) ||
+        (!account && /^[a-f0-9]{64}$/i.test(requestedOwner)))
       return { status:403, payload:{ok:false,code:"owner_mismatch",error:"请切换到对应账号后重试"} };
+    // All guest workspaces share one spending limit. Proposals belong to one browser and workspace.
+    const budgetOwner = accountOwner ?? "guest";
     if (route === "/api/ai/status")
-      return {status:200,payload:aiStatusPayload(config,budget.snapshot(owner || undefined))};
-    if (!owner) return {status:400,payload:{ok:false,code:"owner_required",error:"请重新打开当前空间"}};
+      return {status:200,payload:aiStatusPayload(config,budget.snapshot(budgetOwner))};
+    if (!requestedOwner) return {status:400,payload:{ok:false,code:"owner_required",error:"请重新打开当前空间"}};
+    let owner = accountOwner;
+    if (!owner) {
+      let token = /(?:^|;\s*)wayline_ai_session=([a-f0-9]{64})(?:;|$)/.exec(request.headers?.cookie || "")?.[1];
+      if (!token) {
+        token = randomBytes(32).toString("hex");
+        const secure = process.env.PUBLIC_ORIGIN?.startsWith("https://") ? "; Secure" : "";
+        response?.setHeader("Set-Cookie", "wayline_ai_session=" + token + "; Path=/api/ai; HttpOnly; SameSite=Strict" + secure);
+      }
+      owner = "guest:" + createHash("sha256").update(token + ":" + requestedOwner).digest("hex");
+    }
 
     if (route === "/api/ai/intake") {
       // The client sends the full local pool (system + saved places); truncating
@@ -49,7 +62,7 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
         provider,
         budget,
         config,
-        input: { owner, text: payload.text },
+        input: { owner: budgetOwner, text: payload.text },
         places,
         now: now(),
       });
@@ -59,7 +72,7 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
     if (route === "/api/ai/copilot") {
       let context;
       try {
-        context = sanitizeCopilotContext(payload.context, { owner, now: now() });
+        context = sanitizeCopilotContext(payload.context, { owner: requestedOwner, now: now() });
       } catch (error) {
         if (error instanceof ContextError)
           return { status: error.status ?? 400, payload: { ok: false, code: error.code, error: error.message } };
@@ -75,11 +88,11 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
       if (/缺.*地点|地点.*(补全|待确认)/.test(question)) {
         const missing = context.events.filter(event => !event.placeId && !event.stale && !event.allDay);
         localAnswer = missing.length ? missing.map(event => event.title).join("、") + "。可在今天的安排旁点「补全地点」。" : "当前没有需要补全地点的定时安排。";
-      } else if (/当前出行|这趟出差/.test(question) && !/订单|通勤|多久|冲突/.test(question))
+      } else if (/当前出行|这趟出差/.test(question) && !/订单|通勤|多久|冲突|出发|交通|地铁|打车|驾车|路线|来得及/.test(question))
         localAnswer = context.trips.map(trip => [trip.title,trip.startDate,trip.endDate].join(" · ")).join("；") || "当前还没有归组的出差。";
       else if (/酒店到会议地点要多久/.test(question))
         localAnswer = "请在行程中选择酒店和会议之间的路段，核对这两个地点之间的耗时。";
-      else if (/通勤耗时|多久|出发|来得及|准时|通勤风险/.test(question)) {
+      else if (/通勤|多久|出发|来得及|准时|赶得上|路线|交通方式|地铁|打车|自驾|走路/.test(question)) {
         const departureQuestion = /出发/.test(question);
         localAnswer = context.commutes.map(leg => {
           const from = context.events.find(event => event.id === leg.fromEventId);
@@ -88,13 +101,15 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
           const pair = context.routePairs.find(pair => pair.fromEventId === from.id && pair.toEventId === to.id);
           const future = Date.parse(pair?.departure || from.end) > now();
           const prefix = from.title + " → " + to.title + "：";
+          if (leg.status === "overlap") return prefix + "两场安排时间重叠，请先核对会议时间。";
           if (from.stale || to.stale || leg.pending || ["pending","stale","overlap"].includes(leg.status) ||
               leg.routeMinutes == null || !leg.observedAt || leg.source !== "amap" ||
-              leg.observedAt > now() || now() - leg.observedAt > routeValidityMs(leg.mode, future))
-            return prefix + "请先核对时间和路线。";
+              leg.observedAt > now() + 60_000 || now() - leg.observedAt > routeValidityMs(leg.mode, future))
+            return prefix + (leg.pending && leg.advice ? leg.advice : "请在时间线上刷新这段路线后再判断。");
           if (departureQuestion && !leg.latestDeparture) return prefix + "出发时间待确认。";
           const time = leg.latestDeparture && new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(leg.latestDeparture));
-          return prefix + (departureQuestion ? "建议 " + time + " 前出发" : "路线约 " + leg.routeMinutes + " 分钟" + (leg.advice ? "，" + leg.advice : "")) + (leg.reference ? "（参考）" : "");
+          const mode = ({driving:"打车",selfDrive:"自驾",transit:"地铁公交",walking:"步行"})[leg.mode] || "所选方式";
+          return prefix + (departureQuestion ? "建议 " + time + " 前出发" : mode + "路线约 " + leg.routeMinutes + " 分钟" + (leg.advice ? "，" + leg.advice : "")) + (leg.reference ? "（参考）" : "");
         }).filter(Boolean).join("；") || "当前没有可核对的路段。请先在时间线上查看路线。";
       } else if (/时间冲突|待核对/.test(question))
         localAnswer = context.actions.map(item => item.problem || item.title).join("；") || "暂时没有需要核对的提醒。";
@@ -113,6 +128,7 @@ export function createAiRoutes({ config, budget, provider, proposals, services, 
         config,
         proposals,
         input: { owner, messages: [latest] },
+        budgetOwner,
         context: { ...modelContext, revision: context.revision },
         services,
         now: now(),

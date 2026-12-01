@@ -98,7 +98,7 @@ export async function runIntake({ provider, budget, config, input, places = [], 
   }
 }
 
-export async function runCopilot({ provider, budget, config, proposals, input, context, services = {}, now = Date.now() }) {
+export async function runCopilot({ provider, budget, config, proposals, input, budgetOwner = undefined, context, services = {}, now = Date.now() }) {
   const owner = clean(input.owner, 120);
   if (!owner) return { ok: false, code: "owner_required", message: "缺少账号标识" };
   const history = (Array.isArray(input.messages) ? input.messages : [])
@@ -129,7 +129,7 @@ export async function runCopilot({ provider, budget, config, proposals, input, c
   const routeModes = {walking:"步行",transit:"地铁公交",driving:"打车",selfDrive:"自驾"};
 
   for (let round = 0; round <= config.toolRoundLimit; round += 1) {
-    const verdict = budget.begin({ owner, task: "copilot" });
+    const verdict = budget.begin({ owner: budgetOwner ?? owner, task: "copilot" });
     if (!verdict.allowed)
       return { ok: false, code: verdict.code, message: verdict.message, status: verdict.status, trace, usage };
     let response;

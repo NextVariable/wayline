@@ -321,3 +321,36 @@ it("requires the matching signed-in account for every Google workspace AI endpoi
   for (const path of ["status","intake","copilot","confirm"])
     expect((await routes({route:"/api/ai/"+path,body:{owner:"google:other"},request:{}})).status).toBe(403);
 });
+
+it("binds guest confirmations to the issuing browser and workspace", async () => {
+  const proposals = createProposalStore();
+  let observedOwner = "";
+  const store = {...proposals, confirm(input: {owner:string}) { observedOwner = input.owner; return proposals.confirm(input); }};
+  const routes = createAiRoutes({config:config(), budget:createAiBudget({config:config()}),
+    provider:provider([]), proposals:store, services});
+  let cookie = "";
+  const request = (owner: string, session: string, id: string) => routes({
+    route:"/api/ai/confirm", body:{owner,proposalId:id,baseVersion:"r1"},
+    request:{headers:{cookie:session}}, response:{setHeader:(_key: string,value: string)=>{cookie=value.split(";")[0];}},
+  });
+  await request("guest","", "none");
+  const originalCookie = cookie;
+  const proposal = proposals.create({owner:observedOwner,payload:{operation:"create",baseVersion:"r1"}});
+  expect((await request("guest","",proposal.proposalId)).status).toBe(403);
+  expect((await request("other",originalCookie,proposal.proposalId)).status).toBe(403);
+  expect((await request("guest",originalCookie,proposal.proposalId)).status).toBe(200);
+  expect((await request("guest",originalCookie,proposal.proposalId)).status).toBe(409);
+});
+
+it("keeps transport selection and trip departure questions local without route evidence", async () => {
+  const fake = provider([]);
+  const routes = createAiRoutes({config:config(), budget:createAiBudget({config:config()}),
+    provider:fake, proposals:createProposalStore(), services});
+  for (const question of ["这趟出差几点出发","坐地铁还是打车","这条路线还有效吗"]) {
+    const result = await routes({route:"/api/ai/copilot",request:{},body:{
+      owner:"guest",context:{},messages:[{role:"user",content:question}],
+    }});
+    expect(result?.payload.message).toContain("没有可核对的路段");
+  }
+  expect(fake.calls).toHaveLength(0);
+});

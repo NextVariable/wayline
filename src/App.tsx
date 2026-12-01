@@ -967,8 +967,14 @@ export default function App() {
     mailbox?.singleSample ? [] : mailbox?.orders ?? [], mailbox?.singleSample ? [] : mailbox?.bookings ?? [],
     bookingCities, mailbox?.singleSample ? [] : mailbox?.changes, mailbox?.lastSync),
   [calendarEvents, userPlaces, mailbox, bookingCities]);
-  const historyPlans = useMemo(() => assignTripBookings(pastTrips, businessHome, historyBookings,businessSettings.bookingTrips),
-    [pastTrips, businessHome, historyBookings,businessSettings.bookingTrips]);
+  const {historyPlans, historyCandidates} = useMemo(() => {
+    const historyCandidates = new Map<string,string[]>();
+    const historyPlans = assignTripBookings(pastTrips, businessHome, historyBookings, businessSettings.bookingTrips, historyCandidates);
+    return {historyPlans, historyCandidates};
+  }, [pastTrips, businessHome, historyBookings, businessSettings.bookingTrips]);
+  const assignBooking = (orderId:string, tripId:string) => saveBusinessSettings({
+    ...businessSettings, bookingTrips:{...businessSettings.bookingTrips, [orderId]:tripId},
+  });
   const unassignedOrders = useMemo(() => {
     const assigned = new Set([...historyPlans.values(), ...bookingPlan.values()].flatMap(plan =>
       [...plan.legs, ...plan.nights].flatMap(part => part.orders.map(order => order.id))));
@@ -2107,7 +2113,7 @@ export default function App() {
         })}
         looseOrders={unassignedOrders.filter(order => localDateKey(order.end || order.start) >= effectiveTodayKey)}
         candidates={model.ambiguous}
-        onAssign={(orderId,tripId) => saveBusinessSettings({...businessSettings,bookingTrips:{...businessSettings.bookingTrips,[orderId]:tripId}})}
+        onAssign={assignBooking}
         timeline={selectedModel?.timeline}
         actions={tripActions}
         now={clockNow}
@@ -2169,6 +2175,8 @@ export default function App() {
       {activeOverlay === "history" && <HistoryPanel
         unified={unifiedWorkspace}
         trips={pastTrips}
+        candidates={historyCandidates}
+        onAssign={assignBooking}
         looseOrders={unassignedOrders.filter(order => localDateKey(order.end || order.start) < effectiveTodayKey)}
         selected={selectedHistoryTrip}
         selectedEventIds={selectedPlace?.calendarEventIds}

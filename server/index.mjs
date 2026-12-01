@@ -465,7 +465,7 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
-    const aiResult = await aiRoutes({ route, body, request });
+    const aiResult = await aiRoutes({ route, body, request, response });
     if (aiResult) {
       send(response, aiResult.status, aiResult.payload);
       return;

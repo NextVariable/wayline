@@ -8,7 +8,7 @@ import { useRef, type ReactNode } from "react";
 import type { City } from "../types/place";
 import { CityPicker } from "./CityPicker";
 import { TripActions } from "./TripActions";
-import { TripBookingRow } from "./TripBookingRow";
+import { BookingTripChoice, TripBookingRow } from "./TripBookingRow";
 
 import type {TripBooking} from "../lib/businessOrders";
 
@@ -151,10 +151,7 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
           {looseOrders.map(order => <div key={order.id}>
             <time dateTime={order.start}>{localDateKey(order.start)}</time>
             <ol className="wayline-timeline"><TripBookingRow order={order} now={now} /></ol>
-            {!!candidates?.get(order.id)?.length && <label>归入行程 <select value="" onChange={e=>onAssign?.(order.id,e.target.value)}>
-              <option value="" disabled>选择行程</option>{trips.filter(trip=>candidates.get(order.id)?.includes(trip.id)).map(trip=>
-                <option key={trip.id} value={trip.id}>{rangeLabel(trip)} · {trip.cities.join(" → ")} · {trip.days[0].events[0].title}</option>)}
-            </select></label>}
+            <BookingTripChoice orderId={order.id} trips={trips} candidates={candidates} onAssign={onAssign} />
           </div>)}</section>}
       </>}
     </section>

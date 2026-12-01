@@ -1,3 +1,4 @@
+import type { BusinessTrip } from "../lib/businessTrips";
 import type { Trip } from "../lib/tripDomain";
 
 const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
@@ -18,4 +19,20 @@ export function TripBookingRow({ order, now = Date.now() }: { order: Extract<Tri
       </span>
     </li>
   );
+}
+
+export function BookingTripChoice({ orderId, trips, candidates, onAssign }: {
+  orderId: string;
+  trips: BusinessTrip[];
+  candidates?: Map<string, string[]>;
+  onAssign?: (orderId: string, tripId: string) => void;
+}) {
+  const eligible = trips.filter(trip => candidates?.get(orderId)?.includes(trip.id));
+  if (!onAssign || !eligible.length) return null;
+  return <label>归入行程 <select value="" onChange={event => onAssign(orderId, event.target.value)}>
+    <option value="" disabled>选择行程</option>
+    {eligible.map(trip => <option key={trip.id} value={trip.id}>
+      {trip.days[0].date} · {trip.cities.join(" → ")} · {trip.days[0].events[0]?.title}
+    </option>)}
+  </select></label>;
 }
