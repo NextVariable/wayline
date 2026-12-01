@@ -143,6 +143,7 @@ export default function App() {
   const mode = useMapAppearance();
   const [mapMode, setMapMode] = useState<MapMode>("explore");
   const [activeOverlay, commitOverlay] = useState<OverlayPanel | null>(null);
+  const [todayPin, setTodayPin] = useState<{ owner: string; event: string } | null>(null);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const mobileAssistant = useRef<HTMLButtonElement>(null);
   const [copilotStatus, setCopilotStatus] = useState<AiStatus>(OFFLINE_AI_STATUS);
@@ -766,6 +767,8 @@ export default function App() {
   const todayRoutes = useMemo(() => showTodayOnMap ? todaySegments.flatMap(({ pair, result, plan }) =>
     result && (plan.routeState === "fresh" || plan.routeState === "reference") ? [{ id: pair.id, points: result.points, late: plan.status === "insufficient" || plan.status === "overlap" }] : []
   ) : undefined, [showTodayOnMap, todaySegments]);
+  const selectedTodayStop = todayVisible && todayPin?.owner === activeUser.id
+    ? todayStops.find(stop => stop.event.id === todayPin.event) : undefined;
   const todayPlaces = useMemo(() => showTodayOnMap ? todayStops
     .filter((stop, index, stops) => stops.findIndex(item => samePlace(item.place, stop.place)) === index)
     .map(stop => ({ ...stop.place, calendarEventIds: todayStops.filter(item => samePlace(item.place, stop.place)).map(item => item.event.id) })) : [], [showTodayOnMap, todayStops]);
@@ -1092,6 +1095,23 @@ export default function App() {
       setActiveOverlay(null);
       setFocusNonce((value) => value + 1);
       setSelectedPlace(place);
+    });
+  };
+
+  const selectWorkspaceMapPlace = (place: Place) => {
+    const stop = showTodayOnMap && todayStops.find(item => place.calendarEventIds?.includes(item.event.id));
+    if (!stop) {
+      togglePlaceSelection(place);
+      return;
+    }
+    setWorkspaceCollapsed(false);
+    setSidebarOpen(true);
+    setSelectedPlace(null);
+    setDetailOrigin(null);
+    setTodayPin({ owner: activeUser.id, event: stop.event.id });
+    requestAnimationFrame(() => {
+      const row = workspaceRef.current?.querySelector(`[data-calendar-stop="${CSS.escape(stop.event.id)}"]`);
+      row?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   };
 
@@ -1699,8 +1719,8 @@ export default function App() {
               demo={demoActive}
               city={city}
               places={footprintActive ? [] : showingBusinessTrip ? tripVisiblePlaces : activeOverlay === "history" ? historyMapPlaces : mapPlaces}
-              selectedPlace={selectedPlace}
-              onSelectPlace={showingBusinessTrip || showingHistoryTrip ? selectBusinessPlace : togglePlaceSelection}
+              selectedPlace={selectedPlace ?? (selectedTodayStop && todayPlaces.find(place => samePlace(place, selectedTodayStop.place))) ?? null}
+              onSelectPlace={showingBusinessTrip || showingHistoryTrip ? selectBusinessPlace : selectWorkspaceMapPlace}
               mode={mode}
               mapMode={mapMode}
               focusNonce={focusNonce}
@@ -1895,7 +1915,11 @@ export default function App() {
           segments={todaySegments}
           loading={todayLoading}
           focused={focusedTodayLeg}
-          onSelectStop={({ event, place }) => togglePlaceSelection(todayPlaces.find(item => samePlace(item, place)) ?? { ...place, calendarEventIds: [event.id] })}
+          selectedStopId={selectedTodayStop?.event.id}
+          onSelectStop={({ event, place }) => {
+            setTodayPin({ owner: activeUser.id, event: event.id });
+            togglePlaceSelection(todayPlaces.find(item => samePlace(item, place)) ?? { ...place, calendarEventIds: [event.id] });
+          }}
           onChooseMode={chooseTodayMode}
           onRetry={() => setRetryTodayRoutes(count => count + 1)}
           conflicts={todayConflicts}

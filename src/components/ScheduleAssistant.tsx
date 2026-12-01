@@ -258,6 +258,7 @@ export function ScheduleAssistant({
     const drafts = readIntakeDrafts(owner);
     if (!drafts.length) return;
     setIntakeItems(drafts);
+    setIntakeSession(intakeSessionId());
     setIntakeNotice(`已恢复 ${drafts.length} 条待确认草稿`);
   }, [open, view, owner, intakeItems.length]);
   useEffect(() => {
@@ -596,6 +597,40 @@ export function ScheduleAssistant({
                 ? "保存修改"
                 : "保存安排"}
         </button>
+        {!editSchedule && type === "todo" && content.trim() && !selected && (
+          <button type="button" className="text-action" onClick={() => {
+            const current = readIntakeDrafts(owner);
+            const combined = [...new Map([...current, ...draftIntakeItems(intakeItems)].map(item => [item.id, item])).values()];
+            if (combined.length >= 50) {
+              setNotice("已保存 50 条草稿，请先处理已有草稿。");
+              return;
+            }
+            const title = content.trim();
+            const session = intakeSessionId();
+            const draft: IntakeItem = {
+              id: `manual-${session}`, raw: title, title, origin: "manual",
+              date: effectiveDate, time: effectiveTime, endTime,
+              endDate: intakeEndDate({ date: effectiveDate, time: effectiveTime, endTime, endDate: "" }),
+              timezone: "Asia/Shanghai", placeQuery: effectiveQuery, placeId: "",
+              pending: ["place", ...(!effectiveTime ? ["time" as const] : endTime ? [] : ["end" as const])],
+              warnings: [],
+            };
+            const drafts = [...combined, draft];
+            writeIntakeDrafts(owner, drafts);
+            setIntakeItems(drafts);
+            setIntakeSession(session);
+            setIntakeNotice(readIntakeDrafts(owner).some(item => item.id === draft.id)
+              ? "已保存草稿。补充地点后可确认安排。"
+              : "本机无法保存草稿。这条安排仅保留在当前页面。");
+            setContent("");
+            setDate("");
+            setTime("");
+            setEndTime("");
+            setQuery("");
+            setDetailsOpen(false);
+            moveTo("intake");
+          }}>先保存草稿</button>
+        )}
         <details
           className="smart-options"
           open={detailsOpen}

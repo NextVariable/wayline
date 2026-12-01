@@ -46,18 +46,18 @@ interface Props {
   /** Opens Copilot with this reminder as context; only passed when the model is configured. */
   onExplainAction?: (action: TripAction) => void;
   nextStopId?: string;
+  selectedStopId?: string;
 }
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-export function TodayPanel({ heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId }: Props) {
+export function TodayPanel({ heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
   if (!stops.length && !conflicts.length) return null;
   const fromEvent = new Map(segments.map(segment => [segment.pair.from.event.id, segment]));
   return (
     <section className="today-panel" aria-labelledby="today-map-heading">
       <div className="today-panel-heading">
         <div>
-          <p className="today-eyebrow">Today</p>
           <h2 id="today-map-heading">{heading}</h2>
         </div>
         {onOpenSchedule && <button type="button" className="text-action" onClick={onOpenSchedule}>查看日程</button>}
@@ -96,7 +96,7 @@ export function TodayPanel({ heading, stops, segments, loading, focused, onSelec
                     : <time dateTime={event.end}>{clock.format(new Date(event.end))}</time>}
                 </span>
                 <span className="tl-rail" aria-hidden="true" />
-                <button type="button" className="tl-body stop-row" data-calendar-stop={event.id} onClick={() => onSelectStop(stop)}>
+                <button type="button" className="tl-body stop-row" data-calendar-stop={event.id} aria-pressed={selectedStopId === event.id} onClick={() => onSelectStop(stop)}>
                   <span className="stop-title">
                     <strong>{event.title}</strong>
                     {next && <span className="stop-next">下一站</span>}

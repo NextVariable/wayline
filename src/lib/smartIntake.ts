@@ -6,6 +6,7 @@ export type IntakePendingField = "date" | "time" | "end" | "place";
 export interface IntakeItem {
   id: string;
   raw: string;
+  origin?: "manual";
   title: string;
   date: string;
   time: string;
@@ -289,7 +290,7 @@ export function buildIntakeSchedules(
       tags: [
         "日程助手",
         kind,
-        "智能录入",
+        ...(item.origin === "manual" ? [] : ["智能录入"]),
         ...(item.time ? [] : ["时间待确认"]),
         ...(item.time && !item.endTime ? ["结束时间待确认"] : []),
       ],
