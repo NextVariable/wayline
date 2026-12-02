@@ -111,7 +111,6 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
               return <li key={`event:${event.id}`} className="timeline-item is-stop">
                 <span className="tl-time">
                   <time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>
-                  <small>{Date.parse(event.end)<now ? "已过日程" : "日历"}</small>
                 </span>
                 <span className="tl-rail" aria-hidden="true" />
                 <button type="button" className="tl-body business-trip-event" aria-pressed={selectedEventIds?.includes(event.id) ?? false}
@@ -127,7 +126,7 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
             })}</ol>
           </section>;
         })}
-        {connections && <details className="trip-connections" ref={details} open={openConnections || undefined}><summary>通勤与预订详情</summary>{connections}</details>}
+        {connections && <details className="trip-connections" ref={details} open={openConnections || undefined}><summary>查看通勤和订单详情</summary>{connections}</details>}
         {trips.indexOf(selected) > 0 && <button type="button" className="text-action" onClick={() => onBoundary(selected.id, "join")}>与上一趟合并</button>}
       </> : <>
         <CityPicker

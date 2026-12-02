@@ -65,3 +65,16 @@ it("shows a risk once when unified actions already carry it", () => {
   expect(html).not.toContain("待确认 · 通勤时间待核实");
   expect(html.split("通勤时间待核实").length - 1).toBe(1);
 });
+
+it("renders the featured arrangement once and retains earlier stops in a disclosure", () => {
+  const html = renderToStaticMarkup(<TodayPanel heading="时间线"
+    stops={[{ event: {...first,title:"较早的会"}, place }, { event: {...second,title:"下一场培训"}, place }]}
+    nextStopId={second.id} featuredId={second.id} segments={[]} loading={false} focused={null}
+    onSelectStop={noop} onChooseMode={noop} onFocus={noop} onRetry={noop}
+    now={Date.parse("2026-11-24T11:30:00+08:00")} />);
+  expect(html).toContain("较早安排");
+  expect(html).toContain("较早的会");
+  expect(html.match(/下一场培训/g)).toHaveLength(1);
+  expect(html).toContain('aria-current="step"');
+  expect(html).toContain("导航至国家会展中心");
+});

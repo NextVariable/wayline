@@ -472,15 +472,16 @@ export function Sidebar(props: Props) {
             {props.todayPanel}
             <nav className="place-home-navigation is-aux" aria-label="地点">
               <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><span>地点搜索与收藏</span><span className="place-count">{scoped.length}</span><ChevronRight size={14}/></button></LibraryHoverEntry>
-              {!!scoped.length && <div className="saved-place-preview" aria-label="已存地点快捷访问">
+              {!props.unified && !!scoped.length && <div className="saved-place-preview" aria-label="已存地点快捷访问">
                 {scoped.slice(0,3).map(place => <button className="recent-place-row" key={place.id} onClick={()=>props.onSelectPlace(place)}>
                   <span><strong>{place.name}</strong><small>{place.address && place.address!==place.name ? place.address : place.city}</small></span>
                 </button>)}
               </div>}
 
             </nav>
-            {!!recent.length&&<section className="recent-place-searches" aria-label="最近搜索">
-              <div className="library-section-heading"><h2>最近搜索</h2><button className="text-action" onClick={clearRecent}>清除</button></div>
+            {!!recent.length&&<details className="recent-place-searches" open={!props.unified || undefined}>
+              <summary>最近搜索</summary>
+              <div className="library-section-heading"><button className="text-action" onClick={clearRecent}>清除</button></div>
               {recent.map((place,index)=>{const Icon=categoryIcons[place.category]||MapPin;return <button className="recent-place-row" key={place.id} onClick={()=>{
                 const recentCity=cityCatalog.find(city=>city.name===place.name&&(place.address===place.name||place.address===city.name));
                 if(recentCity&&props.onSearchCity){chooseSearchCity(recentCity);return;}
@@ -491,7 +492,7 @@ export function Sidebar(props: Props) {
                 if(event.key==='Escape'||event.key==='ArrowUp'&&index===0)input.current?.focus();
                 else event.currentTarget.closest('section')?.querySelectorAll<HTMLButtonElement>('.recent-place-row')[event.key==='ArrowDown'?Math.min(index+1,recent.length-1):index-1]?.focus();
               }}><span className="recent-place-symbol"><Icon size={17}/></span><span><strong>{place.name}</strong><small>{place.city}{place.address?` · ${place.address}`:""}</small></span></button>;})}
-            </section>}
+            </details>}
           </>
           
         </div>}

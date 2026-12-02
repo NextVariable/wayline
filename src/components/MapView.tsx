@@ -51,7 +51,7 @@ function mapPadding(detail: boolean) {
   // In the docked workspace the map already excludes the rail and the mobile timeline.
   const viewport = document.querySelector<HTMLElement>(".unified-workspace > .workspace-map");
   if (viewport) {
-    const x = Math.min(42, Math.floor(viewport.clientWidth / 8));
+    const x = Math.min(mobile ? 54 : 112, Math.floor(viewport.clientWidth / 6));
     const y = Math.min(34, Math.floor(viewport.clientHeight / 8));
     return {top:y, bottom:y, left:x, right:x};
   }
@@ -246,7 +246,7 @@ function FallbackLeafletMap({
           key={route.id}
           positions={route.points.map(roadToLeaflet)}
           pathOptions={{ color: routeColor(route.late, route.id === todayFocus, mode === "business"),
-            weight: route.id === todayFocus ? 5 : 3, opacity: 0.92, className: "today-map-route" }}
+            weight: route.id === todayFocus ? 5 : 3, opacity: todayFocus && route.id !== todayFocus ? 0.32 : 0.92, className: "today-map-route" }}
         />
       ))}
       <FallbackTodayFocus route={todayRoutes?.find(route => route.id === todayFocus)} />
@@ -984,8 +984,8 @@ export function MapView({
       : routePlaces.length>1 ? [routePlaces.map(p=>[p.lng,p.lat])] : [];
     routeLineRef.current=paths.map((path,index)=>({path,index})).filter(({path})=>path.length>1).map(({path,index})=>{
       const focused=todayRoutes ? todayRoutes[index].id === todayFocus : focusedLeg===index;
-      const dimmed=!todayRoutes && focusedLeg!==undefined&&!focused;
-      return new AMap.Polyline({path,strokeColor:routeColor(!!todayRoutes?.[index].late,focused,mode==="business"),strokeWeight:focused?6:3,strokeStyle:todayRoutes||roadPoints?.length?'solid':'dashed',strokeOpacity:dimmed?0.3:focused?1:0.85,zIndex:focused?95:90});
+      const dimmed = todayRoutes ? !!todayFocus && !focused : focusedLeg !== undefined && !focused;
+      return new AMap.Polyline({path,strokeColor:routeColor(!!todayRoutes?.[index].late,focused,mode==="business"),strokeWeight:focused?5:3,strokeStyle:todayRoutes||roadPoints?.length?'solid':'dashed',strokeOpacity:dimmed?0.3:focused?1:0.85,zIndex:focused?95:90});
     });
     if(routeLineRef.current.length)map.add(routeLineRef.current);
   }, [routePlaces, roadPoints, todayRoutes, todayFocus, mapReady, focusedLeg, mode]);

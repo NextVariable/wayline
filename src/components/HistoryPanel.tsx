@@ -111,8 +111,8 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
               {monthsList.map(month => <option key={month} value={month}>{month.replace("-", " 年 ")} 月</option>)}
             </select></label>
           </div>}
-          {!trips.length && !looseOrders.length && <p className="field-help">过去的行程会出现在这里。</p>}
-          {(!!trips.length || !!looseOrders.length) && !visible.length && !visibleOrders.length && <p className="field-help">这个月份或城市没有行程和订单。</p>}
+          {!trips.length && !looseOrders.length && <p className="field-help">出行结束后，可以在这里回看安排和订单。</p>}
+          {(!!trips.length || !!looseOrders.length) && !visible.length && !visibleOrders.length && <p className="field-help">当前筛选范围内没有行程或订单。</p>}
           <ul className="business-trip-list">{groupByMonth(visible,monthFilter).map(([month, group]) => (
             <li key={month} className="history-month">
               <h2>{months.format(new Date(month + "-01T12:00:00"))}</h2>

@@ -395,7 +395,7 @@ export function ScheduleAssistant({
           <p className="field-help">此处只显示本机空间的日历。账号的日历和 Gmail 订单保存在账号空间。</p>
           <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>
         </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}
-        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入 .ics 文件</button>}
+        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
       </div>}
       {screen === "import" && onCalendarImport && <CalendarImport existing={calendarEvents} onImport={onCalendarImport} onDone={(imported, summary) => {
         const today = localDay();

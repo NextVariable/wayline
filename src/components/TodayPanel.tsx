@@ -3,9 +3,9 @@ import type { TravelRisk } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
 import { readDemoMode } from "../lib/demoScope";
 import { destinationNavigation, routeMapLink } from "../lib/navigationLinks";
-import { type TodayLegPair, type TodayStop, type TravelMode } from "../lib/todayMap";
+import { modeName, type TodayLegPair, type TodayStop, type TravelMode } from "../lib/todayMap";
 import { pairDeparture, type LegResult } from "../lib/useTodayLegs";
-import { departureReminder, sourceLabel, type LegAssessment } from "../lib/smartRoutes";
+import { departureReminder, legClock, sourceLabel, type LegAssessment } from "../lib/smartRoutes";
 import type { RoadAccessMode } from "../lib/smartRoutes";
 import { RouteLeg } from "./RouteLeg";
 
@@ -57,6 +57,60 @@ const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-dig
 export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
   if (!stops.length && !conflicts.length && !otherEvents.length) return null;
   const fromEvent = new Map(segments.map(segment => [segment.pair.from.event.id, segment]));
+  const ordered = [...stops.map(stop => ({id:stop.event.id,start:stop.event.start,stop})), ...otherEvents]
+    .sort((a,b) => Date.parse(a.start)-Date.parse(b.start));
+  const featuredIndex = ordered.findIndex(entry => entry.id === featuredId);
+  const previous = featuredIndex > 0 ? ordered.slice(0, featuredIndex) : [];
+  const upcoming = previous.length ? ordered.slice(featuredIndex) : ordered;
+  const rows = (entries: typeof ordered) => entries.map(entry => {
+    if (!("stop" in entry)) return entry.row;
+    const stop = entry.stop;
+    const { event, place } = stop;
+    const featured = event.id === featuredId;
+    const next = event.id === nextStopId;
+    const inbound = next ? segments.find(item => item.pair.to.event.id === event.id) : undefined;
+    const plan = featured ? inbound?.plan : undefined;
+    const segment = fromEvent.get(event.id);
+    const nav = next && !readDemoMode() ? destinationNavigation(place) : null;
+    return (
+      <Fragment key={event.id}>
+        <li className={`timeline-item is-stop${next ? " is-next" : ""}${featured ? " is-featured-stop" : ""}`} aria-current={next ? "step" : undefined}>
+          <span className="tl-time">
+            <time dateTime={event.start}>{clock.format(new Date(event.start))}</time>
+            {!featured && (event.local?.endPending
+              ? <span className="today-end-pending">结束待确认</span>
+              : <time dateTime={event.end}>{clock.format(new Date(event.end))}</time>)}
+          </span>
+          <span className="tl-rail" aria-hidden="true" />
+          <button type="button" className="tl-body stop-row" data-calendar-stop={event.id} aria-pressed={selectedStopId === event.id} onClick={() => onSelectStop(stop)}>
+            {next && <span className="stop-next">{Date.parse(event.start) <= now ? "进行中" : "下一站"}</span>}
+            <strong>{event.title}</strong>
+            {place.name !== event.title && <small>{place.name}</small>}
+          </button>
+          {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
+            target={nav.target} rel="noopener noreferrer" onClick={() => { if (inbound) onNavigate?.(inbound.pair.id); }}>导航 <span aria-hidden="true">↗</span></a>}
+          {plan && inbound && <button type="button" className="featured-commute text-action" onClick={() => onFocus(inbound.pair.id)}>
+            {plan.latestDeparture ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes} 分钟 · ${legClock(plan.latestDeparture)} 前出发${plan.reference ? "（参考）" : ""}`
+              : plan.status === "overlap" ? "与上一项安排时间重叠"
+              : plan.status === "stale" ? "路线已过期 · 查看路线"
+              : "查看上一站到这里的路线"}
+            {plan.status === "insufficient" && ` · 少 ${plan.shortBy} 分钟`}
+          </button>}
+        </li>
+        {segment && (
+          <li className="timeline-item is-leg">
+            <span className="tl-time" aria-hidden="true" />
+            <span className="tl-rail" aria-hidden="true" />
+            <div className="tl-body">
+              <TodayLeg segment={segment} loading={loading} now={now} focused={focused === segment.pair.id}
+                onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
+                onCompare={onCompare} onBufferChange={onBufferChange} onAccessChange={onAccessChange} />
+            </div>
+          </li>
+        )}
+      </Fragment>
+    );
+  });
   return (
     <section className="today-panel" aria-labelledby="today-map-heading">
       <div className="today-panel-heading">
@@ -66,6 +120,11 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
         {onOpenSchedule && <button type="button" className="text-action" onClick={onOpenSchedule}>查看日程</button>}
       </div>
       {syncWarning && <p className="field-help" role="status">日历待同步，暂不判断能否准时</p>}
+      {previous.length > 0 && <details className="today-earlier" open={previous.some(entry => entry.id === selectedStopId || fromEvent.get(entry.id)?.pair.id === focused) || undefined}>
+        <summary>较早安排 · {previous.length} 项</summary>
+        <ol className="wayline-timeline today-timeline">{rows(previous)}</ol>
+      </details>}
+      <ol className="wayline-timeline today-timeline">{rows(upcoming)}</ol>
       {/* 有统一行动项时不再重复展示同一条冲突摘要，避免同一风险出现两次。 */}
       {conflicts.length > 0 && !actions.length && <p className="field-help" role="status">
         {conflicts.some(conflict => conflict.status === "uncertain") && "待确认 · "}
@@ -79,56 +138,6 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
         {actions.length > 1 && <span className="today-attention-count">{actions.length - 1} 项见行程</span>}
         {onExplainAction && <button type="button" className="text-action today-attention-explain" onClick={() => onExplainAction(actions[0])}>查看原因</button>}
       </div>}
-      <ol className="wayline-timeline today-timeline">
-        {[...stops.map(stop => ({start:stop.event.start,stop})), ...otherEvents]
-          .sort((a,b) => Date.parse(a.start)-Date.parse(b.start)).map(entry => {
-          if (!("stop" in entry)) return entry.row;
-          const stop = entry.stop;
-          const { event, place } = stop;
-          const segment = fromEvent.get(event.id);
-          const next = event.id === nextStopId;
-          const inbound = next ? segments.find(item => item.pair.to.event.id === event.id) : undefined;
-          const nav = next && !readDemoMode() ? destinationNavigation(place) : null;
-          const subtitle = [
-            place.name !== event.title ? place.name : "",
-            event.local ? (event.local.origin === "intake" ? "智能录入" : "手动录入") : "",
-            event.google?.stale ? "待同步" : "",
-          ].filter(Boolean).join(" · ");
-          return (
-            <Fragment key={event.id}>
-              {event.id !== featuredId && <li className={`timeline-item is-stop${next ? " is-next" : ""}`} aria-current={next ? "step" : undefined}>
-                <span className="tl-time">
-                  <time dateTime={event.start}>{clock.format(new Date(event.start))}</time>
-                  {event.local?.endPending
-                    ? <span className="today-end-pending">结束待确认</span>
-                    : <time dateTime={event.end}>{clock.format(new Date(event.end))}</time>}
-                </span>
-                <span className="tl-rail" aria-hidden="true" />
-                <button type="button" className="tl-body stop-row" data-calendar-stop={event.id} aria-pressed={selectedStopId === event.id} onClick={() => onSelectStop(stop)}>
-                  <span className="stop-title">
-                    <strong>{event.title}</strong>
-                    {next && <span className="stop-next">下一站</span>}
-                  </span>
-                  {subtitle && <small>{subtitle}</small>}
-                </button>
-                {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
-                  target={nav.target} rel="noopener noreferrer" onClick={() => { if (inbound) onNavigate?.(inbound.pair.id); }}>导航 ↗</a>}
-              </li>}
-              {segment && (
-                <li className="timeline-item is-leg">
-                  <span className="tl-time" aria-hidden="true" />
-                  <span className="tl-rail" aria-hidden="true" />
-                  <div className="tl-body">
-                    <TodayLeg segment={segment} loading={loading} now={now} focused={focused === segment.pair.id}
-                      onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
-                      onCompare={onCompare} onBufferChange={onBufferChange} onAccessChange={onAccessChange} />
-                  </div>
-                </li>
-              )}
-            </Fragment>
-          );
-        })}
-      </ol>
     </section>
   );
 }
