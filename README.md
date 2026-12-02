@@ -16,7 +16,7 @@ Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起
 
 ## 当前版本与证据
 
-开发主线为 `codex/spatial-showcase-handoff`，基于 RC.5，尚待合入 main。真实 Google Calendar 同步曾在专用日历验收；真实 Gmail 已读到一张 12306 改签车票。真实铁路改签订单在重复读取后保持一条，也可在历史中独立回看。已在同一账号验证日历与邮箱共存、刷新保留。跨来源实单归组、航班、酒店和真机导航仍需验收。详见[整合记录](docs/product-integration.md)。
+开发候选基于 RC.5，由 [PR #11](https://github.com/NextVariable/wayline/pull/11) 统一评审，等待产品负责人实际使用。真实账号验证覆盖 Calendar 同步、Gmail 铁路订单和双来源状态保留。已用隔离的真实历史日程回放修复跨日显示、航站楼识别及香港通勤提示。手机浏览器尺寸、其他订单状态和失败路径的验证边界见[当前验收状态](docs/product-integration.md#当前验收状态)。
 
 ## 本地运行
 
@@ -31,7 +31,7 @@ npm run build
 npm start
 ```
 
-打开 [http://127.0.0.1:8787](http://127.0.0.1:8787/)。游客空间可用于体验基础界面和导入功能。实时地图、道路及 Google 集成需要相应配置。
+打开 [http://127.0.0.1:8787](http://127.0.0.1:8787/)。游客空间可用于体验基础界面和导入功能。独立桌面展示入口为 [`/showcase`](http://127.0.0.1:8787/showcase)，不影响日常工作台。实时地图、道路及 Google 集成需要相应配置。
 
 配置从 [`.env.example`](.env.example) 复制到 `.env.local`。Google 本机回调路径为 `/api/auth/google/callback` 和 `/api/calendar/google/callback`。开发模式、凭证边界和可选供应服务见[开发与配置](docs/development.md)。
 
