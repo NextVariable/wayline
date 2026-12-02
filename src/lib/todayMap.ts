@@ -40,6 +40,19 @@ export function localDateKey(value: string | number | Date) {
   return Number.isFinite(instant.getTime()) ? businessDate.format(instant) : "";
 }
 
+/** Require an explicit region or district, so mainland roads named 香港路 stay eligible. */
+export function outsideMainlandStop(event: CalendarEntry) {
+  if (event.place?.city) return /^(?:香港|澳门|澳門|台北|臺北|台湾|臺灣)/.test(event.place.city);
+  return /(?:^|[，,、·\s])(?:香港(?:特別行政區|特别行政区|灣仔|湾仔|中環|中环|九龍|九龙|港島|港岛|新界)|(?:香港|澳门|澳門)(?=$|[，,、·\s])|Hong Kong\b)/i.test(event.location);
+}
+
+/** Calendar end boundaries are exclusive. A continuing event is context, not a new departure. */
+export function continuesOnDay(event: CalendarEntry, day: string) {
+  if (event.google?.deletedAt || localDateKey(event.start) >= day) return false;
+  if (event.allDay) return event.end.slice(0, 10) > day;
+  return Date.parse(event.end) > Date.parse(day + "T00:00:00+08:00");
+}
+
 /** Not all-day, not an online meeting, not ignored: the events that can sit on a timeline. */
 const onTimeline = (e: CalendarEntry) => !e.allDay && Number.isFinite(Date.parse(e.start)) && e.placeResolution?.status !== "ignored" && e.placeResolution?.status !== "online" && classifyLocation(e.location) !== "online";
 const hasPlace = (e: CalendarEntry): e is CalendarEntry & { place: Place } => !!e.place && !e.google?.stale;
@@ -79,7 +92,7 @@ export function legPairs(events: CalendarEntry[], dateKey: string, dayOf: (event
   const pairs: TodayLegPair[] = [];
   for (let i = 1; i < sameDay.length; i += 1) {
     const prev = sameDay[i - 1], next = sameDay[i];
-    if (!hasPlace(prev) || !hasPlace(next)) continue;
+    if (!hasPlace(prev) || !hasPlace(next) || outsideMainlandStop(prev) || outsideMainlandStop(next)) continue;
     const from: TodayStop = { event: prev, place: prev.place }, to: TodayStop = { event: next, place: next.place };
     const nextStart=Date.parse(next.start);
     while (onlineIndex<online.length && Date.parse(online[onlineIndex].start)<nextStart) {

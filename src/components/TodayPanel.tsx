@@ -1,3 +1,4 @@
+import { outsideMainlandStop } from "../lib/todayMap";
 import { Fragment, type ReactNode } from "react";
 import type { TravelRisk } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
@@ -86,6 +87,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
             {next && <span className="stop-next">{Date.parse(event.start) <= now ? "进行中" : "下一站"}</span>}
             <strong>{event.title}</strong>
             {place.name !== event.title && <small>{place.name}</small>}
+            {outsideMainlandStop(event) && <small>通勤仅支持中国大陆</small>}
           </button>
           {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
             target={nav.target} rel="noopener noreferrer" onClick={() => { if (inbound) onNavigate?.(inbound.pair.id); }}>导航 <span aria-hidden="true">↗</span></a>}

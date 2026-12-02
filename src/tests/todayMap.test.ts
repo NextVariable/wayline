@@ -1,5 +1,6 @@
 // The "local day" rules depend on the device's zone, so the suite pins one before any date is built.
 process.env.TZ = 'Asia/Shanghai';
+import { continuesOnDay, outsideMainlandStop } from "../lib/todayMap";
 import {describe, it, expect} from 'vitest';
 import {initialUserPlaces} from './fixtures/userPlaces';
 import type {CalendarEntry} from '../lib/calendarEvents';
@@ -133,4 +134,25 @@ describe('leg labels', () => {
     const moved = {...pair, gapMinutes: 99};
     expect(placePairKey(moved)).toBe(placePairKey(pair));
   });
+});
+
+describe("cross-day calendar context", () => {
+  it("includes overnight meetings until their exclusive end and preserves all-day boundaries", () => {
+    const event = placed(guomao, "2026-11-01T22:00:00+08:00", "2026-11-02T08:30:00+08:00");
+    expect(continuesOnDay(event, "2026-11-02")).toBe(true);
+    expect(continuesOnDay(event, "2026-11-01")).toBe(false);
+    expect(continuesOnDay({...event, end:"2026-11-01T16:00:00Z"}, "2026-11-02")).toBe(false);
+    const conference = {...event, allDay:true, start:"2026-11-01", end:"2026-11-03"};
+    expect(continuesOnDay(conference, "2026-11-02")).toBe(true);
+    expect(continuesOnDay(conference, "2026-11-03")).toBe(false);
+  });
+});
+
+it("preserves a Hong Kong stop without building a mainland commute to it", () => {
+  const a = placed(guomao, "2026-11-13T08:00:00+08:00", "2026-11-13T09:00:00+08:00");
+  const b = placed(at("会场", 22.28, 114.17, "香港"), "2026-11-13T14:00:00+08:00", "2026-11-13T15:00:00+08:00");
+  expect(stopsOfDay([a,b], "2026-11-13")).toHaveLength(2);
+  expect(legPairs([a,b], "2026-11-13")).toHaveLength(0);
+  expect(outsideMainlandStop(event({location:"会场，香港灣仔"}))).toBe(true);
+  expect(outsideMainlandStop(event({location:"香港路8号"}))).toBe(false);
 });

@@ -28,7 +28,7 @@ import { CopilotPanel } from "./components/CopilotPanel";
 import { OFFLINE_AI_STATUS, fetchAiStatus, type AiProposal, type AiStatus } from "./lib/aiClient";
 import { buildCopilotContext, copilotCommute, type CopilotCommuteInput } from "./lib/aiContext";
 import { OfflineNotice } from "./components/OfflineNotice";
-import { localDateKey, placePairKey, routeProviderMode, type TodayLegPair, type TravelMode } from "./lib/todayMap";
+import { continuesOnDay, outsideMainlandStop, localDateKey, placePairKey, routeProviderMode, type TodayLegPair, type TravelMode } from "./lib/todayMap";
 import { pairDeparture, useTodayLegs, type LegResult } from "./lib/useTodayLegs";
 import { BusinessTripsPanel } from "./components/BusinessTripsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
@@ -1631,6 +1631,8 @@ export default function App() {
   };
   const [editingLocation, setEditingLocation] = useState<{owner:string; eventId:string} | null>(null);
   const dayEvents = workspaceEvents.filter(event => (demoActive ? eventDay(event) : localDateKey(event.start)) === displayedDay);
+  const continuingEvents = workspaceEvents.filter(event => continuesOnDay(event, displayedDay))
+    .sort((a, b) => Date.parse(a.end) - Date.parse(b.end));
   const placedIds = new Set(todayStops.map(stop => stop.event.id));
   const offMapEvents = dayEvents.filter(event => !placedIds.has(event.id));
   const eventClock = new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
@@ -1640,7 +1642,8 @@ export default function App() {
   const lead = ordered.find(event => !event.allDay && Date.parse(event.end) > nowAt);
   const liveLead = unifiedWorkspace && todayVisible && !activeOverlay && !workspaceCollapsed && lead;
   const renderOffMap = (event: typeof workspaceEvents[number]) => {
-              const editable = !event.allDay && classifyLocation(event.location) !== "online" && !event.place && !event.google?.stale && !event.google?.deletedAt &&
+              const outside = outsideMainlandStop(event);
+              const editable = !outside && !event.allDay && classifyLocation(event.location) !== "online" && !event.place && !event.google?.stale && !event.google?.deletedAt &&
                 !["online","ignored"].includes(event.placeResolution?.status ?? "") &&
                 calendarEvents.some(entry => entry.id === event.id);
               const editing = editable && editingLocation?.owner === activeUser.id && editingLocation.eventId === event.id;
@@ -1653,7 +1656,7 @@ export default function App() {
                   onClick={() => setEditingLocation(editing ? null : {owner:activeUser.id,eventId:event.id})}>
                   <strong>{event.title}</strong><small>{editing ? "收起" : "补全地点"}</small>
                 </button> : <button type="button" onClick={() => openScheduleAt("agenda")}>
-                  <strong>{event.title}</strong><small>{event.google?.stale ? "待同步" : event.allDay ? "全天" : online ? "线上" : "查看安排"}</small>
+                  <strong>{event.title}</strong><small>{event.google?.stale ? "待同步" : outside ? "通勤仅支持中国大陆" : event.allDay ? "全天" : online ? "线上" : "查看安排"}</small>
                 </button>}
                 {editing && <SearchPlace event={event} onSearch={text => searchPlaceCandidates(text, calendarSearchCity(text,city), {quick:true,aiFallback:false})}
                   onConfirm={(id,place) => fixCalendarPlace(events => confirmPlace(events,placeAliases,id,place))} />}
@@ -2018,7 +2021,11 @@ export default function App() {
               {displayedDay !== effectiveTodayKey && !dateOptions.some(option => option.key === effectiveTodayKey) &&
                 <button type="button" onClick={() => changeTodayDate(effectiveTodayKey)}>回到今天</button>}
             </div>
-            {!dayEvents.length && <div className="workspace-empty">
+            {continuingEvents.length > 0 && <section aria-label="跨日安排" className="today-continuations">
+              <h2>跨日安排</h2>
+              <ul>{continuingEvents.map(event => <li key={event.id}><strong>{event.title}</strong><small>{outsideMainlandStop(event) && "通勤仅支持中国大陆 · "}{event.allDay ? "全天" : localDateKey(event.end) === displayedDay ? `至 ${eventClock.format(new Date(event.end))}` : "延续至 " + localDateKey(event.end)}</small></li>)}</ul>
+            </section>}
+            {!dayEvents.length && !continuingEvents.length && <div className="workspace-empty">
               <h2>这一天还没有安排</h2>
               <button type="button" className="text-action" onClick={() => openScheduleAt("compose")}>新建安排</button>
               <button type="button" className="text-action" onClick={() => openScheduleAt("sources")}>查看日历来源</button>
