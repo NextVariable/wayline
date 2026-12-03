@@ -37,7 +37,7 @@ import { usePanelFocus } from "../lib/usePanelFocus";
 export type ScheduleView = "agenda" | "sources" | "import" | "compose" | "intake";
 
 export function ScheduleAssistant({
-  entry = "agenda", onEntryConsumed,
+  entry = "agenda", onEntryConsumed, taskSurface = false, selectedDay,
   open,
   calendarEvents = [], onCalendarChange, onCalendarImport, onCalendarRemove, googleCalendar, gmailAccount, onGoogleSignIn, onReturnToAccount,
   activeCity,
@@ -57,6 +57,8 @@ export function ScheduleAssistant({
 }: {
   open: boolean;
   entry?: ScheduleView;
+  taskSurface?: boolean;
+  selectedDay?: string;
   onEntryConsumed?: () => void;
   calendarEvents?:CalendarEntry[];
   googleCalendar?:GoogleCalendarState;
@@ -101,12 +103,21 @@ export function ScheduleAssistant({
     if (!open) { setView("agenda"); return; }
     if (entry === "agenda") return;
     setView(entry);
-    if (entry === "compose") setDetailsOpen(true);
+    if (entry === "compose") setFromDescription(false);
+    if (entry === "compose") {
+      setDetailsOpen(true);
+      if (selectedDay) setDate(selectedDay);
+    }
     onEntryConsumed?.();
     const frame = requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [open, entry, onEntryConsumed]);
+  }, [open, entry, onEntryConsumed, selectedDay]);
   const back = () => {
+    if (taskSurface) {
+      if (screen === "intake" || screen === "import") moveTo("compose");
+      else { if (editSchedule) onEditSchedule(null); onClose(); }
+      return;
+    }
     if (screen === "agenda") { onClose(); return; }
     if (editSchedule) onEditSchedule(null);
     moveTo(screen === "import" ? "sources" : "agenda");
@@ -118,6 +129,7 @@ export function ScheduleAssistant({
   const [time, setTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [fromDescription, setFromDescription] = useState(false);
   const [content, setContent] = useState("");
   const [query, setQuery] = useState("");
   const [candidates, setCandidates] = useState<Place[]>([]);
@@ -213,6 +225,26 @@ export function ScheduleAssistant({
       { now, places: intakePool, activeCity, idPrefix: `intake-${intakeSessionId(now)}`, owner },
       model,
     );
+    const [item] = result.items;
+    if (taskSurface && result.items.length === 1 && item?.date && item.time && item.placeId &&
+      !intakeItems.length && !readIntakeDrafts(owner).length) {
+      const matched = intakePool.find(place => place.id === item.placeId);
+      const derivedEnd = intakeEndDate({ date: item.date, time: item.time, endTime: item.endTime, endDate: "" });
+      if (matched && (!item.endDate || item.endDate === derivedEnd)) {
+        setFromDescription(true);
+        setContent(item.title);
+        setDate(item.date);
+        setTime(item.time);
+        setEndTime(item.endTime);
+        setCandidate(matched);
+        setQuery("");
+        setDetailsOpen(true);
+        setNotice("已填入识别结果，请确认后保存。");
+        setIntakeParsing(false);
+        moveTo("compose");
+        return;
+      }
+    }
     const kept = [...draftIntakeItems(intakeItems), ...readIntakeDrafts(owner)];
     const merged = [...result.items];
     for (const item of kept)
@@ -373,9 +405,9 @@ export function ScheduleAssistant({
       }}
     >
       <div className="schedule-intro panel-heading">
-        <button type="button" className="icon-button" aria-label={screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程"} onClick={back}><ChevronLeft size={17} aria-hidden="true" /></button>
-        <h1 ref={heading} tabIndex={-1}>{screen === "compose" ? editSchedule ? "编辑安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "日历来源" : screen === "intake" ? "智能录入" : "日程"}</h1>
-        {screen === "agenda" && <>
+        <button type="button" className="icon-button" aria-label={taskSurface ? (screen === "intake" || screen === "import" ? "返回添加安排" : "关闭任务") : screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程"} onClick={back}><ChevronLeft size={17} aria-hidden="true" /></button>
+        <h1 ref={heading} tabIndex={-1}>{screen === "compose" ? editSchedule ? "编辑安排" : taskSurface ? "添加安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "信息来源" : screen === "intake" ? "智能录入" : "日程"}</h1>
+        {screen === "agenda" && !taskSurface && <>
           {(googleCalendar || onCalendarChange || gmailAccount) && <button type="button" className="text-action" onClick={() => moveTo("sources")}>来源</button>}
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("intake"); }}>智能录入</button>
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("compose"); }}><Plus size={15} aria-hidden="true" />新建</button>
@@ -383,7 +415,7 @@ export function ScheduleAssistant({
       </div>
       {screen === "agenda" && <>
         {notice && <p className="field-help" role="status">{notice}</p>}
-        <ScheduleAgenda events={calendarEvents} schedules={schedules} past={showPast} onPeriodChange={setShowPast} connected={!!googleCalendar?.status?.connected}
+        <ScheduleAgenda selectedDay={taskSurface && !notice ? selectedDay : undefined} events={calendarEvents} schedules={schedules} past={showPast} onPeriodChange={setShowPast} connected={!!googleCalendar?.status?.connected}
           onRemove={onCalendarRemove} onChange={onCalendarChange} onSearch={onSearchPlaces} onSelectPlace={onSelectPlace}
           onEdit={place => { onEditSchedule(place); moveTo("compose"); }} onDelete={onDeletePlace}
           onToggleCompleted={place => onUpdateSchedule({ ...place, status: place.status === "visited" ? "want_to_go" : "visited" })} />
@@ -395,7 +427,7 @@ export function ScheduleAssistant({
           <p className="field-help">此处只显示本机空间的日历。账号的日历和 Gmail 订单保存在账号空间。</p>
           <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>
         </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}
-        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
+        {!taskSurface && onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
       </div>}
       {screen === "import" && onCalendarImport && <CalendarImport existing={calendarEvents} onImport={onCalendarImport} onDone={(imported, summary) => {
         const today = localDay();
@@ -501,6 +533,11 @@ export function ScheduleAssistant({
           )}
         </>}
       </div>}
+      {taskSurface && composingSchedule && !editSchedule && <div className="v2-create-actions">
+        <button type="button" className="text-action" onClick={() => moveTo("intake")}>描述安排</button>
+        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
+      </div>}
+      {taskSurface && composingSchedule && notice && <p className="field-help" role="status">{notice}</p>}
       {composingSchedule && <form
         className="workspace-form quick-schedule-form"
         onSubmit={(event) => {
@@ -523,7 +560,7 @@ export function ScheduleAssistant({
           }
           const scheduleTime = `${effectiveDate}${effectiveTime ? " " + effectiveTime : ""}`;
           const endDate = intakeEndDate({ date: effectiveDate, time: effectiveTime, endTime, endDate: "" });
-          const carried = editSchedule?.tags.includes("智能录入") ? ["智能录入"] : [];
+          const carried = (editSchedule ? editSchedule.tags.includes("智能录入") : fromDescription) ? ["智能录入"] : [];
           const pendingTags = effectiveTime
             ? (endTime ? [] : ["结束时间待确认"])
             : ["时间待确认"];
@@ -550,6 +587,7 @@ export function ScheduleAssistant({
           if (editSchedule) onUpdateSchedule(next);
           else onCreateSchedule(next);
           onEditSchedule(null);
+          setFromDescription(false);
           setContent("");
           setPlaceId("");
           setCandidate(null);
@@ -607,15 +645,6 @@ export function ScheduleAssistant({
             ))}
           </div>
         )}
-        <button className="primary-action" disabled={!content.trim()}>
-          {content.trim() && !selected
-            ? "选择地点"
-            : content.trim() && type === "todo" && !effectiveTime
-              ? "补充时间信息"
-              : editSchedule
-                ? "保存修改"
-                : "保存安排"}
-        </button>
         {!editSchedule && type === "todo" && content.trim() && !selected && (
           <button type="button" className="text-action" onClick={() => {
             const current = readIntakeDrafts(owner);
@@ -748,6 +777,15 @@ export function ScheduleAssistant({
             </fieldset>
           </div>
         </details>
+        <button className="primary-action" disabled={!content.trim()}>
+          {content.trim() && !selected
+            ? "选择地点"
+            : content.trim() && type === "todo" && !effectiveTime
+              ? "补充时间信息"
+              : editSchedule
+                ? "保存修改"
+                : "保存安排"}
+        </button>
       </form>}
     </section>
   );

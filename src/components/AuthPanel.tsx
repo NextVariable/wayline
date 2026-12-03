@@ -1,5 +1,6 @@
 import { userFacingError } from "../lib/userFacingError";
 import { Check, FolderOpen, LogOut, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useMemo, useState, useRef, useEffect } from "react";
 import { createUser, guestUser, type AppUser } from "../lib/userStorage";
 import { isSchedule } from "../lib/placeIdentity";
@@ -16,6 +17,7 @@ import { usePanelFocus } from "../lib/usePanelFocus";
 import { deleteTrashEntry, emptyTrash, readTrash, restoreFromTrash, type TrashEntry } from "../lib/deletion";
 
 export function AuthPanel({
+  view = "combined", preferences,
   user,
   onLogin,
   open,
@@ -32,6 +34,8 @@ export function AuthPanel({
   onRestoreTrash,
   onDeleteAccount,
 }: {
+  view?: "account" | "backup" | "preferences" | "combined";
+  preferences?: ReactNode;
   accountStatus: AccountState["status"];
   accountEmail?: string;
   syncState: SyncState;
@@ -83,23 +87,27 @@ export function AuthPanel({
   const backupPlaces = (pending?.records["whatto.userPlaces."] as Place[] | undefined) ?? [];
   const backupSchedules = backupPlaces.filter(isSchedule).length;
   const backupCalendar = (pending?.records["whatto.calendarEvents."] as unknown[] | undefined)?.length ?? 0;
+  const title = view === "backup" ? "数据与备份" : view === "preferences" ? "出行偏好" : view === "account" ? "账号与空间" : "资料与备份";
+  const showAccount = view === "account" || view === "combined";
+  const showBackup = view === "backup" || view === "combined";
   return (
     <section
       ref={ref}
       className="account-panel workspace-panel"
-      aria-label="资料与备份"
+      aria-label={title}
     >
       <div className="panel-heading">
-        <h1>资料与备份</h1>
+        <h1>{title}</h1>
         <button
           className="icon-button"
-          aria-label="关闭资料与备份"
+          aria-label={`关闭${title}`}
           onClick={onClose}
         >
           <X size={18} />
         </button>
       </div>
-      <div className="account-section" aria-label="账号">
+      {view === "preferences" && <div className="account-section"><p className="field-help">常驻城市用于识别外地日程并归组出差。</p>{preferences}</div>}
+      {showAccount && <><div className="account-section" aria-label="账号">
         {accountStatus === "signed-in" ? <>
           <div className="account-identity"><strong>{accountEmail}</strong>{user.method === "google"
             ? SYNC_LABEL[syncState] && <small role="status">{SYNC_LABEL[syncState]}</small>
@@ -149,7 +157,8 @@ export function AuthPanel({
           </button>
         ))}
       </div>}
-      <details className="workspace-backup">
+      </>}
+      {showBackup && <><details className="workspace-backup" open={view === "backup" || undefined}>
         <summary>备份与迁移</summary>
         <p className="field-help">可将地点、日程和足迹带到其他浏览器。恢复时创建独立空间。{demoSpace ? " 示例安排无法导出。" : ""}</p>
         <div className="backup-actions">
@@ -211,7 +220,7 @@ export function AuthPanel({
           emptyTrash(user.id); setTrash([]);
         }}>清空最近删除</button></div>
       </details>}
-      {accountStatus !== "signed-in" && <p className="field-help storage-note">资料保存在此浏览器，换设备前请导出备份。</p>}
+      {accountStatus !== "signed-in" && <p className="field-help storage-note">资料保存在此浏览器，换设备前请导出备份。</p>}</>}
     </section>
   );
 }
