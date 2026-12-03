@@ -54,3 +54,13 @@ it("applies a newer cancellation and keeps evidence unique", () => {
   expect(bookings[0].state).toBe("cancelled");
   expect(bookings[0].provenance?.filter(item => item.recordId === "notice-1")).toHaveLength(1);
 });
+
+it("folds only an evidenced replacement, independently of route and departure time", async () => {
+  const {bookingHistory} = await import("../components/TripBookingRow");
+  const notice = change({id:"old", state:"changed",replacementId:"new"});
+  const sameDay = rail("new","G103",notice.start,notice.end!);
+  const rows = collectTripBookings([], [sameDay], [], cities, [notice]).map(booking => ({kind:"booking" as const,booking}));
+  expect(bookingHistory(rows).history.get("new")?.map(row=>row.id)).toEqual(["old"]);
+  const withoutLink = rows.map(row=>({...row,booking:{...row.booking,replacementId:undefined}}));
+  expect(bookingHistory(withoutLink).hidden.size).toBe(0);
+});

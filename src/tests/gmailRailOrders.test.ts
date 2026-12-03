@@ -224,3 +224,11 @@ it("retains the last read after reconnect and a failed retry without broadening 
   expect(await service.status("owner")).toMatchObject({orders:saved.orders,lastSync:saved.lastSync});
   expect(await service.sync("owner")).toMatchObject({orders:saved.orders});
 });
+
+it("separates a confirmed refund from cancellation when the original ticket is known",()=>{
+  const booking=parseRailMessage(mail());
+  const notice=parseRailMessage(mail("订单号 E123456789",{subject:"12306退款已到账",timestamp:now}));
+  expect(collectBookingChanges([booking,notice],now)).toMatchObject([{state:"cancelled",refunded:true}]);
+  const cancelled=parseRailMessage(mail("订单号 E123456789",{subject:"12306取消成功",timestamp:now}));
+  expect(collectBookingChanges([booking,cancelled],now)[0]).not.toHaveProperty("refunded");
+});

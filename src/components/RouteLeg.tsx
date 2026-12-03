@@ -5,7 +5,7 @@ import type { TravelRisk } from "../lib/tripDomain";
 import { modeName, type TravelMode } from "../lib/todayMap";
 import { legClock, ROAD_ACCESS_DEFAULTS, roadAccessLabel, roadAccessMode, type RoadAccessMode, type LegAssessment } from "../lib/smartRoutes";
 
-export interface RouteLegOption { mode: TravelMode; minutes?: number | null }
+export interface RouteLegOption { mode: TravelMode; minutes?: number | null; accessMinutes?: number }
 
 export interface RouteLegProps {
   mode: TravelMode;
@@ -65,7 +65,7 @@ export function RouteLeg({
   const primary = sameSpot ? "同一地点"
     : loading ? "正在查路线…"
     : failed ? "路线暂不可用"
-    : minutes != null ? `${modeName(mode)} ${minutes} 分钟`
+    : minutes != null && Number.isFinite(minutes) ? `${modeName(mode)}约 ${plan?.doorToDoorMinutes ?? (Math.ceil(minutes) + (plan?.accessMinutes ?? 0))} 分钟${plan?.accessMinutes ? "（含" + roadAccessLabel(mode as RoadAccessMode) + "）" : ""}`
     : "未查询";
   const toggle = () => {
     const next = !open;
@@ -92,7 +92,7 @@ export function RouteLeg({
             <div className="leg-modes" role="group" aria-label="切换交通方式">
               {options?.map(option => <button type="button" key={option.mode} aria-pressed={mode === option.mode}
                 onClick={() => onChooseMode(option.mode)}>
-                {modeName(option.mode)}{option.minutes != null ? ` ${option.minutes} 分` : loading ? "" : " 未查询"}
+                {modeName(option.mode)}{option.minutes != null && Number.isFinite(option.minutes) ? ` ${Math.ceil(option.minutes) + (sameSpot ? 0 : option.accessMinutes ?? (roadAccessMode(option.mode) ? ROAD_ACCESS_DEFAULTS[option.mode] : 0))} 分` : loading ? "" : " 未查询"}
               </button>)}
             </div>
           )}
@@ -104,6 +104,7 @@ export function RouteLeg({
                 <div><dt>路线预计</dt><dd>{plan.routeMinutes === null ? "未查询" : `${plan.routeMinutes} 分钟`}</dd></div>
                 {plan.accessMinutes > 0 && <div><dt>门到门估算</dt><dd>{plan.doorToDoorMinutes === null ? "待确认" : `${plan.doorToDoorMinutes} 分钟`}</dd></div>}
                 <div><dt>安全缓冲</dt><dd>{plan.bufferMinutes} 分钟</dd></div>
+                {plan.doorToDoorMinutes !== null && <div><dt>总计划预留</dt><dd>{plan.doorToDoorMinutes + plan.bufferMinutes} 分钟</dd></div>}
                 {plan.remainingMinutes !== null && <div><dt>{plan.remainingMinutes < 0 ? "预计差" : "预计余量"}</dt><dd data-negative={plan.remainingMinutes < 0}>{Math.abs(plan.remainingMinutes)} 分钟</dd></div>}
               </dl>
               {roadMode && <p className="leg-note">{roadAccessLabel(roadMode)} {plan.accessMinutes} 分钟{plan.accessEstimated ? " · 默认估算" : " · 你设置的预留"}</p>}

@@ -50,9 +50,9 @@ function mapPadding(detail: boolean) {
   const mobile = window.matchMedia("(max-width:700px)").matches;
   // In the docked workspace the map already excludes the rail and the mobile timeline.
   const viewport = document.querySelector<HTMLElement>(".unified-workspace > .workspace-map");
-  if (viewport?.parentElement?.matches(".today-workspace:not(.v2-search)")) {
+  if (viewport?.parentElement?.matches(".today-workspace:not(.v2-search), .trip-sheet-workspace")) {
     const map = viewport.getBoundingClientRect();
-    const panel = viewport.parentElement.querySelector(".workspace-sidebar")?.getBoundingClientRect();
+    const panel = viewport.parentElement.querySelector(viewport.parentElement.matches(".trip-sheet-workspace") ? ".business-trips-panel" : ".workspace-sidebar")?.getBoundingClientRect();
     const bottom = mobile && panel ? map.bottom - panel.top + 46 : 48;
     return {top: mobile ? 130 : 90, bottom: Math.max(24, Math.min(map.height - 186, bottom)),
       left: !mobile && panel ? Math.min(panel.right - map.left + 32, map.width * .56) : 32, right: mobile ? 46 : 76};
@@ -602,7 +602,9 @@ function FallbackZoomCommand({ value, onZoomStateChange }: { value: number; onZo
 
 // ── 主组件：高德地图（+ 降级）────────────────────────────────────
 
+export type CameraMemory = Map<string,{lng:number; lat:number; zoom:number}>;
 export function MapView({
+  cameraMemory, cameraKey,
   city,
   places,
   selectedPlace,
@@ -629,6 +631,7 @@ export function MapView({
   demo = false,
   showMiniMap = true,
 }: {
+  cameraMemory?:CameraMemory; cameraKey?:string;
   city: City;
   places: Place[];
   selectedPlace?: Place | null;
@@ -1301,6 +1304,20 @@ export function MapView({
     fit();
     return onMapResize(fit, map);
   }, [locationFocus, mapReady]);
+  // Restore the user's framing after re-entering a task with the same stops and selection.
+  useEffect(() => {
+    const map=mapRef.current;
+    if (!mapReady || !map || !cameraMemory || !cameraKey) return;
+    const previous = cameraMemory.get(cameraKey);
+    if (previous) map.setZoomAndCenter(previous.zoom,[previous.lng,previous.lat],true);
+    const remember = () => {
+      const {lng,lat}=map.getCenter();
+      cameraMemory.set(cameraKey,{lng,lat,zoom:map.getZoom()});
+      if (cameraMemory.size > 60) cameraMemory.delete(cameraMemory.keys().next().value!);
+    };
+    map.on("moveend",remember); map.on("zoomend",remember);
+    return () => { map.off("moveend",remember); map.off("zoomend",remember); };
+  },[mapReady,cameraKey,cameraMemory]);
   return (
     <>
       {/* 高德地图容器 */}

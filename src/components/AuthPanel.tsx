@@ -160,7 +160,7 @@ export function AuthPanel({
       </>}
       {showBackup && <><details className="workspace-backup" open={view === "backup" || undefined}>
         <summary>备份与迁移</summary>
-        <p className="field-help">可将地点、日程和足迹带到其他浏览器。恢复时创建独立空间。{demoSpace ? " 示例安排无法导出。" : ""}</p>
+        <p className="field-help">可将已存地点和日程带到其他浏览器。恢复时创建独立空间。{demoSpace ? " 示例安排无法导出。" : ""}</p>
         <div className="backup-actions">
           <button className="secondary-action" disabled={busy || demoSpace} onClick={async () => {
             setBusy(true);

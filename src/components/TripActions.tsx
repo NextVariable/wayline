@@ -17,7 +17,7 @@ const LIFECYCLE_LABEL: Partial<Record<TripAction["lifecycle"], string>> = {
 };
 
 function evidenceLabel(action: TripAction): string {
-  const sources = [...new Set(action.evidence.map(item => SOURCE_LABEL[item.source] ?? item.source))];
+  const sources = [...new Set(action.evidence.map(item => SOURCE_LABEL[item.source] ?? "行程记录"))];
   const stale = action.evidence.some(item => item.stale);
   return [sources.join(" · ") || "暂无来源", stale ? "来源待更新" : ""].filter(Boolean).join(" · ");
 }

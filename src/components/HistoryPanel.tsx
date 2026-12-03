@@ -1,10 +1,10 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { usePanelFocus } from "../lib/usePanelFocus";
 import type { Trip } from "../lib/tripDomain";
 import type { BusinessTrip } from "../lib/businessTrips";
 import { localDateKey } from "../lib/todayMap";
-import { BookingTripChoice, TripBookingRow } from "./TripBookingRow";
+import { bookingHistory, BookingTripChoice, TicketHistory, TripBookingRow } from "./TripBookingRow";
 
 import type { TripBooking } from "../lib/businessOrders";
 
@@ -14,6 +14,9 @@ interface Props {
   looseOrders?: TripBooking[];
   unified?: boolean;
   trips: BusinessTrip[];
+  filters?:{city:string; month:string};
+  onFilter?:(filter:{city:string;month:string})=>void;
+  mapOpen?:boolean;
   selected?: BusinessTrip;
   selectedEventIds?: string[];
   mapIndices: Record<string, number>;
@@ -38,10 +41,11 @@ const rangeLabel = (trip: BusinessTrip) => {
 const dayOf = (start: string) => start.length === 10 ? start : localDateKey(start);
 
 /** 有限深度的历史工作台：只回看已经过去的计划安排，不表示实际到访。 */
-export function HistoryPanel({ unified = false, trips, looseOrders = [], candidates, onAssign, selected, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
+export function HistoryPanel({ unified = false, trips, looseOrders = [], candidates, onAssign, selected, mapOpen, filters, onFilter, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
   const panel = usePanelFocus(true);
-  const [cityFilter, setCityFilter] = useState("all");
-  const [monthFilter, setMonthFilter] = useState("all");
+  const [localCity, setCityFilter] = useState("all");
+  const [localMonth, setMonthFilter] = useState("all");
+  const cityFilter = filters?.city ?? localCity, monthFilter = filters?.month ?? localMonth;
   const cities = useMemo(() => [...new Set([...trips.flatMap(trip => trip.cities), ...looseOrders.flatMap(order => [order.from?.city, order.to.city].filter((city): city is string => !!city))])].sort(), [trips, looseOrders]);
   const monthsList = useMemo(() => [...new Set([...trips.flatMap(trip => trip.days.map(day => day.date.slice(0, 7))), ...looseOrders.map(order => dayOf(order.start).slice(0, 7))])].sort((a, b) => b.localeCompare(a)), [trips, looseOrders]);
   const visible = useMemo(() => trips.filter(trip => (cityFilter === "all" || trip.cities.includes(cityFilter)) &&
@@ -49,6 +53,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
   const visibleOrders = looseOrders.filter(order =>
     (monthFilter === "all" || dayOf(order.start).startsWith(monthFilter)) &&
     (cityFilter === "all" || order.from?.city === cityFilter || order.to.city === cityFilter));
+  const tickets = bookingHistory(timeline ?? []);
   const rowsByDay = new Map<string, Trip["timeline"]>();
   if (selected) for (const row of timeline ?? selected.days.flatMap(day => day.events.map(event => ({ kind: "event" as const, event })))) {
     const date = dayOf(row.kind === "event" ? row.event.start : row.booking.start);
@@ -64,7 +69,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
         </button>}
         <h1>{selected ? selected.cities.join(" → ") : "历史"}</h1>
         {selected
-          ? <button type="button" className="text-action" onClick={onOverview}>全程地图</button>
+          ? <button type="button" className="text-action" onClick={onOverview}>{mapOpen ? "收起地图" : "全程地图"}</button>
           : !unified && <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
       </header>
       <p className="history-note">
@@ -77,7 +82,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
               <header><h2>{dateLabel(date)}</h2></header>
               <ol className="wayline-timeline trip-timeline">
                 {rows.map(row => {
-                  if (row.kind === "booking") return <TripBookingRow key={`booking:${row.booking.id}`} order={row.booking} now={now} />;
+                  if (row.kind === "booking") return tickets.hidden.has(row.booking.id) ? null : <Fragment key={`booking:${row.booking.id}`}><TripBookingRow order={row.booking} now={now}/><TicketHistory orders={tickets.history.get(row.booking.id)} now={now}/></Fragment>;
                   const event = row.event;
                   return (
                     <li key={`event:${event.id}`} className="timeline-item is-stop">
@@ -102,11 +107,11 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
       ) : (
         <>
           {(!!trips.length || !!looseOrders.length) && <div className="history-filters" role="group" aria-label="历史筛选">
-            <label>城市<select value={cityFilter} onChange={event => setCityFilter(event.target.value)}>
+            <label>城市<select value={cityFilter} onChange={event => onFilter ? onFilter({city:event.target.value,month:monthFilter}) : setCityFilter(event.target.value)}>
               <option value="all">全部城市</option>
               {cities.map(city => <option key={city} value={city}>{city}</option>)}
             </select></label>
-            <label>月份<select value={monthFilter} onChange={event => setMonthFilter(event.target.value)}>
+            <label>月份<select value={monthFilter} onChange={event => onFilter ? onFilter({city:cityFilter,month:event.target.value}) : setMonthFilter(event.target.value)}>
               <option value="all">全部月份</option>
               {monthsList.map(month => <option key={month} value={month}>{month.replace("-", " 年 ")} 月</option>)}
             </select></label>

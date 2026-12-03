@@ -23,6 +23,7 @@ export interface TodaySegment {
   /** 用户为这一段单独设置的缓冲分钟数。 */
   bufferOverride?: number;
   accessOverride?: number;
+  accessOverrides?: Partial<Record<RoadAccessMode,number>>;
 }
 
 interface Props {
@@ -179,6 +180,7 @@ function TodayLeg({ segment, loading, focused, now, onChooseMode, onFocus, onRet
       plannedAt={pairDeparture(pair)}
       options={todayModes.map(value => ({
         mode: value,
+        accessMinutes: value === "driving" || value === "selfDrive" ? segment.accessOverrides?.[value] : 0,
         minutes: (options[value] ?? (value === "selfDrive" ? options.driving : undefined))?.minutes,
       }))}
       onChooseMode={nextMode => onChooseMode(pair, nextMode)}

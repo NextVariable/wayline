@@ -8,8 +8,8 @@ const DAY = 86400000;
 const gmailRoot = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 const trainPattern = '(?:[GDCZTKSLY]\\d{1,5}|\\d{4})';
 const stationPattern = '[\\p{Script=Han}A-Za-z0-9·（）()]{2,22}';
-const subjectOK = /购票成功|订票成功|车票购买成功|电子客票通知|用户改签通知|改签成功|退票成功|取消成功|停运通知|变更到站成功/;
-const uncertainty = /改签|退票|停运|取消|变更到站/;
+const subjectOK = /购票成功|订票成功|车票购买成功|电子客票通知|用户改签通知|改签成功|退票成功|退款成功|退款已到账|取消成功|停运通知|变更到站成功/;
+const uncertainty = /改签|退票|退款|停运|取消|变更到站/;
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 const field = (headers, name) => headers?.find(item => item.name?.toLowerCase() === name.toLowerCase())?.value ?? '';
@@ -61,7 +61,7 @@ export function parseRailMessage(message) {
   const replacement = /用户改签通知/.test(subject) && /成功改签车票/.test(content)
     ? content.split(/改签后的车票信息如下\s*[:：]/)[1]?.split(/(?:改签前|原车票信息|温馨提示)/)[0] : undefined;
   if (/用户改签通知/.test(subject) && !replacement) return { kind: 'review', reference, receivedAt };
-  if (!replacement && uncertainty.test(subject)) return { kind: 'change', reference, receivedAt, state: /退票|取消|停运/.test(subject) ? 'cancelled' : 'changed' };
+  if (!replacement && uncertainty.test(subject)) return { kind: 'change', reference, receivedAt, ...(/退款成功|退款已到账/.test(subject) && {refunded:true}), state: /退款|退票|取消|停运/.test(subject) ? 'cancelled' : 'changed' };
   if (/待支付|未支付|候补兑现失败/.test(subject) || /(?:订单状态\s*[:：]\s*(?:待支付|未支付)|请在[^\n。]{0,24}(?:分钟|小时)内[^\n。]{0,16}支付)/.test(content))
     return { kind: 'review', reference, receivedAt };
 
@@ -114,7 +114,7 @@ export function parseBookingMessage(message) {
   const reference = ref ? digest(domain + ':' + ref) : '';
   const receivedAt = Number(message.internalDate);
   if (!Number.isFinite(receivedAt) || receivedAt <= 0) return null;
-  if (/取消|退款|退订|退票|改签/.test(subject)) return { kind:'booking-change', domain, reference, receivedAt, state: /取消|退款|退订|退票/.test(subject) ? 'cancelled' : 'changed' };
+  if (/取消|退款|退订|退票|改签/.test(subject)) return { kind:'booking-change', domain, reference, receivedAt, ...(/退款成功|退款已到账/.test(subject) && {refunded:true}), state: /取消|退款|退订|退票/.test(subject) ? 'cancelled' : 'changed' };
   if (/待支付|未支付|尚未确认/.test(content)) return { kind:'review', reference, receivedAt };
   const kind = orderKind(subject) ?? (/酒店|住宿|客房/.test(subject) ? 'stay' : /航班|机票/.test(subject) ? 'flight' : null);
   const readDateTime = value => {
@@ -178,6 +178,10 @@ export function collectRailOrders(messages, now, { includePast = false } = {}) {
 export function collectBookingChanges(messages, now) {
   const changes = messages.filter(row => row?.kind === 'change' || row?.kind === 'booking-change');
   const affected = new Map();
+  // Several passengers or tickets can share one reference. Never infer a replacement across them.
+  const singleOriginal = (notice) => new Set(messages
+    .filter(row => row?.kind === 'confirmed' && row.reference === notice.reference && row.receivedAt <= notice.receivedAt)
+    .flatMap(row => row.journeys.map(journey => journey.id))).size === 1;
   for (const row of messages) {
     if (!['confirmed', 'booking'].includes(row?.kind)) continue;
     const notice = changes.filter(item => item.receivedAt >= row.receivedAt &&
@@ -196,7 +200,9 @@ export function collectBookingChanges(messages, now) {
       const state = matchingReference ? notice.state ?? 'review' : 'review';
       const known = affected.get(booking.id);
       if (!known || known.observedAt < notice.receivedAt)
-        affected.set(booking.id, {...booking, state, observedAt:notice.receivedAt});
+        affected.set(booking.id, {...booking, state, observedAt:notice.receivedAt,
+          ...(matchingReference && notice.refunded && {refunded:true}),
+          ...(matchingReference && notice.replacements?.length === 1 && singleOriginal(notice) && {replacementId:notice.replacements[0].id})});
     }
   }
   const activeIds = new Set([...collectMailBookings(messages, now), ...collectRailOrders(messages, now).orders].map(row => row.id));

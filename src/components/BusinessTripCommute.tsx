@@ -11,7 +11,7 @@ import { RouteLeg } from "./RouteLeg";
 
 export type CommuteChoice = { id:string; mode:TravelMode };
 
-export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment, renderRows }: {
+export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment, renderRows }: {
   trip: Trip;
   renderRows: (rows: ReadonlyMap<string, ReactNode>) => ReactNode;
   freshness:Freshness;
@@ -21,11 +21,13 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, 
   onAccessChange?: (mode:RoadAccessMode, minutes:number | undefined) => void;
   onBufferChange?: (pair:TodayLegPair, minutes:number | undefined) => void;
   initialChoice?: CommuteChoice;
+  onChoice?:(choice:CommuteChoice|undefined)=>void;
   onNavigate: (choice:CommuteChoice) => void;
   onRoute: (route: { id:string; points:LegResult["points"]; late:boolean } | null) => void;
   bufferOverrides?: Record<string,number>;
 }) {
-  const [selection, setSelection] = useState<CommuteChoice | undefined>(initialChoice);
+  const [selection, updateSelection] = useState<CommuteChoice | undefined>(initialChoice);
+  const setSelection = (choice:CommuteChoice|undefined) => {updateSelection(choice);onChoice?.(choice);};
   const [retry,setRetry] = useState(0);
   const latestRoute = useRef(onRoute);
   latestRoute.current = onRoute;
@@ -81,6 +83,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, 
           bufferOverride={pair ? bufferOverrides[placePairKey(pair)] : undefined}
           options={(["walking","transit","driving","selfDrive"] as const).map(mode => ({
             mode,
+            accessMinutes: roadAccessMode(mode) ? accessOverrides?.[mode] : 0,
             minutes: current ? (values?.[mode] ?? values?.[routeProviderMode(mode)])?.minutes : undefined,
           }))}
           onChooseMode={mode => { onRoute(null); setSelection({ id: pair.id, mode }); }}

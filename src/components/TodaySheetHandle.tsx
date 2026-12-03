@@ -8,7 +8,7 @@ const positions: Position[] = ["peek", "half", "full"];
 function heights(panel: HTMLElement) {
   const peek = panel.querySelector(".today-sheet-grip")?.getAttribute("data-summary") === "true" ? 68 : 48;
   const bottom = Number.parseFloat(getComputedStyle(panel).bottom) || 0;
-  const full = Math.max(96, (panel.parentElement?.clientHeight ?? window.innerHeight) - bottom - 70);
+  const full = Math.max(96, Math.min(panel.parentElement?.clientHeight ?? window.innerHeight,window.visualViewport?.height ?? window.innerHeight) - bottom - 70);
   return { peek, half: Math.min(full, Math.max(300, full * .57)), full };
 }
 
@@ -32,7 +32,7 @@ export function TodaySheetHandle({ mobile, summary }: SheetProps) {
     target.current = next;
     setPosition(next);
     panel.dataset.sheet = next;
-    const content = panel.querySelector<HTMLElement>(".sidebar-scroll");
+    const content = panel.querySelector<HTMLElement>(".sidebar-scroll, .trip-panel-scroll");
     if (content) content.inert = next === "peek";
     const finish = () => window.dispatchEvent(new Event("wayline:sheet-settled"));
     if (!mobile) { finish(); return; }
@@ -50,15 +50,17 @@ export function TodaySheetHandle({ mobile, summary }: SheetProps) {
     const reveal = () => { if (target.current === "peek") settle("half"); };
     settle("half", true);
     window.addEventListener("resize", resize);
+    window.visualViewport?.addEventListener("resize",resize);
     window.addEventListener("wayline:reveal-today", reveal);
     return () => {
       animation.current?.stop();
       drag.current = null;
       panel.parentElement?.style.removeProperty("--today-sheet-height");
       delete panel.dataset.sheet;
-      const content = panel.querySelector<HTMLElement>(".sidebar-scroll");
+      const content = panel.querySelector<HTMLElement>(".sidebar-scroll, .trip-panel-scroll");
       if (content) content.inert = false;
       window.removeEventListener("resize", resize);
+      window.visualViewport?.removeEventListener("resize",resize);
       window.removeEventListener("wayline:reveal-today", reveal);
     };
   }, [settle]);

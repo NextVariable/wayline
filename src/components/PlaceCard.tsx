@@ -124,7 +124,7 @@ export function PlaceCard({
         {(schedule || place.city !== place.name) && <p>
           {schedule
             ? place.distanceText
-            : place.category === "custom" ? place.city : `${place.city} · ${categoryLabels[place.category]}`}
+            : [place.city, place.category !== "custom" && categoryLabels[place.category]].filter(Boolean).join(" · ")}
         </p>}
       </div>
       {calendarEvents.length > 0 && <ul className="detail-calendar" aria-label="在这里的日程">

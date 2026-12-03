@@ -37,7 +37,7 @@ import { usePanelFocus } from "../lib/usePanelFocus";
 export type ScheduleView = "agenda" | "sources" | "import" | "compose" | "intake";
 
 export function ScheduleAssistant({
-  entry = "agenda", onEntryConsumed, taskSurface = false, selectedDay,
+  entry = "agenda", onEntryConsumed, taskSurface = false, selectedDay, onSavedDay,
   open,
   calendarEvents = [], onCalendarChange, onCalendarImport, onCalendarRemove, googleCalendar, gmailAccount, onGoogleSignIn, onReturnToAccount,
   activeCity,
@@ -59,6 +59,7 @@ export function ScheduleAssistant({
   entry?: ScheduleView;
   taskSurface?: boolean;
   selectedDay?: string;
+  onSavedDay?:(date:string, place:Place)=>void;
   onEntryConsumed?: () => void;
   calendarEvents?:CalendarEntry[];
   googleCalendar?:GoogleCalendarState;
@@ -288,7 +289,8 @@ export function ScheduleAssistant({
         setNotice(summary);
         setIntakeText("");
         setIntakeSession("");
-        moveTo("agenda");
+        if (onSavedDay && created.length === 1) onSavedDay(created[0].distanceText.slice(0,10),created[0]);
+        else moveTo("agenda");
       }
     }
     intakeSaving.current = false;
@@ -421,12 +423,13 @@ export function ScheduleAssistant({
           onToggleCompleted={place => onUpdateSchedule({ ...place, status: place.status === "visited" ? "want_to_go" : "visited" })} />
       </>}
       {screen === "sources" && <div className="schedule-sources">
+        {!gmailAccount && !onReturnToAccount && !owner.startsWith("demo:") && !googleCalendar?.status?.connected ? <section aria-label="连接信息来源"><strong>连接日历与订单</strong><p className="field-help">登录后分别选择只读连接的来源。本机已有安排会保留在本机空间。</p><button type="button" className="text-action" onClick={onGoogleSignIn}>用 Google 登录</button></section> : <>
         {googleCalendar && <GoogleCalendarConnection connection={googleCalendar} demo={owner.startsWith("demo:")} />}
         {onReturnToAccount ? <section aria-label="账号来源">
           <strong>当前查看本机空间</strong>
           <p className="field-help">此处只显示本机空间的日历。账号的日历和 Gmail 订单保存在账号空间。</p>
           <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>
-        </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}
+        </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}</>}
         {!taskSurface && onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
       </div>}
       {screen === "import" && onCalendarImport && <CalendarImport existing={calendarEvents} onImport={onCalendarImport} onDone={(imported, summary) => {
@@ -600,7 +603,8 @@ export function ScheduleAssistant({
           }
           setNotice(editSchedule ? "已保存修改" : "");
           setShowPast(effectiveDate < localDay());
-          moveTo("agenda");
+          if (onSavedDay) onSavedDay(effectiveDate,next);
+          else moveTo("agenda");
         }}
       >
         <label htmlFor="schedule-content">安排名称</label>
@@ -644,40 +648,6 @@ export function ScheduleAssistant({
               </button>
             ))}
           </div>
-        )}
-        {!editSchedule && type === "todo" && content.trim() && !selected && (
-          <button type="button" className="text-action" onClick={() => {
-            const current = readIntakeDrafts(owner);
-            const combined = [...new Map([...current, ...draftIntakeItems(intakeItems)].map(item => [item.id, item])).values()];
-            if (combined.length >= 50) {
-              setNotice("已保存 50 条草稿，请先处理已有草稿。");
-              return;
-            }
-            const title = content.trim();
-            const session = intakeSessionId();
-            const draft: IntakeItem = {
-              id: `manual-${session}`, raw: title, title, origin: "manual",
-              date: effectiveDate, time: effectiveTime, endTime,
-              endDate: intakeEndDate({ date: effectiveDate, time: effectiveTime, endTime, endDate: "" }),
-              timezone: "Asia/Shanghai", placeQuery: effectiveQuery, placeId: "",
-              pending: ["place", ...(!effectiveTime ? ["time" as const] : endTime ? [] : ["end" as const])],
-              warnings: [],
-            };
-            const drafts = [...combined, draft];
-            writeIntakeDrafts(owner, drafts);
-            setIntakeItems(drafts);
-            setIntakeSession(session);
-            setIntakeNotice(readIntakeDrafts(owner).some(item => item.id === draft.id)
-              ? "已保存草稿。补充地点后可确认安排。"
-              : "本机无法保存草稿。这条安排仅保留在当前页面。");
-            setContent("");
-            setDate("");
-            setTime("");
-            setEndTime("");
-            setQuery("");
-            setDetailsOpen(false);
-            moveTo("intake");
-          }}>先保存草稿</button>
         )}
         <details
           className="smart-options"
@@ -754,7 +724,7 @@ export function ScheduleAssistant({
                 />
               </label>
             </div>
-            <p className="field-help">时区：Asia/Shanghai（北京时间）</p>
+            <p className="field-help">北京时间</p>
             <fieldset>
               <legend>类型</legend>
               <div className="segmented-control">
@@ -786,6 +756,40 @@ export function ScheduleAssistant({
                 ? "保存修改"
                 : "保存安排"}
         </button>
+        {!editSchedule && type === "todo" && content.trim() && !selected && (
+          <button type="button" className="text-action" onClick={() => {
+            const current = readIntakeDrafts(owner);
+            const combined = [...new Map([...current, ...draftIntakeItems(intakeItems)].map(item => [item.id, item])).values()];
+            if (combined.length >= 50) {
+              setNotice("已保存 50 条草稿，请先处理已有草稿。");
+              return;
+            }
+            const title = content.trim();
+            const session = intakeSessionId();
+            const draft: IntakeItem = {
+              id: `manual-${session}`, raw: title, title, origin: "manual",
+              date: effectiveDate, time: effectiveTime, endTime,
+              endDate: intakeEndDate({ date: effectiveDate, time: effectiveTime, endTime, endDate: "" }),
+              timezone: "Asia/Shanghai", placeQuery: effectiveQuery, placeId: "",
+              pending: ["place", ...(!effectiveTime ? ["time" as const] : endTime ? [] : ["end" as const])],
+              warnings: [],
+            };
+            const drafts = [...combined, draft];
+            writeIntakeDrafts(owner, drafts);
+            setIntakeItems(drafts);
+            setIntakeSession(session);
+            setIntakeNotice(readIntakeDrafts(owner).some(item => item.id === draft.id)
+              ? "已保存草稿。补充地点后可确认安排。"
+              : "本机无法保存草稿。这条安排仅保留在当前页面。");
+            setContent("");
+            setDate("");
+            setTime("");
+            setEndTime("");
+            setQuery("");
+            setDetailsOpen(false);
+            moveTo("intake");
+          }}>先保存草稿</button>
+        )}
       </form>}
     </section>
   );

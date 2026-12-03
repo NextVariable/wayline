@@ -14,6 +14,7 @@ export interface TripBooking {
   start: string; end?: string; from?: OrderPoint; to: OrderPoint;
   state?: "confirmed" | "cancelled" | "changed" | "review";
   provenance?: SourceProvenance[];
+  replacementId?:string; refunded?:boolean;
 }
 export interface GmailBooking {
   city?: string; id: string; kind: "flight" | "stay"; number?: string; start: string; end: string; from?: string; to: string;
@@ -21,6 +22,7 @@ export interface GmailBooking {
 export interface BookingChange {
   id:string; kind:BookingKind; state:"cancelled"|"changed"|"review"; observedAt:number;
   from?:string; to:string; city?:string; number?:string; start:string; end?:string;
+  replacementId?:string; refunded?:boolean;
 }
 export interface RailOrder { id: string; train: string; origin: string; destination: string; departAt: string; arriveAt?: string }
 const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
@@ -95,7 +97,7 @@ export function collectTripBookings(events: CalendarEntry[], railOrders: RailOrd
   const incoming: TripBooking[] = [
     ...railOrders.map((row): TripBooking => ({ id: row.id, source: "Gmail", kind: "rail", number: row.train, start: row.departAt, end: row.arriveAt,
       from: bookingPoint(row.origin, "rail", cities), to: bookingPoint(row.destination, "rail", cities) })),
-    ...changes.map((row): TripBooking => ({ id:row.id, kind:row.kind, state:row.state, number:row.number,
+    ...changes.map((row): TripBooking => ({ id:row.id, kind:row.kind, state:row.state, replacementId:row.replacementId, refunded:row.refunded, number:row.number,
       start:row.start, end:row.end, source:"Gmail", from:row.from ? bookingPoint(row.from,row.kind,cities) : undefined,
       to:{...bookingPoint(row.to,row.kind,cities), ...(row.city && {city:cityKey(row.city)})},
       provenance:[{source:"gmail",recordId:row.id,observedAt:row.observedAt, confidence:row.state === "review" ? "inferred" : "recorded"}],
@@ -119,6 +121,8 @@ export function collectTripBookings(events: CalendarEntry[], railOrders: RailOrd
     if (incomingAt && knownAt && incomingAt < knownAt) return;
     if (target.state && (stateRank[target.state] ?? 0) > (stateRank[item.state] ?? 0)) return;
     target.state = item.state;
+    target.replacementId = item.replacementId;
+    target.refunded = item.refunded;
   };
   const exactMatch = (item: TripBooking) => bookings.find(known => known.kind === item.kind && (item.kind === "stay"
     ? chinaDate(known.start) === chinaDate(item.start) && known.to.name.replace(/\s/g, "") === item.to.name.replace(/\s/g, "") &&

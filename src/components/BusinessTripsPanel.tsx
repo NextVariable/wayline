@@ -10,11 +10,12 @@ import { useRef, Fragment, type ComponentProps, type ReactNode } from "react";
 import type { City } from "../types/place";
 import { CityPicker } from "./CityPicker";
 import { TripActions } from "./TripActions";
-import { BookingTripChoice, TripBookingRow } from "./TripBookingRow";
+import { bookingHistory, BookingTripChoice, TicketHistory, TripBookingRow } from "./TripBookingRow";
 
 import type {TripBooking} from "../lib/businessOrders";
 
 interface Props {
+  grip?: ReactNode;
   looseOrders?:TripBooking[];
   candidates?:Map<string,string[]>;
   onAssign?:(orderId:string,tripId:string)=>void;
@@ -55,7 +56,7 @@ const rangeLabel = (trip: { days: { date: string }[] }) => {
 };
 const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, plans, onPreferences, onTrip, onBack, onEvent, onOverview, onBoundary, connections, commute, commuteKey, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
+export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, plans, onPreferences, onTrip, onBack, onEvent, onOverview, onBoundary, connections, commute, commuteKey, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
   const panel = usePanelFocus(true);
   const details = useRef<HTMLDetailsElement>(null);
   const showConnections = (segmentId?: string) => {
@@ -65,6 +66,7 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
     const target = section?.querySelector<HTMLElement>("button, summary") ?? details.current?.querySelector("summary");
     target?.focus();
   };
+  const tickets = bookingHistory(timeline ?? []);
   const rowsByDay = new Map<string, Trip["timeline"]>();
   if (selected) for (const row of timeline ?? selected.days.flatMap(day => day.events.map(event => ({kind:"event" as const,event})))) {
     const start = row.kind === "event" ? row.event.start : row.booking.start;
@@ -73,14 +75,26 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
     rows.push(row);
     rowsByDay.set(date,rows);
   }
+  const urgent = actions.find(action => action.severity === "high");
   const eventActions = new Map<string, TripAction[]>();
   const generalActions: TripAction[] = [];
   const timelineIds = new Set([...rowsByDay.values()].flat().flatMap(row => row.kind === "event" ? [row.event.id] : []));
   for (const action of actions) {
+    if (action === urgent) continue;
     const id = action.eventIds.find(value => timelineIds.has(value));
-    if (id && onAction) eventActions.set(id,[...(eventActions.get(id) ?? []),action]);
+    if (id) eventActions.set(id,[...(eventActions.get(id) ?? []),action]);
     else generalActions.push(action);
   }
+  const handleRisk = (action:TripAction) => {
+    if (onAction) { onAction(action); return; }
+    const id = action.eventIds.find(value => timelineIds.has(value));
+    if (id && action.nextStep.kind === "review-calendar") {
+      onEvent(id);
+      const row = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>("[data-trip-event]") ?? []).find(button=>button.dataset.tripEvent === id);
+      row?.focus();
+    } else if (action.nextStep.kind === "confirm-place") onSchedule();
+    else showConnections(action.segmentId);
+  };
   const renderTimeline = (commuteRows?: ReadonlyMap<string, ReactNode>) => {
     if (!selected) return null;
     return [...rowsByDay].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows]) => {
@@ -92,7 +106,7 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
         </header>
         <ol className="wayline-timeline trip-timeline">{rows.map(row => {
           if (row.kind === "booking") {
-            return <TripBookingRow key={`booking:${row.booking.id}`} order={row.booking} now={now} />;
+            return tickets.hidden.has(row.booking.id) ? null : <Fragment key={`booking:${row.booking.id}`}><TripBookingRow order={row.booking} now={now}/><TicketHistory orders={tickets.history.get(row.booking.id)} now={now}/></Fragment>;
           }
           const event=row.event;
           const leg = commuteRows?.get(event.id);
@@ -101,13 +115,13 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
               <time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>
             </span>
             <span className="tl-rail" aria-hidden="true" />
-            <button type="button" className="tl-body business-trip-event" aria-pressed={selectedEventIds?.includes(event.id) ?? false}
+            <button type="button" className="tl-body business-trip-event" data-trip-event={event.id} aria-pressed={selectedEventIds?.includes(event.id) ?? false}
               onClick={() => onEvent(event.id)}>
               <span><strong>{event.title}</strong>{event.place?.name !== event.title && <small>{event.place?.name}</small>}</span>
-              <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>
+              {mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
             </button>
-            {onAction && eventActions.get(event.id)?.map(action =>
-              <button key={action.id} className="trip-inline-risk text-action" type="button" onClick={() => onAction(action)}>
+            {eventActions.get(event.id)?.map(action =>
+              <button key={action.id} className="trip-inline-risk text-action" type="button" onClick={() => handleRisk(action)}>
                 {action.title} · {action.nextStep.label}
               </button>)}
           </li>{leg && <li className="timeline-item is-leg">
@@ -119,8 +133,17 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
       </section>;
     });
   };
+  const plan = selected && plans?.get(selected.id);
+  const hasOrder = (part:{orders:TripBooking[]}) => part.orders.some(order => !order.state || order.state === "confirmed");
+  const preparation = plan ? [
+    {label:"去程",ready:plan.legs[0] && hasOrder(plan.legs[0])},
+    ...(plan.nights.length ? [{label:"住宿",ready:plan.nights.every(hasOrder)}] : []),
+    {label:"返程",ready:plan.legs.at(-1) && hasOrder(plan.legs.at(-1)!)}
+  ] : [];
   return (
     <section className="workspace-panel business-trips-panel" ref={panel} aria-label="行程">
+      {grip}
+      <div className="trip-panel-scroll">
       <header className="panel-heading">
         {(selected || !unified) && <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
           <ChevronLeft size={15} aria-hidden="true" />{selected ? "行程" : "今天"}
@@ -133,13 +156,17 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
       {selected && <p className="trip-range">
         {rangeLabel(selected)} · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
       </p>}
+      {selected && plan && <div className="trip-readiness" aria-label="出行准备">
+        {preparation.map(({label,ready}) => <span key={label} data-ready={Boolean(ready)}>{label} {ready ? "已记录" : "待核对"}</span>)}
+      </div>}
       {selected ? <>
-        <TripActions actions={generalActions} onAction={action => {
-          if (onAction) { onAction(action); return; }
-          if (action.nextStep.kind === "review-calendar" || action.nextStep.kind === "confirm-place") onSchedule();
-          else showConnections(action.segmentId);
-        }} />
+        {(urgent || generalActions.length > 0) && <details className="trip-first-risk">
+          <summary>{(urgent ?? generalActions[0]).title}</summary>
+          <p>{(urgent ?? generalActions[0]).problem}</p>
+          <button type="button" className="text-action" onClick={() => handleRisk(urgent ?? generalActions[0])}>{(urgent ?? generalActions[0]).nextStep.label}</button>
+        </details>}
         {commute ? <BusinessTripCommute key={commuteKey} {...commute} renderRows={renderTimeline} /> : renderTimeline()}
+        {generalActions.length > (urgent ? 0 : 1) && <details className="trip-connections"><summary>其他待核对事项（{generalActions.length-(urgent ? 0 : 1)}）</summary><TripActions actions={generalActions.slice(urgent ? 0 : 1)} onAction={handleRisk}/></details>}
         {connections && <details className="trip-connections" ref={details} open={openConnections || undefined}><summary>查看接驳与订单详情</summary>{connections}</details>}
         {trips.indexOf(selected) > 0 && <button type="button" className="text-action" onClick={() => onBoundary(selected.id, "join")}>与上一趟合并</button>}
       </> : <>
@@ -168,7 +195,7 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
                 <small>{transport ? `交通 ${transport} 条已记录` : "暂无交通记录"}</small>
                 {((plan?.nights.length ?? 0) > 0 || stays > 0) && <small>{stays ? `住宿 ${stays} 条已记录` : "住宿待核对"}</small>}
               </span>}
-              {pending && <span className="v2-trip-status">有安排待核对</span>}
+              {pending && <span className="v2-trip-status">{plan?.legs[0] && !hasOrder(plan.legs[0]) ? "去程待核对" : plan?.nights.some(night=>!hasOrder(night)) ? "住宿待核对" : "交通衔接待核对"}</span>}
               <ChevronRight size={16} aria-hidden="true" />
             </button>
           </li>;
@@ -180,6 +207,7 @@ export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unifi
             <BookingTripChoice orderId={order.id} trips={trips} candidates={candidates} onAssign={onAssign} />
           </div>)}</section>}
       </>}
+      </div>
     </section>
   );
 }
