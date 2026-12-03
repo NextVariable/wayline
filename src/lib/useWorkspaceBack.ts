@@ -28,11 +28,8 @@ export function useWorkspaceBack<T>(owner:string, view:string, snapshot:T, resto
       state.entries[state.index].state = snapshot;
       return;
     }
-    if (state.index > 0 && state.entries[state.index-1].view === view) {
-      // The previous entry owns its original date, selected stop and comparison.
-      history.back();
-      return;
-    }
+    // Explicit workspace navigation must not start an asynchronous browser traversal.
+    // A quick follow-up action can otherwise be replaced by a pending popstate.
     state.entries.splice(state.index+1,Infinity,{view,state:snapshot});
     state.index++;
     history.pushState({...history.state,waylineView:{nonce:state.nonce,index:state.index}},"");
