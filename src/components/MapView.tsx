@@ -579,7 +579,7 @@ function FallbackZoomCommand({ value, onZoomStateChange }: { value: number; onZo
     };
     const interrupt=()=>{if(!issuing.current)target.current=null;};
     report();map.on("zoomend",report);map.on("movestart",interrupt);
-    return ()=>{map.off("zoomend",report);map.off("movestart",interrupt);map.stop();};
+    return ()=>{map.off("zoomend",report);map.off("movestart",interrupt);};
   },[map,onZoomStateChange]);
   useEffect(()=>{
     const delta=value-previous.current;previous.current=value;if(!delta)return;

@@ -84,7 +84,7 @@ export function RouteLeg({
         </button>
         {failed && <button type="button" className="leg-retry" onClick={onRetry}>重试路线</button>}
       </div>
-      {!open && !reminder && plan?.latestDeparture && !sameSpot && <small className="leg-departure">建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</small>}
+      {!reminder && plan?.latestDeparture && !sameSpot && <small className="leg-departure">建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</small>}
       {reminder && <p className="leg-reminder" role="status">{reminder}</p>}
       {open && (
         <div className="leg-detail">
@@ -98,15 +98,18 @@ export function RouteLeg({
           )}
           {plan && (
             <>
+              <details className="leg-evidence">
+              <summary>耗时与查询依据</summary>
               <dl className="leg-metrics">
                 <div><dt>路线预计</dt><dd>{plan.routeMinutes === null ? "未查询" : `${plan.routeMinutes} 分钟`}</dd></div>
                 {plan.accessMinutes > 0 && <div><dt>门到门估算</dt><dd>{plan.doorToDoorMinutes === null ? "待确认" : `${plan.doorToDoorMinutes} 分钟`}</dd></div>}
                 <div><dt>安全缓冲</dt><dd>{plan.bufferMinutes} 分钟</dd></div>
-                <div><dt>建议最迟出发</dt><dd>{plan.latestDeparture ? legClock(plan.latestDeparture) : "待确认"}{plan.reference && plan.latestDeparture ? "（参考）" : ""}</dd></div>
                 {plan.remainingMinutes !== null && <div><dt>{plan.remainingMinutes < 0 ? "预计差" : "预计余量"}</dt><dd data-negative={plan.remainingMinutes < 0}>{Math.abs(plan.remainingMinutes)} 分钟</dd></div>}
               </dl>
               {roadMode && <p className="leg-note">{roadAccessLabel(roadMode)} {plan.accessMinutes} 分钟{plan.accessEstimated ? " · 默认估算" : " · 你设置的预留"}</p>}
               {mode === "transit" && plan.routeMinutes !== null && <p className="leg-note">公交总耗时包含方案内步行、等车和换乘。</p>}
+              {(source || observedAt) && <p className="leg-note">{source}{observedAt ? ` · ${clock.format(new Date(observedAt))} 查询` : ""}</p>}
+              </details>
             </>
           )}
           {(onBufferChange || (roadMode && onAccessChange)) && <details className="leg-buffer">
@@ -134,9 +137,6 @@ export function RouteLeg({
             <p className="leg-advice" data-bad={plan.status === "insufficient"}>{plan.advice}</p>}
           {note}
           {mode === "transit" && plannedAt && <p className="leg-note">计划出发 {clock.format(new Date(plannedAt))}</p>}
-          {(source || observedAt) && <p className="leg-note">
-            {source}{observedAt ? ` · ${clock.format(new Date(observedAt))} 查询` : ""}
-          </p>}
           <div className="leg-actions">
             {!failed && <button type="button" className="text-action" onClick={onRetry}>刷新路线</button>}
             {navigation && !readDemoMode() && <a className="leg-nav" href={navigation.href} target={navigation.target} rel="noopener noreferrer"

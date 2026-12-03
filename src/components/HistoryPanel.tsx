@@ -67,9 +67,9 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
           ? <button type="button" className="text-action" onClick={onOverview}>全程地图</button>
           : !unified && <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
       </header>
-      {(selected || !unified) && <p className="history-note">
-        {selected ? `${rangeLabel(selected)} · 计划行程，未记录实际到访` : "过去的计划安排，可回看日期、地点与订单；不代表实际足迹。"}
-      </p>}
+      <p className="history-note">
+        {selected ? `${rangeLabel(selected)} · 计划行程，未记录实际到访` : "过去的出行计划与订单，不代表实际足迹。"}
+      </p>
       {selected ? (
         <>
           {[...rowsByDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => (

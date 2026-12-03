@@ -3,6 +3,7 @@ import { Check, MapPin, Pencil, Trash2 } from "lucide-react";
 import { ActionMenu } from "./ActionMenu";
 import { classifyLocation } from "../lib/calendarPlaces";
 import type { CalendarEntry } from "../lib/calendarEvents";
+import { localDateKey, continuesOnDay } from "../lib/todayMap";
 import { localDay } from "../lib/quickIntent";
 import { acknowledgeSourceChange, adoptSourceField } from "../lib/googleCalendarSync";
 import type { Place } from "../types/place";
@@ -16,10 +17,11 @@ export function calendarEventIsPast(event: CalendarEntry, today: string) {
   return localDay(new Date(event.end)) < today;
 }
 
-export function ScheduleAgenda({ events, schedules, past, onPeriodChange, connected, onRemove, onChange, onSearch, onSelectPlace, onEdit, onDelete, onToggleCompleted }: {
+export function ScheduleAgenda({ events, schedules, past, onPeriodChange, selectedDay, connected, onRemove, onChange, onSearch, onSelectPlace, onEdit, onDelete, onToggleCompleted }: {
   events: CalendarEntry[];
   schedules: Place[];
   past: boolean;
+  selectedDay?: string;
   onPeriodChange: (past: boolean) => void;
   connected: boolean;
   onRemove?: (id: string) => void;
@@ -30,6 +32,8 @@ export function ScheduleAgenda({ events, schedules, past, onPeriodChange, connec
   onDelete: (id: string) => void;
   onToggleCompleted: (place: Place) => void;
 }) {
+  const [browseAll, setBrowseAll] = useState(false);
+  const activeDay = browseAll ? undefined : selectedDay;
   const [limit, setLimit] = useState(20);
   const [matching, setMatching] = useState<string | null>(null);
   const [matches, setMatches] = useState<{ id: string; places: Place[] } | null>(null);
@@ -38,14 +42,16 @@ export function ScheduleAgenda({ events, schedules, past, onPeriodChange, connec
   const items: AgendaItem[] = [];
   for (const event of events) {
     const start = event.allDay ? event.start : localDay(new Date(event.start));
-    if (calendarEventIsPast(event, today) !== past) continue;
-    const date = !past && start < today ? today : start;
+    if (activeDay) {
+      if (localDateKey(event.start) !== activeDay && !continuesOnDay(event, activeDay)) continue;
+    } else if (calendarEventIsPast(event, today) !== past) continue;
+    const date = activeDay ?? (!past && start < today ? today : start);
     items.push({ key: `calendar-${event.id}`, date, order: event.allDay ? "" : clock.format(new Date(event.start)), event });
   }
   for (const place of schedules) {
     const [storedDate, time = ""] = place.distanceText.split(" ");
     const date = /^\d{4}-\d{2}-\d{2}$/.test(storedDate) && Number.isFinite(Date.parse(storedDate)) ? storedDate : "";
-    if ((!!date && date < today) === past) items.push({ key: `local-${place.id}`, date, order: time, place });
+    if (activeDay ? date === activeDay : (!!date && date < today) === past) items.push({ key: `local-${place.id}`, date, order: time, place });
   }
   items.sort((a, b) => (past ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || a.order.localeCompare(b.order));
   const groups = new Map<string, AgendaItem[]>();
@@ -78,11 +84,12 @@ export function ScheduleAgenda({ events, schedules, past, onPeriodChange, connec
 
   return <section className="schedule-agenda" aria-label="日程列表">
     <div className="schedule-period" role="group" aria-label="日程范围">
+      {selectedDay && <button type="button" className="text-action" aria-pressed={!browseAll} onClick={() => { setBrowseAll(false); setLimit(20); setMatches(null); setError(""); }}>所选日期</button>}
       {(["近期", "过去"] as const).map((label, index) => <button type="button" className="text-action" key={label}
-        aria-pressed={past === (index === 1)} onClick={() => { onPeriodChange(index === 1); setLimit(20); setMatches(null); setError(""); }}>{label}</button>)}
+        aria-pressed={!activeDay && past === (index === 1)} onClick={() => { setBrowseAll(true); onPeriodChange(index === 1); setLimit(20); setMatches(null); setError(""); }}>{label}</button>)}
     </div>
     {error && <p className="inline-error" role="alert">{error}</p>}
-    {!items.length && <p className="schedule-empty">{past ? "暂无过去日程" : "近期没有日程"}</p>}
+    {!items.length && <p className="schedule-empty">{activeDay ? "所选日期没有安排" : past ? "暂无过去日程" : "近期没有日程"}</p>}
     {[...groups].map(([date, group]) => <section className="schedule-day" key={date}>
       <h2>{!date ? "日期待确认" : date === today ? "今天" : day.format(new Date(date + "T12:00:00"))}</h2>
       {group.map(item => {

@@ -4,7 +4,7 @@ import { ActionMenu } from "./components/ActionMenu";
 import type { ScheduleView } from "./components/ScheduleAssistant";
 import { planCalendarImport } from "./lib/calendarImportPlan";
 import type { RoadAccessMode } from "./lib/smartRoutes";
-import { BusinessTripCommute, type CommuteChoice } from "./components/BusinessTripCommute";
+import type { CommuteChoice } from "./components/BusinessTripCommute";
 import { BusinessTripConnections } from "./components/BusinessTripConnections";
 import { tripTransfers } from "./lib/tripTransfers";
 import { buildTravelWorkspace, tripTimeline } from "./lib/tripIntelligence";
@@ -67,6 +67,7 @@ import {
   Minus,
   Plus,
   PanelLeftClose,
+  CalendarDays, Search, Settings2,
   PanelLeftOpen,
   X,
 } from "lucide-react";
@@ -734,7 +735,8 @@ export default function App() {
     setLegPreference({ owner: activeUser.id, values });
     try { localStorage.setItem(legModeKey, JSON.stringify(values)); } catch { /* retain the selection for this session */ }
   };
-  const todayVisible = !activeOverlay && !tripActive;
+  const [searchView, setSearchView] = useState(false);
+  const todayVisible = !activeOverlay && !tripActive && !searchView;
   const { legs: liveTodayLegs, loading: todayLoading } = useTodayLegs({
     pairs: todayVisible && !demoActive ? pairs : [], choices, owner: activeUser.id, retryCount: retryTodayRoutes, compare: compareLeg,
   });
@@ -1109,6 +1111,7 @@ export default function App() {
       }
       else if (activeOverlay) setActiveOverlay(null);
       else {
+        if (!selectedPlace && !detailOrigin) setSearchView(false);
         setSelectedPlace(null);
         if (detailOrigin) setActiveOverlay(detailOrigin);
         setDetailOrigin(null);
@@ -1117,7 +1120,7 @@ export default function App() {
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
   }, [activeOverlay, settingsOpen, detailOrigin, scheduleOrigin, businessSelection, historySelection,
-    cancelPendingWorkflow, closeAuxiliary, closeMapSettings, setActiveOverlay, settingsRef]);
+    cancelPendingWorkflow, closeAuxiliary, closeMapSettings, setActiveOverlay, settingsRef, selectedPlace]);
 
   const togglePlaceSelection = (place: Place) => {
     if (selectedPlace?.id === place.id && !activeOverlay) return;
@@ -1410,6 +1413,7 @@ export default function App() {
   };
 
   const showPlaces = () => {
+    setSearchView(false);
     setWorkspaceCollapsed(false);
     setLocationFocus(0);
     if (cityScope === "selected" && selectedCityNames?.length) selectCities(selectedCityNames);
@@ -1429,6 +1433,7 @@ export default function App() {
     });
   }, "back");
   const showTrip = () => {
+    setSearchView(false);
     setWorkspaceCollapsed(false);
     setLocationFocus(0);
     auxiliaryOrigin.current = [];
@@ -1439,6 +1444,7 @@ export default function App() {
     setSidebarOpen(true);
   };
   const showHistory = () => {
+    setSearchView(false);
     setWorkspaceCollapsed(false);
     setLocationFocus(0);
     auxiliaryOrigin.current = [];
@@ -1615,10 +1621,12 @@ export default function App() {
     />
   ) : null;
 
+  const consumeScheduleEntry = useCallback(() => setScheduleEntry("agenda"), []);
   const openScheduleAt = (entry: ScheduleView) => openWorkflow("schedule", () => {
+    setCopilotOpen(false);
     setScheduleEntry(entry);
     setScheduleEdit(null);
-    setScheduleOrigin(activeOverlay === "business-trips" ? "business-trips" : null);
+    if (activeOverlay !== "schedule") setScheduleOrigin(activeOverlay === "business-trips" || activeOverlay === "history" ? activeOverlay : null);
     setWorkspaceCollapsed(false);
     setActiveOverlay("schedule");
   }, "forward");
@@ -1662,6 +1670,32 @@ export default function App() {
                   onConfirm={(id,place) => fixCalendarPlace(events => confirmPlace(events,placeAliases,id,place))} />}
               </li>;
   };
+  const [accountView, setAccountView] = useState<"account" | "backup" | "preferences">("account");
+  const contentWorkspace = unifiedWorkspace && (
+    (activeOverlay === "business-trips" && !selectedBusinessTrip) ||
+    (activeOverlay === "history" && !selectedHistoryTrip)
+  );
+  const taskWorkspace = unifiedWorkspace && (activeOverlay === "account" || activeOverlay === "schedule");
+  const searchWorkspace = unifiedWorkspace && searchView && !activeOverlay;
+  const changeHome = (home: string) => {
+    if (cityKey(home) === cityKey(businessSettings.home) && (home || !effectiveBusinessSettings.home)) return;
+    saveBusinessSettings({ ...businessSettings, home, boundaries: {}, inferHome: !!home });
+    setBusinessSelection(null);
+    setSelectedPlace(null);
+  };
+  const homePicker = <CityPicker activeCity={effectiveBusinessSettings.home} cities={allCities}
+    onChange={chosen => changeHome(chosen.name)} onClearHome={() => changeHome("")} />;
+  const openAccountPage = (view: typeof accountView) => {
+    setCopilotOpen(false);
+    setAccountView(view);
+    if (activeOverlay !== "account") openOverlay();
+  };
+  const openSearchView = () => {
+    showPlaces();
+    setSearchView(true);
+    setGuidesHomeRequest(value => value + 1);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".place-search input")?.focus());
+  };
   const workspaceNav = (
     <nav className="workspace-nav" aria-label="工作区">
       <button aria-current={!activeOverlay ? "page" : undefined} onClick={() => {
@@ -1669,8 +1703,8 @@ export default function App() {
         setGuidesHomeRequest(value => value + 1);
         showPlaces();
       }}>今天</button>
-      <button aria-current={activeOverlay === "business-trips" ? "page" : undefined} onClick={showTrip}>行程</button>
-      <button aria-current={activeOverlay === "history" ? "page" : undefined} onClick={showHistory}>历史</button>
+      <button aria-current={activeOverlay === "business-trips" ? "page" : undefined} onClick={() => { setBusinessSelection(null); showTrip(); }}>行程</button>
+      <button aria-current={activeOverlay === "history" ? "page" : undefined} onClick={() => { setHistorySelection(null); showHistory(); }}>历史</button>
     </nav>
   );
 
@@ -1678,7 +1712,7 @@ export default function App() {
     <main
       ref={workspaceRef}
       
-      className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace" : ""} ${mapCompact ? "compact-map" : ""} ${unifiedWorkspace && todayVisible && !activeOverlay ? "today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${selectedPlace && !activeOverlay ? "has-detail" : ""} ${selectedPlace && !activeOverlay && !detailOrigin ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
+      className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${searchWorkspace ? "v2-search" : ""} ${mapCompact ? "compact-map" : ""} ${unifiedWorkspace && todayVisible && !activeOverlay ? "today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${selectedPlace && !activeOverlay ? "has-detail" : ""} ${selectedPlace && !activeOverlay && !detailOrigin ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
     >
       <button
         className="workspace-collapse-toggle"
@@ -1714,7 +1748,7 @@ export default function App() {
           <span>Wayline</span>
         </a>
         {unifiedWorkspace && workspaceNav}
-        {!footprintActive && (
+        {!unifiedWorkspace && !footprintActive && (
           <CityPicker
             activeCity={city.name}
             scope={tripActive ? "current" : cityScope}
@@ -1761,13 +1795,17 @@ export default function App() {
           </button>
         )}
         {unifiedWorkspace ? <div className="workspace-main-actions">
-          <ActionMenu label="添加安排" className="workspace-add" actions={[
-            { label: "智能录入", onSelect: () => openScheduleAt("intake") },
-            { label: "手动创建", onSelect: () => openScheduleAt("compose") },
-            { label: "导入日历文件", onSelect: () => openScheduleAt("import") },
-            { label: "日历来源", onSelect: () => openScheduleAt("sources") },
-            { label: "全部日程", onSelect: () => openScheduleAt("agenda") },
-          ]}><Plus size={17} aria-hidden="true" /><span>添加安排</span></ActionMenu>
+          <button type="button" className="workspace-search-entry" aria-label="搜索与收藏" aria-pressed={searchWorkspace}
+            onClick={() => searchWorkspace ? showPlaces() : openSearchView()}><Search size={18} /><span>搜索</span></button>
+          <button type="button" className="workspace-add" aria-label="添加安排" onClick={() => openScheduleAt("compose")}>
+            <Plus size={18} /><span>添加安排</span>
+          </button>
+          <ActionMenu label="账号与设置" className="workspace-settings" actions={[
+            { label: account.status === "signed-in" ? "账号与空间" : "登录与空间", onSelect: () => openAccountPage("account") },
+            { label: "信息来源", onSelect: () => openScheduleAt("sources") },
+            { label: "出行偏好", onSelect: () => openAccountPage("preferences") },
+            { label: "数据与备份", onSelect: () => openAccountPage("backup") },
+          ]}><Settings2 size={18} /><span>设置</span></ActionMenu>
           <button ref={mobileAssistant} type="button" className="workspace-assistant-entry" aria-label="问 Wayline"
             aria-expanded={copilotOpen} onClick={() => { setCopilotSeed(null); setCopilotOpen(open => !open); }}>
             <MessageCircle size={17} aria-hidden="true" /><span>问 Wayline</span>
@@ -1815,7 +1853,33 @@ export default function App() {
           地点
         </button>
       </nav>)}
-      <div className="workspace-map">
+      {!contentWorkspace && !taskWorkspace && <div className="workspace-map">
+        {unifiedWorkspace && <div className="v2-map-city"><CityPicker activeCity={city.name}
+          cities={allCities} scope={tripActive ? "current" : cityScope} allowAll={!tripActive}
+          selection={selectedCityNames ?? [activeCity]}
+          onSelectionChange={chosen => {
+            setManualScopeDay(dayScope);
+            explicitLocation.current = false;
+            manualCityAt.current = Date.now();
+            setLocationFocus(0);
+            setCustomCities(items => uniqueCities([...items, ...chosen.filter(c => !allCities.some(known => cityKey(known.name) === cityKey(c.name)))]));
+            selectCities(chosen.map(c => c.name));
+            setSelectedPlace(null);
+            setFocusNonce(value => value + 1);
+          }}
+          onChange={chosen => {
+            if (!allCities.some(item => item.name === chosen.name)) setCustomCities(items => [...items, chosen]);
+            changeCity(chosen.name);
+          }}
+          onAll={() => {
+            explicitLocation.current = false;
+            manualCityAt.current = Date.now();
+            setCityScope("all");
+            setSelectedPlace(null);
+            setLocationFocus(0);
+          }}
+          onLocate={requestCurrentLocation} locating={currentLocation.status === "loading"} /></div>}
+
         {unifiedWorkspace && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
           onClick={() => setMapCompact(value => !value)}>{mapCompact ? "展开地图" : "收起地图"}</button>}
         {unifiedWorkspace && !mapCompact && todayVisible && focusedTodayLeg && <button type="button" className="workspace-route-overview"
@@ -1961,7 +2025,7 @@ export default function App() {
             </button>
           </div>
         </div>
-      </div>
+      </div>}
       <DeferredWorkflow
         key={`footprints-${activeUser.id}`}
         active={activeOverlay === "footprints"}
@@ -1979,6 +2043,7 @@ export default function App() {
         />
       </DeferredWorkflow>
       <Sidebar
+        workspaceSearch={searchWorkspace}
         key={`sidebar-${activeUser.id}`}
         ownerId={activeUser.id}
         calendarHint={compactLayout ? calendarHintNode : undefined}
@@ -2015,6 +2080,12 @@ export default function App() {
         unified={unifiedWorkspace}
         todayPanel={todayVisible && <>
           {unifiedWorkspace && <div className="workspace-day">
+            <div className="v2-day-heading">
+              <h1>{displayedDay === effectiveTodayKey ? "今天" : dayLabel.format(new Date(displayedDay + "T12:00:00"))}</h1>
+              <label className="v2-date-input"><CalendarDays size={17} aria-hidden="true" /><input aria-label="跳到指定日期" type="date"
+                value={displayedDay} onChange={event => { if (event.target.value) changeTodayDate(event.target.value); }} /></label>
+              <button type="button" className="text-action" onClick={() => openScheduleAt("agenda")}>管理日程</button>
+            </div>
             <div className="workspace-date-strip" role="group" aria-label="选择日期">
               {dateOptions.map(option => <button type="button" key={option.key} aria-pressed={option.key === displayedDay}
                 onClick={() => changeTodayDate(option.key)}>{option.key === effectiveTodayKey ? `今天 · ${option.label}` : option.label}</button>)}
@@ -2028,7 +2099,8 @@ export default function App() {
             {!dayEvents.length && !continuingEvents.length && <div className="workspace-empty">
               <h2>这一天还没有安排</h2>
               <button type="button" className="text-action" onClick={() => openScheduleAt("compose")}>新建安排</button>
-              <button type="button" className="text-action" onClick={() => openScheduleAt("sources")}>查看日历来源</button>
+              <button type="button" className="text-action" onClick={() => openScheduleAt("sources")}>连接日历或邮箱</button>
+              <button type="button" className="text-action" onClick={() => enterDemoWorkspace()}>体验示例</button>
             </div>}
           </div>}
           {(googleCalendar.status?.configured || (googleCalendar.error && activeUser.method === "google")) && !googleCalendar.status?.lastSync && !unifiedWorkspace && <div className="calendar-first-use">
@@ -2095,7 +2167,7 @@ export default function App() {
         onDeletePlace={deletePlace}
         
         
-        onOpenWorkspace={openOverlay}
+        onOpenWorkspace={unifiedWorkspace ? undefined : openOverlay}
         accountStatus={account.status}
  accountEmail={account.status === "signed-in" ? account.account.email : undefined}
         onNavigatePanel={presentWorkspace}
@@ -2107,7 +2179,7 @@ export default function App() {
           setGuidesHomeRequest(value => value + 1);
           showPlaces();
         }}
-        onOpenSearch={showPlaces}
+        onOpenSearch={unifiedWorkspace && searchWorkspace ? () => { setSelectedPlace(null); setDetailOrigin(null); } : unifiedWorkspace ? openSearchView : showPlaces}
       />
       {activeOverlay === "business-trips" && <BusinessTripsPanel
         unified={unifiedWorkspace}
@@ -2124,21 +2196,23 @@ export default function App() {
         actions={tripActions}
         now={clockNow}
         openConnections={resumedCommute?.owner === activeUser.id && resumedCommute.tripId === selectedModel?.id}
-        connections={selectedModel && selectedPlan && <>
-          <BusinessTripCommute key={`${businessRevision}:${businessOverviewCommand}`} trip={selectedModel} freshness={freshness}
-            owner={activeUser.id} bufferOverrides={bufferOverrides} accessOverrides={roadAccessMinutes}
-            onBufferChange={chooseBuffer} onAccessChange={chooseRoadAccess}
-            onAssessment={commute => setTripCommuteAssessment(commute ? {owner:activeUser.id,tripId:selectedModel.id,commute} : undefined)}
-            initialChoice={resumedCommute?.owner === activeUser.id && resumedCommute.tripId === selectedModel.id ? resumedCommute.choice : undefined}
-            onNavigate={choice => {
-              try { sessionStorage.setItem(businessNavKey, JSON.stringify({tripId:selectedModel.id, choice})); } catch { /* retain the current view */ }
-            }}
-            onRoute={route => setBusinessRoad(route ? { revision:businessRevision, route } : null)} />
-          <BusinessTripConnections key={activeUser.id}
+        commuteKey={`${businessRevision}:${businessOverviewCommand}`}
+        commute={selectedModel && {
+          trip: selectedModel, freshness, owner: activeUser.id,
+          bufferOverrides, accessOverrides: roadAccessMinutes,
+          onBufferChange: chooseBuffer, onAccessChange: chooseRoadAccess,
+          onAssessment: commute => setTripCommuteAssessment(commute ? {owner:activeUser.id,tripId:selectedModel.id,commute} : undefined),
+          initialChoice: resumedCommute?.owner === activeUser.id && resumedCommute.tripId === selectedModel.id ? resumedCommute.choice : undefined,
+          onNavigate: choice => {
+            try { sessionStorage.setItem(businessNavKey, JSON.stringify({tripId:selectedModel.id, choice})); } catch { /* retain the current view */ }
+          },
+          onRoute: route => setBusinessRoad(route ? { revision:businessRevision, route } : null),
+        }}
+        connections={selectedModel && selectedPlan && <BusinessTripConnections key={activeUser.id}
           trip={selectedModel} legs={selectedPlan.legs} nights={selectedPlan.nights} places={bookingLocations}
           transfers={transfers} onTransfer={storeTransfer}
           onPlace={selectBusinessPlace}
-          onArea={place => { setStayArea({ revision:stayRevision, place }); selectBusinessPlace(place, true); }} /></>}
+          onArea={place => { setStayArea({ revision:stayRevision, place }); selectBusinessPlace(place, true); }} />}
         cities={uniqueCities([city, ...workspaceEvents.flatMap(event => event.place ? [{
           name: event.place.city, lat: event.place.lat, lng: event.place.lng, zoom: 12,
         }] : []), ...allCities])}
@@ -2147,12 +2221,9 @@ export default function App() {
         selectedEventIds={selectedPlace?.calendarEventIds}
         mapIndices={Object.fromEntries(businessPlaces.flatMap((place, index) =>
           (place.calendarEventIds ?? []).map(id => [id, index + 1])))}
-        onHome={home => {
-          if (cityKey(home) === cityKey(businessSettings.home) && (home || !effectiveBusinessSettings.home)) return;
-          saveBusinessSettings({ ...businessSettings, home, boundaries: {}, inferHome: !!home });
-          setBusinessSelection(null);
-          setSelectedPlace(null);
-        }}
+        onHome={changeHome}
+        plans={bookingPlan}
+        onPreferences={unifiedWorkspace ? () => openAccountPage("preferences") : undefined}
         onTrip={id => presentWorkspace(() => {
           setSelectedPlace(null);
           setStayArea(null);
@@ -2256,6 +2327,8 @@ export default function App() {
         active={activeOverlay === "account"}
       >
         <AuthPanel
+          view={unifiedWorkspace ? accountView : "combined"}
+          preferences={homePicker}
           user={activeUser}
    accountStatus={account.status}
    accountEmail={account.status === "signed-in" ? account.account.email : undefined}
@@ -2310,10 +2383,12 @@ export default function App() {
         active={activeOverlay === "schedule"}
       >
         <ScheduleAssistant
+          taskSurface={unifiedWorkspace}
+          selectedDay={displayedDay}
           open={activeOverlay === "schedule"}
           entry={scheduleEntry}
-          onEntryConsumed={() => setScheduleEntry("agenda")}
-          activeCity={activeCity}
+          onEntryConsumed={consumeScheduleEntry}
+          activeCity={unifiedWorkspace ? city.name : activeCity}
           key={`schedule-${activeUser.id}`}
           places={userPlaces}
           contextPlaces={routePlaces}
@@ -2357,7 +2432,7 @@ export default function App() {
           }
         />
       </DeferredWorkflow>
-      {settingsOpen && (
+      {settingsOpen && !contentWorkspace && !taskWorkspace && (
         <section
           ref={settingsRef}
           {...settingsHover.props}

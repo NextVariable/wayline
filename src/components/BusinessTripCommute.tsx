@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Trip } from "../lib/tripDomain";
 import { assessCommute, type Freshness } from "../lib/tripFeasibility";
 import { pairDeparture, useTodayLegs, type LegResult } from "../lib/useTodayLegs";
@@ -11,8 +11,9 @@ import { RouteLeg } from "./RouteLeg";
 
 export type CommuteChoice = { id:string; mode:TravelMode };
 
-export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment }: {
+export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment, renderRows }: {
   trip: Trip;
+  renderRows: (rows: ReadonlyMap<string, ReactNode>) => ReactNode;
   freshness:Freshness;
   owner:string;
   accessOverrides?: Partial<Record<RoadAccessMode, number>>;
@@ -58,16 +59,13 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, 
       ? {id:activeId,points:result.points,late} : null);
   }, [result, activeId, late, routeState]);
   const links = trip.segments.flatMap(segment => segment.kind === "commute" && !segment.pair.sameSpot ? [segment.pair] : []);
-  if (!links.length) return null;
-  return <section className="business-trip-connections">
-    <h2>路段</h2>
-    {links.map(pair => {
+  const rows = new Map(links.map(pair => {
       const current = selection?.id === pair.id ? selection : undefined;
       const currentPlan = current ? plan : undefined;
       const routeRisk = current ? risk : undefined;
       const currentResult = current ? result : undefined;
       const link = current && currentResult ? routeMapLink(pair.from.place, pair.to.place, current.mode) : null;
-      return <div className="trip-leg-row" key={pair.id}>
+      return [pair.from.event.id, <div className="trip-leg-row" data-trip-segment={pair.id}>
         <p className="trip-leg-route">{pair.from.place.name}<span aria-hidden="true"> → </span>{pair.to.place.name}</p>
         <RouteLeg
           mode={current?.mode ?? "transit"}
@@ -98,7 +96,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, 
           onNavigate={() => { if (current && !link?.target) onNavigate({ id: pair.id, mode: current.mode }); }}
           note={demo && !currentResult ? <p className="leg-note">此段暂无演示路线。</p> : null}
         />
-      </div>;
-    })}
-  </section>;
+      </div>] as const;
+  }));
+  return renderRows(rows);
 }

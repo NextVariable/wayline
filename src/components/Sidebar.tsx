@@ -94,6 +94,7 @@ type Props = {
   storageHealthy: boolean;
   
   
+  workspaceSearch?: boolean;
   onOpenWorkspace?: () => void;
   accountStatus?: AccountState["status"];
   accountEmail?: string;
@@ -333,7 +334,7 @@ export function Sidebar(props: Props) {
       </button>
       {props.demoBanner}
       {props.calendarHint}
-      <div className="places-search-toolbar">
+      <div className="places-search-toolbar" hidden={props.unified && !props.workspaceSearch}>
         <div className="place-search">
           {searching ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Search size={17} />}
           <input
@@ -470,16 +471,16 @@ export function Sidebar(props: Props) {
               {props.onOpenHistory && <button type="button" data-library-destination="history" onClick={props.onOpenHistory}>历史</button>}
             </nav>}
             {props.todayPanel}
-            <nav className="place-home-navigation is-aux" aria-label="地点">
-              <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><span>地点搜索与收藏</span><span className="place-count">{scoped.length}</span><ChevronRight size={14}/></button></LibraryHoverEntry>
+            {(!props.unified || props.workspaceSearch) && <nav className="place-home-navigation is-aux" aria-label="地点">
+              <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><span>{props.workspaceSearch ? "已存地点" : "地点搜索与收藏"}</span><span className="place-count">{scoped.length}</span><ChevronRight size={14}/></button></LibraryHoverEntry>
               {!props.unified && !!scoped.length && <div className="saved-place-preview" aria-label="已存地点快捷访问">
                 {scoped.slice(0,3).map(place => <button className="recent-place-row" key={place.id} onClick={()=>props.onSelectPlace(place)}>
                   <span><strong>{place.name}</strong><small>{place.address && place.address!==place.name ? place.address : place.city}</small></span>
                 </button>)}
               </div>}
 
-            </nav>
-            {!!recent.length&&<details className="recent-place-searches" open={!props.unified || undefined}>
+            </nav>}
+            {(!props.unified || props.workspaceSearch) && !!recent.length&&<details className="recent-place-searches" open={!props.unified || undefined}>
               <summary>最近搜索</summary>
               <div className="library-section-heading"><button className="text-action" onClick={clearRecent}>清除</button></div>
               {recent.map((place,index)=>{const Icon=categoryIcons[place.category]||MapPin;return <button className="recent-place-row" key={place.id} onClick={()=>{
