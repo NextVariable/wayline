@@ -1888,7 +1888,7 @@ export default function App() {
           }}
           onLocate={requestCurrentLocation} locating={currentLocation.status === "loading"} /></div>}
 
-        {unifiedWorkspace && (!todayVisible || activeOverlay) && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
+        {unifiedWorkspace && activeOverlay !== "history" && (!todayVisible || activeOverlay) && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
           onClick={() => setMapCompact(value => !value)}>{mapCompact ? "展开地图" : "收起地图"}</button>}
         {unifiedWorkspace && !mapCompact && todayVisible && focusedTodayLeg && <button type="button" className="workspace-route-overview"
           onClick={() => rememberLegFocus(null)}>查看全天路线</button>}
