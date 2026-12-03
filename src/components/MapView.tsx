@@ -53,8 +53,8 @@ function mapPadding(detail: boolean) {
   if (viewport?.parentElement?.matches(".today-workspace:not(.v2-search)")) {
     const map = viewport.getBoundingClientRect();
     const panel = viewport.parentElement.querySelector(".workspace-sidebar")?.getBoundingClientRect();
-    const bottom = mobile && panel ? map.bottom - panel.top + 18 : 48;
-    return {top: mobile ? 78 : 90, bottom: Math.max(24, Math.min(map.height - 140, bottom)),
+    const bottom = mobile && panel ? map.bottom - panel.top + 46 : 48;
+    return {top: mobile ? 130 : 90, bottom: Math.max(24, Math.min(map.height - 186, bottom)),
       left: !mobile && panel ? Math.min(panel.right - map.left + 32, map.width * .56) : 32, right: mobile ? 46 : 76};
   }
   if (viewport) {
