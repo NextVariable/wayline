@@ -39,7 +39,7 @@ interface Props {
   onFocus: (id: string) => void;
   onRetry: () => void;
   onOpenSchedule?: () => void;
-  onNavigate?: (id: string) => void;
+  onNavigate?: (legId: string | null, eventId: string, leavesTab: boolean) => void;
   onCompare?: (id: string | null) => void;
   onAccessChange?: (mode:RoadAccessMode, minutes:number | undefined) => void;
   onBufferChange?: (pair: TodayLegPair, minutes: number | undefined) => void;
@@ -91,7 +91,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
             {outsideMainlandStop(event) && <small>通勤仅支持中国大陆</small>}
           </button>
           {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
-            target={nav.target} rel="noopener noreferrer" onClick={() => { if (inbound) onNavigate?.(inbound.pair.id); }}>导航 <span aria-hidden="true">↗</span></a>}
+            target={nav.target} rel="noopener noreferrer" onClick={() => onNavigate?.(inbound?.pair.id ?? null, event.id, nav.target !== "_blank")}>导航 <span aria-hidden="true">↗</span></a>}
           {plan && inbound && <button type="button" className="featured-commute text-action" onClick={() => onFocus(inbound.pair.id)}>
             {plan.latestDeparture ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes} 分钟 · ${legClock(plan.latestDeparture)} 前出发${plan.reference ? "（参考）" : ""}`
               : plan.status === "overlap" ? "与上一项安排时间重叠"
@@ -185,7 +185,7 @@ function TodayLeg({ segment, loading, focused, now, onChooseMode, onFocus, onRet
       }))}
       onChooseMode={nextMode => onChooseMode(pair, nextMode)}
       onRetry={onRetry}
-      onNavigate={() => onNavigate?.(pair.id)}
+      onNavigate={() => onNavigate?.(pair.id, pair.to.event.id, navigation?.target !== "_blank")}
       onBufferChange={minutes => onBufferChange?.(pair, minutes)}
       navigation={navigation}
       onToggle={open => {

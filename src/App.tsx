@@ -810,6 +810,25 @@ export default function App() {
   const todayPlaces = useMemo(() => showTodayOnMap ? todayStops
     .filter((stop, index, stops) => stops.findIndex(item => samePlace(item.place, stop.place)) === index)
     .map(stop => ({ ...stop.place, calendarEventIds: todayStops.filter(item => samePlace(item.place, stop.place)).map(item => item.event.id) })) : [], [showTodayOnMap, todayStops]);
+  const todayNavKey = `wayline.todayNav.${activeUser.id}`;
+  useEffect(() => {
+    const clear = () => { try { sessionStorage.removeItem(todayNavKey); } catch { /* optional tab storage */ } };
+    try {
+      const raw = sessionStorage.getItem(todayNavKey);
+      if (raw) {
+        clear();
+        const saved = JSON.parse(raw);
+        if (typeof saved.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(saved.day) && typeof saved.eventId === "string") {
+          setPickedDay(saved.day);
+          setTodayPin({owner:activeUser.id,event:saved.eventId});
+          if (typeof saved.comparison === "string") setCompareLeg(saved.comparison);
+        }
+      }
+    } catch { clear(); }
+    const onReturn = (event:PageTransitionEvent) => { if (event.persisted) clear(); };
+    window.addEventListener("pageshow",onReturn);
+    return () => window.removeEventListener("pageshow",onReturn);
+  },[activeUser.id,todayNavKey]);
   const businessNavKey = `whatto.businessNav.${activeUser.id}`;
   const [resumedCommute, setResumedCommute] = useState<{ owner: string; tripId: string; choice: CommuteChoice }>();
   useEffect(() => {
@@ -2227,7 +2246,12 @@ export default function App() {
           onAccessChange={chooseRoadAccess}
           nextStopId={unifiedWorkspace ? lead?.id : todayStops.find(stop => Date.parse(stop.event.start) >= nowAt)?.event.id}
           syncWarning={!freshness.calendarCurrent && todayStops.some(stop => stop.event.google)}
-          onNavigate={rememberLegFocus}
+          onNavigate={(legId,eventId,leavesTab) => {
+            if (legId) rememberLegFocus(legId);
+            if (leavesTab) try {
+              sessionStorage.setItem(todayNavKey,JSON.stringify({day:displayedDay,eventId,comparison:compareLeg}));
+            } catch { /* navigation still works when tab storage is unavailable */ }
+          }}
           onExplainAction={copilotStatus.enabled || demoActive ? (action) => {
             setCopilotSeed({ id: Date.now(), text: "这条提醒是什么意思？", example: `${action.problem} ${action.nextStep.label}` });
             setCopilotOpen(true);
