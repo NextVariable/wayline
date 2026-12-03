@@ -16,7 +16,7 @@ Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起
 
 ## 当前版本与证据
 
-开发候选基于 RC.5，由 [PR #11](https://github.com/NextVariable/wayline/pull/11) 统一评审，等待产品负责人实际使用。真实账号验证覆盖 Calendar 同步、Gmail 铁路订单和双来源状态保留。已用隔离的真实历史日程回放修复跨日显示、航站楼识别及香港通勤提示。手机浏览器尺寸、其他订单状态和失败路径的验证边界见[当前验收状态](docs/product-integration.md#当前验收状态)。
+稳定基线为 main 上的 RC.5（751db29，[PR #11](https://github.com/NextVariable/wayline/pull/11)）。V2 体验改进统一在 feat/uiux-v2 开发；该分支包含 bd51c45 的信息架构及 36da384 的 Today 地图工作台。视觉候选等待产品负责人实际体验。真实账号验证覆盖 Calendar 同步、Gmail 铁路订单和双来源状态保留。已用隔离的真实历史日程回放修复跨日显示、航站楼识别及香港通勤提示。手机浏览器尺寸、其他订单状态和失败路径的验证边界见[当前验收状态](docs/product-integration.md#当前验收状态)。
 
 ## 本地运行
 

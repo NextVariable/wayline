@@ -2047,7 +2047,10 @@ export default function App() {
         />
       </DeferredWorkflow>
       <Sidebar
-        todayGrip={unifiedWorkspace && todayVisible && !activeOverlay && !searchWorkspace && <TodaySheetHandle mobile={compactLayout} />}
+        todayGrip={unifiedWorkspace && todayVisible && !activeOverlay && !searchWorkspace && <TodaySheetHandle mobile={compactLayout} summary={lead && {
+          title: lead.title, time: eventClock.format(new Date(lead.start)),
+          status: Date.parse(lead.start) <= nowAt ? "进行中" : "下一项",
+        }} />}
         workspaceSearch={searchWorkspace}
         key={`sidebar-${activeUser.id}`}
         ownerId={activeUser.id}

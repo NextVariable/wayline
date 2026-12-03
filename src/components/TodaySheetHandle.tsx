@@ -6,14 +6,20 @@ type Position = "peek" | "half" | "full";
 const positions: Position[] = ["peek", "half", "full"];
 
 function heights(panel: HTMLElement) {
+  const peek = panel.querySelector(".today-sheet-grip")?.getAttribute("data-summary") === "true" ? 68 : 48;
   const bottom = Number.parseFloat(getComputedStyle(panel).bottom) || 0;
   const full = Math.max(96, (panel.parentElement?.clientHeight ?? window.innerHeight) - bottom - 70);
-  return { peek: 48, half: Math.min(full, Math.max(300, full * .57)), full };
+  return { peek, half: Math.min(full, Math.max(300, full * .57)), full };
 }
 
 /** Only the grip captures pointers. Map gestures and timeline scrolling stay native. */
-export function TodaySheetHandle({ mobile }: { mobile: boolean }) {
+interface SheetProps {
+  mobile: boolean;
+  summary?: { time: string; title: string; status: string };
+}
+export function TodaySheetHandle({ mobile, summary }: SheetProps) {
   const grip = useRef<HTMLButtonElement>(null);
+  const hasSummary = Boolean(summary);
   const [position, setPosition] = useState<Position>("half");
   const target = useRef<Position>("half");
   const animation = useRef<ReturnType<typeof animate> | null>(null);
@@ -56,6 +62,9 @@ export function TodaySheetHandle({ mobile }: { mobile: boolean }) {
       window.removeEventListener("wayline:reveal-today", reveal);
     };
   }, [settle]);
+  useLayoutEffect(() => {
+    if (target.current === "peek") settle("peek", true);
+  }, [hasSummary, settle]);
   function end(e: PointerEvent<HTMLButtonElement>, cancel = false) {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
@@ -67,8 +76,8 @@ export function TodaySheetHandle({ mobile }: { mobile: boolean }) {
     const projected = panel.getBoundingClientRect().height - Math.max(-1.8,Math.min(1.8,v)) * 145;
     settle(positions.reduce((a,b) => Math.abs(sizes[a]-projected) <= Math.abs(sizes[b]-projected) ? a : b));
   }
-  return <button ref={grip} className="today-sheet-grip" type="button"
-    aria-label={mobile ? "调整时间线高度" : position === "peek" ? "展开今天的安排" : "收起今天的安排"}
+  return <button ref={grip} className="today-sheet-grip" type="button" data-summary={hasSummary}
+    aria-label={mobile && position === "peek" && summary ? [summary.status, summary.time, summary.title, "展开时间线"].join("，") : mobile ? "调整时间线高度" : position === "peek" ? "展开今天的安排" : "收起今天的安排"}
     aria-expanded={position !== "peek"} title={mobile ? "拖动或点按调整高度" : undefined}
     onClick={e => { if (!moved.current || e.detail === 0) settle(mobile ? positions[(positions.indexOf(target.current)+1)%3] : target.current === "peek" ? "half" : "peek"); moved.current=false; }}
     onKeyDown={e => { if (!mobile || !["ArrowUp","ArrowDown","Home","End"].includes(e.key)) return;
@@ -83,6 +92,11 @@ export function TodaySheetHandle({ mobile }: { mobile: boolean }) {
       d.velocity=(e.clientY-d.lastY)/Math.max(1,e.timeStamp-d.time); d.time=e.timeStamp; d.lastY=e.clientY;
       panel.parentElement?.style.setProperty("--today-sheet-height",Math.max(sizes.peek,Math.min(sizes.full,d.height+delta))+"px"); }}
     onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}>
-    {mobile ? <span className="sheet-indicator" /> : position==="peek" ? <ChevronDown size={17}/> : <ChevronUp size={17}/>}
+    {mobile ? <>
+      <span className="sheet-indicator" />
+      {position === "peek" && summary && <span className="sheet-next-summary" aria-hidden="true">
+        <span>{summary.status}</span><time>{summary.time}</time><strong>{summary.title}</strong><ChevronUp size={16}/>
+      </span>}
+    </> : position==="peek" ? <ChevronDown size={17}/> : <ChevronUp size={17}/>}
   </button>;
 }

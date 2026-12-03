@@ -83,3 +83,18 @@
   .workspace-v2.today-workspace.compact-map > .workspace-map > :not(.workspace-map-size) {visibility:visible;}
 }
 @media(prefers-reduced-motion:reduce){.today-workspace .leg-detail{animation:none;}}
+
+@media(max-width:700px){
+  .today-workspace [data-sheet=peek] .today-sheet-grip[data-summary=true] {
+    height:68px; padding:7px 18px 9px; grid-template-rows:8px 1fr; gap:3px;
+  }
+  .sheet-next-summary {
+    display:flex; align-items:center; gap:8px; width:100%; min-width:0;
+    font-size:14px; color:var(--text-primary); text-align:start;
+  }
+  .sheet-next-summary > span {color:var(--text-secondary); font-size:12px;}
+  .sheet-next-summary time {color:var(--brand); font-variant-numeric:tabular-nums;}
+  .sheet-next-summary strong {flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:600;}
+  .sheet-next-summary svg {color:var(--text-secondary); flex-shrink:0;}
+}
+.today-workspace .today-sheet-grip:focus-visible {outline:2px solid var(--brand);outline-offset:-4px;}

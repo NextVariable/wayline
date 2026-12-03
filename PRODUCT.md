@@ -2,6 +2,8 @@
 
 Wayline 是面向中国大陆商务出行的 AI-native Business Travel Workspace。它把已确定的会议、交通和住宿排在同一张地图与时间线上，帮助出差的人判断下一站怎么走、几点出发、能否赶上。
 
+日历提供时间与地点，已订交通和住宿围绕一趟出差归组。当天以地图和相邻安排之间的通勤辅助执行，过去的安排按行程回看。
+
 ## 工作台
 
 - **今天**按日期展示安排。下一站可打开高德导航。地点不明确时可就地搜索确认。路线服务耗时、等车或停车预留、安全缓冲分别计算，未来时段标明参考性质。跨日活动在后续日期显示为延续中的安排。香港日程保留，通勤范围提示沿用中国大陆边界。
@@ -19,4 +21,4 @@ Wayline 是面向中国大陆商务出行的 AI-native Business Travel Workspace
 
 ## 当前交付状态
 
-本轮真实历史日程回放和有限体验修复已获产品负责人接受。统一候选见 [PR #11](https://github.com/NextVariable/wayline/pull/11)，当前等待产品负责人实际使用并决定是否合入 main。后续修改由明确的真实使用问题触发。[验收证据与剩余事项](docs/product-integration.md#当前验收状态)
+RC.5 已通过 [PR #11](https://github.com/NextVariable/wayline/pull/11) 合入 main（751db29）。feat/uiux-v2 是唯一 V2 开发主线。RC.5 的功能验收、V2 的交互验证与最终视觉确认分别记录。[既有验收证据与剩余事项](docs/product-integration.md#当前验收状态)
