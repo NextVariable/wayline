@@ -15,9 +15,10 @@ function heights(panel: HTMLElement) {
 /** Only the grip captures pointers. Map gestures and timeline scrolling stay native. */
 interface SheetProps {
   mobile: boolean;
+  label?: string;
   summary?: { time: string; title: string; status: string };
 }
-export function TodaySheetHandle({ mobile, summary }: SheetProps) {
+export function TodaySheetHandle({ mobile, label = "今天的安排", summary }: SheetProps) {
   const grip = useRef<HTMLButtonElement>(null);
   const hasSummary = Boolean(summary);
   const [position, setPosition] = useState<Position>("half");
@@ -79,7 +80,7 @@ export function TodaySheetHandle({ mobile, summary }: SheetProps) {
     settle(positions.reduce((a,b) => Math.abs(sizes[a]-projected) <= Math.abs(sizes[b]-projected) ? a : b));
   }
   return <button ref={grip} className="today-sheet-grip" type="button" data-summary={hasSummary}
-    aria-label={mobile && position === "peek" && summary ? [summary.status, summary.time, summary.title, "展开时间线"].join("，") : mobile ? "调整时间线高度" : position === "peek" ? "展开今天的安排" : "收起今天的安排"}
+    aria-label={mobile && position === "peek" && summary ? [summary.status, summary.time, summary.title, "展开时间线"].join("，") : mobile ? "调整时间线高度" : position === "peek" ? `展开${label}` : `收起${label}`}
     aria-expanded={position !== "peek"} title={mobile ? "拖动或点按调整高度" : undefined}
     onClick={e => { if (!moved.current || e.detail === 0) settle(mobile ? positions[(positions.indexOf(target.current)+1)%3] : target.current === "peek" ? "half" : "peek"); moved.current=false; }}
     onKeyDown={e => { if (!mobile || !["ArrowUp","ArrowDown","Home","End"].includes(e.key)) return;

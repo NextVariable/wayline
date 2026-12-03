@@ -1,25 +1,25 @@
-/* Today floats above one persistent map. Other workspaces retain their V2 layout. */
-.today-workspace.workspace-v2 {
+/* Today and active trip details share the floating map layout. */
+.spatial-workspace.workspace-v2 {
   --today-glass: color-mix(in srgb, var(--work-header) 98%, transparent);
   --today-shadow: 0 2px 5px #152e4510, 0 10px 32px #152e451b;
   --today-edge: clamp(16px, 1.75vw, 30px);
   --today-width: clamp(334px, 28vw, 382px);
 }
-.workspace-v2.today-workspace > .workspace-map {
+.workspace-v2.spatial-workspace > .workspace-map {
   inset: 0; width: auto; height: auto; bottom: 0;
 }
-.workspace-v2.today-workspace .workspace-map-size { display:none; }
-.workspace-v2.today-workspace > .workspace-header {
+.workspace-v2.spatial-workspace .workspace-map-size { display:none; }
+.workspace-v2.spatial-workspace > .workspace-header {
   inset: var(--today-edge) auto auto var(--today-edge); height: 50px;
   width: max-content; max-width: calc(100% - 40px); padding: 0 10px 0 16px; gap: 12px;
   border-radius: 20px; background: var(--today-glass); border: 1px solid var(--border-light);
   box-shadow: var(--today-shadow);
 }
-.today-workspace .workspace-header .wordmark {font-size:18px; letter-spacing:-.04em;}
-.today-workspace .workspace-nav button {font-size:14px;}
-.workspace-v2.today-workspace .v2-map-city {inset: auto auto 22px var(--today-edge);}
-.today-workspace .v2-map-city .global-city-menu {top:auto;bottom:100%;}
-.workspace-v2.today-workspace > .workspace-sidebar {
+.spatial-workspace .workspace-header .wordmark {font-size:18px; letter-spacing:-.04em;}
+.spatial-workspace .workspace-nav button {font-size:14px;}
+.workspace-v2.spatial-workspace .v2-map-city {inset: auto auto 22px var(--today-edge);}
+.spatial-workspace .v2-map-city .global-city-menu {top:auto;bottom:100%;}
+.workspace-v2.spatial-workspace > :is(.workspace-sidebar,.business-trips-panel) {
   inset: calc(var(--today-edge) + 62px) auto auto var(--today-edge) !important;
   width:var(--today-width) !important; height:auto !important;
   max-height:calc(100% - var(--today-edge) - 155px) !important;
@@ -27,7 +27,7 @@
   box-shadow:var(--today-shadow) !important; background:var(--today-glass) !important;
   display:flex; flex-direction:column; overflow:hidden; box-sizing:border-box;
 }
-.today-workspace .sidebar-scroll {min-height:0;overflow-y:auto;overscroll-behavior:contain; scrollbar-width:thin;}
+.spatial-workspace :is(.sidebar-scroll,.trip-panel-scroll) {min-height:0;overflow-y:auto;overscroll-behavior:contain; scrollbar-width:thin;}
 .unified-workspace.today-workspace .workspace-sidebar .sidebar-scroll {padding:0 19px 15px;}
 .today-workspace .workspace-day {padding:5px 0 3px;border:0;}
 .today-workspace .v2-day-heading {gap:10px;}
@@ -54,38 +54,39 @@
 @media(min-width:701px){
   .today-sheet-grip {position:absolute;right:9px;top:6px;width:40px;height:44px;z-index:3;}
   .today-workspace .v2-day-heading {padding-right:31px;}
-  .today-workspace .workspace-sidebar[data-sheet=peek] {width:150px !important;height:47px !important;}
-  .today-workspace .workspace-sidebar[data-sheet=peek] .today-sheet-grip {inset:0;width:100%;height:100%;display:flex;justify-content:center;gap:10px;}
-  .today-workspace .workspace-sidebar[data-sheet=peek] .today-sheet-grip::before {content:'今天的安排';}
-  .today-workspace .workspace-sidebar[data-sheet=peek] .sidebar-scroll {visibility:hidden;}
+  .spatial-workspace :is(.workspace-sidebar,.business-trips-panel)[data-sheet=peek] {width:150px !important;height:47px !important;}
+  .spatial-workspace :is(.workspace-sidebar,.business-trips-panel)[data-sheet=peek] .today-sheet-grip {inset:0;width:100%;height:100%;display:flex;justify-content:center;gap:10px;}
+  .today-workspace [data-sheet=peek] .today-sheet-grip::before {content:'今天的安排';}
+  .trip-detail-workspace [data-sheet=peek] .today-sheet-grip::before {content:'行程时间线';}
+  .spatial-workspace :is(.workspace-sidebar,.business-trips-panel)[data-sheet=peek] :is(.sidebar-scroll,.trip-panel-scroll) {visibility:hidden;}
   .workspace-v2.today-workspace .workspace-route-overview {inset:auto 20px 38px auto;}
 }
 @media(max-width:700px){
-  .workspace-v2.today-workspace > .workspace-header {inset:10px 10px auto;max-width:none;justify-content:space-between;height:47px;gap:4px;}
-  .workspace-v2.today-workspace > .workspace-map {inset:0 0 var(--v2-bottom);height:auto;}
-  .workspace-v2.today-workspace > .workspace-sidebar {
+  .workspace-v2.spatial-workspace > .workspace-header {inset:10px 10px auto;max-width:none;justify-content:space-between;height:47px;gap:4px;}
+  .workspace-v2.spatial-workspace > .workspace-map {inset:0 0 var(--v2-bottom);height:auto;}
+  .workspace-v2.spatial-workspace > :is(.workspace-sidebar,.business-trips-panel) {
     inset:auto 0 calc(var(--v2-bottom) + var(--assistant-space)) !important;
     width:100% !important; height:var(--today-sheet-height,44dvh) !important;
     max-height:calc(100% - var(--v2-bottom) - var(--assistant-space) - 65px) !important;
     border-radius:24px 24px 0 0 !important;border-bottom:0 !important;
   }
-  .today-workspace .today-sheet-grip {width:100%;height:44px;}
-  .today-workspace .amap-logo, .today-workspace .amap-copyright {bottom:calc(var(--today-sheet-height,44dvh) + var(--assistant-space) + 3px) !important;}
+  .spatial-workspace .today-sheet-grip {width:100%;height:44px;}
+  .spatial-workspace .amap-logo, .spatial-workspace .amap-copyright {bottom:calc(var(--today-sheet-height,44dvh) + var(--assistant-space) + 3px) !important;}
   .sheet-indicator {display:block;width:36px;height:4px;border-radius:3px;background:var(--text-secondary);opacity:.52;}
   .today-workspace .workspace-day {padding:0;}
   .today-workspace .v2-day-heading {min-height:40px;}
-  .workspace-v2.today-workspace .v2-map-city {inset:65px auto auto 12px;}
+  .workspace-v2.spatial-workspace .v2-map-city {inset:65px auto auto 12px;}
   .workspace-v2.today-workspace .workspace-map .map-controls {top:65px;right:10px;}
   .workspace-v2.today-workspace .workspace-route-overview {inset:67px auto auto 115px;min-height:44px;}
-  .workspace-v2.today-workspace .workspace-header > .workspace-nav {border-radius:0;}
+  .workspace-v2.spatial-workspace .workspace-header > .workspace-nav {border-radius:0;}
   .workspace-v2.today-workspace .workspace-sidebar .sidebar-scroll {max-height:none;flex:1;overflow:auto;}
-  .workspace-v2.today-workspace.assistant-open > .workspace-map > :not(.workspace-map-size),
-  .workspace-v2.today-workspace.compact-map > .workspace-map > :not(.workspace-map-size) {visibility:visible;}
+  .workspace-v2.spatial-workspace.assistant-open > .workspace-map > :not(.workspace-map-size),
+  .workspace-v2.spatial-workspace.compact-map > .workspace-map > :not(.workspace-map-size) {visibility:visible;}
 }
 @media(prefers-reduced-motion:reduce){.today-workspace .leg-detail{animation:none;}}
 
 @media(max-width:700px){
-  .today-workspace [data-sheet=peek] .today-sheet-grip[data-summary=true] {
+  .spatial-workspace [data-sheet=peek] .today-sheet-grip[data-summary=true] {
     height:68px; padding:7px 18px 9px; grid-template-rows:8px 1fr; gap:3px;
   }
   .sheet-next-summary {
@@ -97,7 +98,7 @@
   .sheet-next-summary strong {flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:600;}
   .sheet-next-summary svg {color:var(--text-secondary); flex-shrink:0;}
 }
-.today-workspace .today-sheet-grip:focus-visible {outline:2px solid var(--brand);outline-offset:-4px;}
+.spatial-workspace .today-sheet-grip:focus-visible {outline:2px solid var(--brand);outline-offset:-4px;}
 
 .trip-map-scope {padding:8px 12px;border-radius:14px;background:var(--work-header);color:var(--text-primary);font-size:13px;box-shadow:0 2px 10px #142b421a}
 .trip-readiness {display:flex;flex-wrap:wrap;gap:4px 15px;margin:8px 0 16px;font-size:13px;color:var(--text-secondary)}
@@ -106,13 +107,6 @@
 .ticket-history summary {cursor:pointer}
 .workspace-v2.v2-content .trip-panel-scroll > .panel-heading {justify-content:flex-start;gap:12px;margin-bottom:24px}
 @media(max-width:700px){
-  .workspace-v2.trip-sheet-workspace > .workspace-map {inset:0 0 var(--v2-bottom);height:auto;width:100%}
-  .workspace-v2.trip-sheet-workspace .workspace-map-size {display:none}
-  .workspace-v2.trip-sheet-workspace > .business-trips-panel {inset:auto 0 var(--v2-bottom) !important;height:var(--today-sheet-height,44dvh) !important;width:100% !important;display:flex;flex-direction:column;overflow:hidden;padding:0;border-radius:24px 24px 0 0;background:var(--work-header)}
-  .trip-sheet-workspace .trip-panel-scroll {overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 18px 20px}
-  .trip-sheet-workspace .today-sheet-grip {height:44px;width:100%}
-  .trip-sheet-workspace [data-sheet=peek] .today-sheet-grip {height:68px;padding:7px 18px;gap:3px}
-  .workspace-v2.trip-sheet-workspace .v2-map-city,.workspace-v2.trip-sheet-workspace .map-controls {top:65px;bottom:auto}
   .workspace-v2 .leg-buffer summary,.workspace-v2 .leg-evidence summary,.workspace-v2 .ticket-history summary {display:flex;align-items:center;min-height:44px}
   .workspace-v2 :is(.leg-modes,.segmented-control,.google-calendar-connection,.gmail-rail-orders) button {min-height:44px;min-width:44px}
   .today-workspace .is-featured-stop .tl-time,.today-workspace .is-featured-stop .stop-row small {font-size:14px}
@@ -124,8 +118,14 @@
 .trip-first-risk .text-action {min-height:44px}
 @media(max-width:700px){
   .workspace-v2 .trip-first-risk summary,.workspace-v2 .today-action-row,.workspace-v2 .trip-inline-risk,.workspace-v2 .wordmark {min-height:44px}
-  .workspace-v2.trip-sheet-workspace > .business-trips-panel {border-radius:24px 24px 0 0 !important}
-  .trip-sheet-workspace .panel-heading {margin:0;min-height:36px}
-  .trip-sheet-workspace .trip-range {margin:3px 0}
-  .trip-sheet-workspace .trip-readiness {margin:4px 0 8px}
+  .trip-detail-workspace .panel-heading {margin:0;min-height:36px}
+  .trip-detail-workspace .trip-range {margin:3px 0}
+  .trip-detail-workspace .trip-readiness {margin:4px 0 8px}
+}
+
+.trip-detail-workspace > .business-trips-panel { padding:0; }
+.trip-detail-workspace .trip-panel-scroll { padding:0 19px 15px; flex:1; }
+.trip-detail-workspace .panel-heading { margin:0; min-height:48px; }
+@media (min-width:701px) {
+  .trip-detail-workspace .panel-heading { padding-inline-end:42px; }
 }

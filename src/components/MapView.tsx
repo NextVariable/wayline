@@ -50,9 +50,9 @@ function mapPadding(detail: boolean) {
   const mobile = window.matchMedia("(max-width:700px)").matches;
   // In the docked workspace the map already excludes the rail and the mobile timeline.
   const viewport = document.querySelector<HTMLElement>(".unified-workspace > .workspace-map");
-  if (viewport?.parentElement?.matches(".today-workspace:not(.v2-search), .trip-sheet-workspace")) {
+  if (viewport?.parentElement?.matches(".spatial-workspace")) {
     const map = viewport.getBoundingClientRect();
-    const panel = viewport.parentElement.querySelector(viewport.parentElement.matches(".trip-sheet-workspace") ? ".business-trips-panel" : ".workspace-sidebar")?.getBoundingClientRect();
+    const panel = viewport.parentElement.querySelector(viewport.parentElement.matches(".trip-detail-workspace") ? ".business-trips-panel" : ".workspace-sidebar")?.getBoundingClientRect();
     const bottom = mobile && panel ? map.bottom - panel.top + 46 : 48;
     return {top: mobile ? 130 : 90, bottom: Math.max(24, Math.min(map.height - 186, bottom)),
       left: !mobile && panel ? Math.min(panel.right - map.left + 32, map.width * .56) : 32, right: mobile ? 46 : 76};

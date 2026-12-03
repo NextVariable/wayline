@@ -1722,7 +1722,7 @@ export default function App() {
     ? [row.booking.from?.city,row.booking.to.city] : []);
   const scopeNames = [...new Set([...transitCities,...scopePoints.map(p => p.city), ...(mappedTrip?.cities ?? [])].filter(Boolean))];
   const tripRange = selectedPlace?.city || (scopeNames.length > 1 ? scopeNames.join(" · ") : scopeNames[0]) || "全程地图";
-  const tripSheet = unifiedWorkspace && compactLayout && showingBusinessTrip;
+  const spatialTrip = unifiedWorkspace && showingBusinessTrip;
   const contentWorkspace = unifiedWorkspace && (
     (activeOverlay === "business-trips" && !selectedBusinessTrip) ||
     (activeOverlay === "history" && (!selectedHistoryTrip || !historyMap))
@@ -1734,13 +1734,13 @@ export default function App() {
   const panelKey = JSON.stringify([activeUser.id,activeOverlay,mappedTrip?.id,historyMap]);
   useLayoutEffect(() => {
     if (activeOverlay !== "history" && activeOverlay !== "business-trips") return;
-    const panel = document.querySelector<HTMLElement>(tripSheet ? ".trip-panel-scroll" : ".business-trips-panel");
+    const panel = document.querySelector<HTMLElement>(spatialTrip ? ".trip-panel-scroll" : activeOverlay === "history" ? ".history-panel" : ".business-trips-panel");
     if (!panel) return;
     panel.scrollTop = panelPositions.current.get(panelKey) ?? 0;
     const remember = () => panelPositions.current.set(panelKey,panel.scrollTop);
     panel.addEventListener("scroll",remember,{passive:true});
     return () => panel.removeEventListener("scroll",remember);
-  },[activeOverlay,panelKey,tripSheet]);
+  },[activeOverlay,panelKey,spatialTrip]);
   const viewKey = JSON.stringify([activeOverlay, mappedTrip?.id, showingHistoryTrip && historyMap, searchView,
     !activeOverlay && selectedPlace?.id, activeOverlay === "account" && accountView,copilotOpen]);
   useWorkspaceBack(activeUser.id,viewKey,{activeOverlay,businessSelection,historySelection,historyMap,accountView,
@@ -1786,7 +1786,7 @@ export default function App() {
     <main
       ref={workspaceRef}
       
-      className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${tripSheet ? "trip-sheet-workspace" : ""} ${searchWorkspace ? "v2-search" : ""} ${mapCompact ? "compact-map" : ""} ${unifiedWorkspace && todayVisible && !activeOverlay && !searchWorkspace ? "today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${selectedPlace && !activeOverlay ? "has-detail" : ""} ${selectedPlace && !activeOverlay && !detailOrigin ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
+      className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${spatialTrip ? "spatial-workspace trip-detail-workspace" : ""} ${searchWorkspace ? "v2-search" : ""} ${mapCompact ? "compact-map" : ""} ${unifiedWorkspace && todayVisible && !activeOverlay && !searchWorkspace ? "spatial-workspace today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${selectedPlace && !activeOverlay ? "has-detail" : ""} ${selectedPlace && !activeOverlay && !detailOrigin ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
     >
       <button
         className="workspace-collapse-toggle"
@@ -2292,7 +2292,7 @@ export default function App() {
       />
       {activeOverlay === "business-trips" && <BusinessTripsPanel
         unified={unifiedWorkspace}
-        grip={tripSheet && <TodaySheetHandle mobile summary={{title:selectedBusinessTrip!.cities.join(" → "),time:"",status:"行程"}}/>}
+        grip={spatialTrip && <TodaySheetHandle mobile={compactLayout} label="行程时间线" summary={{title:selectedBusinessTrip!.cities.join(" → "),time:"",status:"行程"}}/>}
         key={selectedBusinessTrip?.id ?? "trips"}
         home={effectiveBusinessSettings.home}
         onSchedule={() => openWorkflow("schedule", () => {
