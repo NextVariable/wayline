@@ -1,0 +1,85 @@
+/* Today floats above one persistent map. Other workspaces retain their V2 layout. */
+.today-workspace.workspace-v2 {
+  --today-glass: color-mix(in srgb, var(--work-header) 98%, transparent);
+  --today-shadow: 0 2px 5px #152e4510, 0 10px 32px #152e451b;
+  --today-edge: clamp(16px, 1.75vw, 30px);
+  --today-width: clamp(334px, 28vw, 382px);
+}
+.workspace-v2.today-workspace > .workspace-map {
+  inset: 0; width: auto; height: auto; bottom: 0;
+}
+.workspace-v2.today-workspace .workspace-map-size { display:none; }
+.workspace-v2.today-workspace > .workspace-header {
+  inset: var(--today-edge) auto auto var(--today-edge); height: 50px;
+  width: max-content; max-width: calc(100% - 40px); padding: 0 10px 0 16px; gap: 12px;
+  border-radius: 20px; background: var(--today-glass); border: 1px solid var(--border-light);
+  box-shadow: var(--today-shadow);
+}
+.today-workspace .workspace-header .wordmark {font-size:18px; letter-spacing:-.04em;}
+.today-workspace .workspace-nav button {font-size:14px;}
+.workspace-v2.today-workspace .v2-map-city {inset: auto auto 22px var(--today-edge);}
+.today-workspace .v2-map-city .global-city-menu {top:auto;bottom:100%;}
+.workspace-v2.today-workspace > .workspace-sidebar {
+  inset: calc(var(--today-edge) + 62px) auto auto var(--today-edge) !important;
+  width:var(--today-width) !important; height:auto !important;
+  max-height:calc(100% - var(--today-edge) - 155px) !important;
+  border:1px solid var(--border-light) !important; border-radius:22px !important;
+  box-shadow:var(--today-shadow) !important; background:var(--today-glass) !important;
+  display:flex; flex-direction:column; overflow:hidden; box-sizing:border-box;
+}
+.today-workspace .sidebar-scroll {min-height:0;overflow-y:auto;overscroll-behavior:contain; scrollbar-width:thin;}
+.unified-workspace.today-workspace .workspace-sidebar .sidebar-scroll {padding:0 19px 15px;}
+.today-workspace .workspace-day {padding:5px 0 3px;border:0;}
+.today-workspace .v2-day-heading {gap:10px;}
+.today-workspace .v2-day-heading h1 {font-size:19px;font-weight:600;margin:0;}
+.today-workspace .v2-day-heading > button {margin-inline-start:auto;font-size:12px;}
+.today-date-browser {position:relative;}
+.today-date-browser summary {display:flex;gap:5px;align-items:center;min-height:44px;cursor:pointer;color:var(--text-secondary);font-size:13px;}
+.today-date-menu {position:absolute;top:100%;left:-48px;z-index:6;background:var(--work-header);box-shadow:var(--today-shadow);border:1px solid var(--border-light);border-radius:15px;padding:10px;}
+.today-date-menu .v2-date-input {padding:2px 6px;gap:12px;}
+.today-workspace .today-panel-heading {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.today-workspace .today-earlier summary {font-size:12px;min-height:32px;}
+.today-workspace .today-panel {padding-top:0;}
+.today-workspace .today-timeline .is-featured-stop {border-top:0; padding:7px 0 13px;}
+.today-workspace .today-timeline .is-featured-stop:has(.next-stop-navigation) {background:transparent;}
+.today-workspace .is-featured-stop strong {font-size:21px;letter-spacing:-.025em;}
+.today-workspace .tl-time {font-variant-numeric:tabular-nums;}
+.today-workspace .is-featured-stop .next-stop-navigation {background:var(--brand);color:var(--work-header);border-radius:14px;font-size:14px;}
+.today-workspace .stop-row {transition:background-color 160ms ease, color 160ms ease;}
+.today-workspace .stop-row[aria-pressed=true] {color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent);}
+.today-workspace .leg-detail {animation:today-disclose 180ms ease-out;}
+.today-workspace .leg-primary {font-variant-numeric:tabular-nums;}
+@keyframes today-disclose {from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:none}}
+.today-sheet-grip {flex:none;display:grid;place-items:center;color:var(--text-secondary);background:transparent;border:0;cursor:pointer;touch-action:none;}
+@media(min-width:701px){
+  .today-sheet-grip {position:absolute;right:9px;top:6px;width:40px;height:44px;z-index:3;}
+  .today-workspace .v2-day-heading {padding-right:31px;}
+  .today-workspace .workspace-sidebar[data-sheet=peek] {width:150px !important;height:47px !important;}
+  .today-workspace .workspace-sidebar[data-sheet=peek] .today-sheet-grip {inset:0;width:100%;height:100%;display:flex;justify-content:center;gap:10px;}
+  .today-workspace .workspace-sidebar[data-sheet=peek] .today-sheet-grip::before {content:'今天的安排';}
+  .today-workspace .workspace-sidebar[data-sheet=peek] .sidebar-scroll {visibility:hidden;}
+  .workspace-v2.today-workspace .workspace-route-overview {inset:auto 20px 38px auto;}
+}
+@media(max-width:700px){
+  .workspace-v2.today-workspace > .workspace-header {inset:10px 10px auto;max-width:none;justify-content:space-between;height:47px;gap:4px;}
+  .workspace-v2.today-workspace > .workspace-map {inset:0 0 var(--v2-bottom);height:auto;}
+  .workspace-v2.today-workspace > .workspace-sidebar {
+    inset:auto 0 calc(var(--v2-bottom) + var(--assistant-space)) !important;
+    width:100% !important; height:var(--today-sheet-height,44dvh) !important;
+    max-height:calc(100% - var(--v2-bottom) - var(--assistant-space) - 65px) !important;
+    border-radius:24px 24px 0 0 !important;border-bottom:0 !important;
+  }
+  .today-workspace .today-sheet-grip {width:100%;height:44px;}
+  .today-workspace .amap-logo, .today-workspace .amap-copyright {bottom:calc(var(--today-sheet-height,44dvh) + var(--assistant-space) + 3px) !important;}
+  .sheet-indicator {display:block;width:36px;height:4px;border-radius:3px;background:var(--text-secondary);opacity:.52;}
+  .today-workspace .workspace-day {padding:0;}
+  .today-workspace .v2-day-heading {min-height:40px;}
+  .workspace-v2.today-workspace .v2-map-city {inset:65px auto auto 12px;}
+  .workspace-v2.today-workspace .workspace-map .map-controls {top:65px;right:10px;}
+  .workspace-v2.today-workspace .workspace-route-overview {inset:67px auto auto 115px;min-height:44px;}
+  .workspace-v2.today-workspace .workspace-header > .workspace-nav {border-radius:0;}
+  .workspace-v2.today-workspace .workspace-sidebar .sidebar-scroll {max-height:none;flex:1;overflow:auto;}
+  .workspace-v2.today-workspace.assistant-open > .workspace-map > :not(.workspace-map-size),
+  .workspace-v2.today-workspace.compact-map > .workspace-map > :not(.workspace-map-size) {visibility:visible;}
+}
+@media(prefers-reduced-motion:reduce){.today-workspace .leg-detail{animation:none;}}

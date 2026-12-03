@@ -50,6 +50,13 @@ function mapPadding(detail: boolean) {
   const mobile = window.matchMedia("(max-width:700px)").matches;
   // In the docked workspace the map already excludes the rail and the mobile timeline.
   const viewport = document.querySelector<HTMLElement>(".unified-workspace > .workspace-map");
+  if (viewport?.parentElement?.matches(".today-workspace:not(.v2-search)")) {
+    const map = viewport.getBoundingClientRect();
+    const panel = viewport.parentElement.querySelector(".workspace-sidebar")?.getBoundingClientRect();
+    const bottom = mobile && panel ? map.bottom - panel.top + 18 : 48;
+    return {top: mobile ? 78 : 90, bottom: Math.max(24, Math.min(map.height - 140, bottom)),
+      left: !mobile && panel ? Math.min(panel.right - map.left + 32, map.width * .56) : 32, right: mobile ? 46 : 76};
+  }
   if (viewport) {
     const x = Math.min(mobile ? 54 : 112, Math.floor(viewport.clientWidth / 6));
     const y = Math.min(34, Math.floor(viewport.clientHeight / 8));
@@ -86,6 +93,7 @@ function onMapResize(
     frame = requestAnimationFrame(fit);
   };
   window.addEventListener("resize", resize);
+  window.addEventListener("wayline:sheet-settled", resize);
   map.on("resize", resize);
   const container = document.querySelector(".workspace-map");
   const initial = container?.getBoundingClientRect();
@@ -105,6 +113,7 @@ function onMapResize(
     observer.disconnect();
     map.off("resize", resize);
     window.removeEventListener("resize", resize);
+    window.removeEventListener("wayline:sheet-settled", resize);
   };
 }
 
@@ -684,7 +693,7 @@ export function MapView({
 
   const amapKey = demo ? "" : (import.meta.env.VITE_AMAP_KEY as string) || "";
   const mapStyle =
-    mode === "business" ? "amap://styles/dark" : "amap://styles/whitesmoke";
+    mode === "business" ? "amap://styles/dark" : "amap://styles/normal";
 
   const mapOptions = useRef({ city, mapStyle });
   mapOptions.current = { city, mapStyle };
@@ -982,12 +991,33 @@ export function MapView({
     const paths=todayRoutes ? todayRoutes.map(leg=>leg.points.map(p=>[p.longitude,p.latitude]))
       : roadPoints?.length ? roadPoints.map(leg=>leg.map(p=>[p.longitude,p.latitude]))
       : routePlaces.length>1 ? [routePlaces.map(p=>[p.lng,p.lat])] : [];
-    routeLineRef.current=paths.map((path,index)=>({path,index})).filter(({path})=>path.length>1).map(({path,index})=>{
-      const focused=todayRoutes ? todayRoutes[index].id === todayFocus : focusedLeg===index;
-      const dimmed = todayRoutes ? !!todayFocus && !focused : focusedLeg !== undefined && !focused;
-      return new AMap.Polyline({path,strokeColor:routeColor(!!todayRoutes?.[index].late,focused,mode==="business"),strokeWeight:focused?5:3,strokeStyle:todayRoutes||roadPoints?.length?'solid':'dashed',strokeOpacity:dimmed?0.3:focused?1:0.85,zIndex:focused?95:90});
+    const layers = paths.flatMap((path,index) => {
+      if (path.length < 2) return [];
+      const focused = todayRoutes ? todayRoutes[index].id === todayFocus : focusedLeg === index;
+      const dimmed = Boolean(todayRoutes ? todayFocus : focusedLeg !== undefined) && !focused;
+      const opacity = dimmed ? .3 : focused ? 1 : .85;
+      const line = new AMap.Polyline({
+        path, strokeColor: routeColor(!!todayRoutes?.[index].late, focused, mode === "business"),
+        strokeWeight: focused ? 4.5 : 3, lineJoin:"round", lineCap:"round",
+        isOutline: focused, outlineColor: mode === "business" ? "#233445" : "#ffffff",
+        borderWeight:1, strokeStyle: todayRoutes || roadPoints?.length ? "solid" : "dashed",
+        strokeOpacity:opacity, zIndex:focused ? 95 : 90,
+      });
+      return [{line, opacity}];
     });
-    if(routeLineRef.current.length)map.add(routeLineRef.current);
+    routeLineRef.current = layers.map(layer => layer.line);
+    if (!layers.length) return;
+    map.add(routeLineRef.current);
+    if (!todayFocus || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const start = performance.now();
+    let frame = 0;
+    function reveal(now: number) {
+      const progress = Math.min(1, Math.max(0, (now - start) / 180));
+      for (const {line, opacity} of layers) line.setOptions({strokeOpacity: opacity * (.55 + .45 * progress)});
+      if (progress < 1) frame = requestAnimationFrame(reveal);
+    }
+    reveal(start);
+    return () => cancelAnimationFrame(frame);
   }, [routePlaces, roadPoints, todayRoutes, todayFocus, mapReady, focusedLeg, mode]);
 
   // Frame the focused leg so the timeline and the map point at the same segment.
@@ -996,9 +1026,14 @@ export function MapView({
     const points = todayRoutes?.find(route => route.id === todayFocus)?.points
       ?? (focusedLeg === undefined ? undefined : roadPoints?.[focusedLeg]);
     if (!map || !AMap || !points || points.length < 2) return;
-    const padding = mapPadding(!todayRoutes);
-    map.__smoothZoom?.stop();
-    map.setFitView([new AMap.Polyline({ path: points.map(p => [p.longitude, p.latitude]) })], false, [padding.top, padding.bottom, padding.left, padding.right], 17);
+    const line = new AMap.Polyline({ path: points.map(p => [p.longitude, p.latitude]) });
+    const fit = () => {
+      const p = mapPadding(!todayRoutes);
+      map.__smoothZoom?.stop();
+      map.setFitView([line], window.matchMedia("(prefers-reduced-motion: reduce)").matches, [p.top,p.bottom,p.left,p.right],17);
+    };
+    fit();
+    return onMapResize(fit,map);
   }, [focusedLeg, roadPoints, todayRoutes, todayFocus, mapReady]);
 
   const routeBoundsKey = JSON.stringify([
@@ -1012,7 +1047,7 @@ export function MapView({
     const { routePlaces, todayRoutes } = routeFitInput.current;
     const map = mapRef.current,
       AMap = amapRef.current;
-    if (!map || !AMap || !routePlaces.length || selectedId) return;
+    if (!map || !AMap || !routePlaces.length || selectedId || todayFocus) return;
     const targets = !todayRoutes && routeLineRef.current?.length
       ? routeLineRef.current
       : routePlaces.map(
@@ -1027,12 +1062,12 @@ export function MapView({
         targets,
         true,
         [padding.top, padding.bottom, padding.left, padding.right],
-        14,
+        todayRoutes ? 16 : 14,
       );
     };
     fit();
     return onMapResize(fit, map);
-  }, [routeBoundsKey, mapReady, routeOverview, selectedId, routeFitCommand]);
+  }, [routeBoundsKey, mapReady, routeOverview, selectedId, todayFocus, routeFitCommand]);
 
   const overviewFit = useRef("");
   const hasSelectedPlace = !!selectedPlace;

@@ -67,6 +67,7 @@ const categoryIcons = {
 
 type Props = {
   todayPanel?: React.ReactNode;
+  todayGrip?: React.ReactNode;
   unified?: boolean;
   calendarHint?: React.ReactNode;
   demoBanner?: React.ReactNode;
@@ -324,6 +325,7 @@ export function Sidebar(props: Props) {
         }
       }}
     >
+      {props.todayGrip}
       <button
         className="sheet-handle"
         onClick={props.onToggleOpen}

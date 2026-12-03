@@ -23,6 +23,7 @@ import { useCalendarPlaces } from "./lib/useCalendarPlaces";
 import { calendarMapPlaces, pendingPlaces, confirmPlace, acceptSuggestion, rejectSuggestion, ignorePlace } from "./lib/calendarPlaces";
 import { GoogleCalendarConnection } from "./components/GoogleCalendarConnection";
 import { CalendarPlaceHint, SearchPlace } from "./components/CalendarPlaceHint";
+import { TodaySheetHandle } from "./components/TodaySheetHandle";
 import { TodayPanel, type TodaySegment } from "./components/TodayPanel";
 import { CopilotPanel } from "./components/CopilotPanel";
 import { OFFLINE_AI_STATUS, fetchAiStatus, type AiProposal, type AiStatus } from "./lib/aiClient";
@@ -1146,8 +1147,11 @@ export default function App() {
     setSelectedPlace(null);
     setDetailOrigin(null);
     setTodayPin({ owner: activeUser.id, event: stop.event.id });
+    window.dispatchEvent(new Event("wayline:reveal-today"));
     requestAnimationFrame(() => {
       const row = workspaceRef.current?.querySelector(`[data-calendar-stop="${CSS.escape(stop.event.id)}"]`);
+      const earlier = row?.closest("details");
+      if (earlier) earlier.open = true;
       row?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   };
@@ -1712,7 +1716,7 @@ export default function App() {
     <main
       ref={workspaceRef}
       
-      className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${searchWorkspace ? "v2-search" : ""} ${mapCompact ? "compact-map" : ""} ${unifiedWorkspace && todayVisible && !activeOverlay ? "today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${selectedPlace && !activeOverlay ? "has-detail" : ""} ${selectedPlace && !activeOverlay && !detailOrigin ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
+      className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${searchWorkspace ? "v2-search" : ""} ${mapCompact ? "compact-map" : ""} ${unifiedWorkspace && todayVisible && !activeOverlay && !searchWorkspace ? "today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${selectedPlace && !activeOverlay ? "has-detail" : ""} ${selectedPlace && !activeOverlay && !detailOrigin ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
     >
       <button
         className="workspace-collapse-toggle"
@@ -1880,7 +1884,7 @@ export default function App() {
           }}
           onLocate={requestCurrentLocation} locating={currentLocation.status === "loading"} /></div>}
 
-        {unifiedWorkspace && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
+        {unifiedWorkspace && (!todayVisible || activeOverlay) && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
           onClick={() => setMapCompact(value => !value)}>{mapCompact ? "展开地图" : "收起地图"}</button>}
         {unifiedWorkspace && !mapCompact && todayVisible && focusedTodayLeg && <button type="button" className="workspace-route-overview"
           onClick={() => rememberLegFocus(null)}>查看全天路线</button>}
@@ -2043,6 +2047,7 @@ export default function App() {
         />
       </DeferredWorkflow>
       <Sidebar
+        todayGrip={unifiedWorkspace && todayVisible && !activeOverlay && !searchWorkspace && <TodaySheetHandle mobile={compactLayout} />}
         workspaceSearch={searchWorkspace}
         key={`sidebar-${activeUser.id}`}
         ownerId={activeUser.id}
@@ -2081,16 +2086,28 @@ export default function App() {
         todayPanel={todayVisible && <>
           {unifiedWorkspace && <div className="workspace-day">
             <div className="v2-day-heading">
-              <h1>{displayedDay === effectiveTodayKey ? "今天" : dayLabel.format(new Date(displayedDay + "T12:00:00"))}</h1>
-              <label className="v2-date-input"><CalendarDays size={17} aria-hidden="true" /><input aria-label="跳到指定日期" type="date"
-                value={displayedDay} onChange={event => { if (event.target.value) changeTodayDate(event.target.value); }} /></label>
+              <h1>{displayedDay === effectiveTodayKey ? "今天" : "日程"}</h1>
+              <details className="today-date-browser">
+                <summary><CalendarDays size={15}/>{dayLabel.format(new Date(displayedDay + "T12:00:00"))}</summary>
+                <div className="today-date-menu">
+                  <label className="v2-date-input">日期
+                    <input aria-label="跳到指定日期" type="date" value={displayedDay}
+                      onChange={event => {
+                        if (!event.target.value) return;
+                        changeTodayDate(event.target.value);
+                        event.currentTarget.closest("details")?.removeAttribute("open");
+                      }} />
+                  </label>
+                  <div className="workspace-date-strip" role="group" aria-label="选择日期"
+                    onClick={event => { if (event.target instanceof HTMLButtonElement) event.currentTarget.closest("details")?.removeAttribute("open"); }}>
+                    {dateOptions.map(option => <button type="button" key={option.key} aria-pressed={option.key === displayedDay}
+                      onClick={() => changeTodayDate(option.key)}>{option.key === effectiveTodayKey ? `今天 · ${option.label}` : option.label}</button>)}
+                    {displayedDay !== effectiveTodayKey && !dateOptions.some(option => option.key === effectiveTodayKey) &&
+                      <button type="button" onClick={() => changeTodayDate(effectiveTodayKey)}>回到今天</button>}
+                  </div>
+                </div>
+              </details>
               <button type="button" className="text-action" onClick={() => openScheduleAt("agenda")}>管理日程</button>
-            </div>
-            <div className="workspace-date-strip" role="group" aria-label="选择日期">
-              {dateOptions.map(option => <button type="button" key={option.key} aria-pressed={option.key === displayedDay}
-                onClick={() => changeTodayDate(option.key)}>{option.key === effectiveTodayKey ? `今天 · ${option.label}` : option.label}</button>)}
-              {displayedDay !== effectiveTodayKey && !dateOptions.some(option => option.key === effectiveTodayKey) &&
-                <button type="button" onClick={() => changeTodayDate(effectiveTodayKey)}>回到今天</button>}
             </div>
             {continuingEvents.length > 0 && <section aria-label="跨日安排" className="today-continuations">
               <h2>跨日安排</h2>
