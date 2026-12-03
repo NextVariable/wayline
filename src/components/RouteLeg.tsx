@@ -1,6 +1,7 @@
+import { CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
+import { Control } from "../experience/Controls";
 import { readDemoMode } from "../lib/demoScope";
 import { useEffect, useState, type ReactNode } from "react";
-import { Navigation } from "lucide-react";
 import type { TravelRisk } from "../lib/tripDomain";
 import { modeName, type TravelMode } from "../lib/todayMap";
 import { legClock, ROAD_ACCESS_DEFAULTS, roadAccessLabel, roadAccessMode, type RoadAccessMode, type LegAssessment } from "../lib/smartRoutes";
@@ -90,10 +91,17 @@ export function RouteLeg({
         <div className="leg-detail">
           {onChooseMode && (
             <div className="leg-modes" role="group" aria-label="切换交通方式">
-              {options?.map(option => <button type="button" key={option.mode} aria-pressed={mode === option.mode}
-                onClick={() => onChooseMode(option.mode)}>
-                {modeName(option.mode)}{option.minutes != null && Number.isFinite(option.minutes) ? ` ${Math.ceil(option.minutes) + (sameSpot ? 0 : option.accessMinutes ?? (roadAccessMode(option.mode) ? ROAD_ACCESS_DEFAULTS[option.mode] : 0))} 分` : loading ? "" : " 未查询"}
-              </button>)}
+              {options?.map(option => {
+                const Icon = option.mode === "walking" ? Footprints
+                  : option.mode === "transit" ? TrainFront
+                  : option.mode === "driving" ? CarTaxiFront : CarFront;
+                const extra = sameSpot ? 0 : option.accessMinutes ?? (roadAccessMode(option.mode) ? ROAD_ACCESS_DEFAULTS[option.mode] : 0);
+                const estimate = option.minutes != null && Number.isFinite(option.minutes) ? `${Math.ceil(option.minutes) + extra} 分` : loading ? null : "未查询";
+                return <Control key={option.mode} aria-label={[modeName(option.mode), estimate].filter(Boolean).join(" ")} aria-pressed={mode === option.mode} onClick={() => onChooseMode(option.mode)}>
+                  <span><Icon size={15} strokeWidth={1.65} aria-hidden="true" />{modeName(option.mode)}</span>
+                  {estimate && <small>{estimate}</small>}
+                </Control>;
+              })}
             </div>
           )}
           {plan && (

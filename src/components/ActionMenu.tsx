@@ -1,3 +1,4 @@
+import { Control } from "../experience/Controls";
 import { MoreHorizontal } from "lucide-react";
 import {
   useLayoutEffect,
@@ -105,8 +106,8 @@ export function ActionMenu({
   }, [open]);
   return (
     <>
-      <button
-        type="button"
+      <Control
+        tone="icon"
         ref={trigger}
         {...hover.props}
         className={`action-menu-trigger ${className}`}
@@ -133,7 +134,7 @@ export function ActionMenu({
         }}
       >
         {children ?? <MoreHorizontal size={18} />}
-      </button>
+      </Control>
       {open &&
         createPortal(
           <div

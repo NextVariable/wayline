@@ -52,7 +52,7 @@ it("reveals buffer, remaining time and mode comparison only when opened", () => 
   expect(open).toContain("预计余量");
   expect(open).toContain("7 分钟");
   expect(open).toContain("安全缓冲");
-  expect(open).toContain('aria-pressed="true">打车');
+  expect(open).toMatch(/aria-label="打车[^"]*" aria-pressed="true"/);
   expect(open).toContain("高德");
 });
 

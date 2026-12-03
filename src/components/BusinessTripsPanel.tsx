@@ -1,6 +1,8 @@
+import { TimelineRow } from "../experience/TimelineRow";
+import { Control, SurfaceHeading } from "../experience/Controls";
 import { BusinessTripCommute } from "./BusinessTripCommute";
 import type { TripPlan } from "../lib/tripIntelligence";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { usePanelFocus } from "../lib/usePanelFocus";
 import type { Trip } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
@@ -110,21 +112,16 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           }
           const event=row.event;
           const leg = commuteRows?.get(event.id);
-          return <Fragment key={`event:${event.id}`}><li className="timeline-item is-stop">
-            <span className="tl-time">
-              <time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>
-            </span>
-            <span className="tl-rail" aria-hidden="true" />
-            <button type="button" className="tl-body business-trip-event" data-trip-event={event.id} aria-pressed={selectedEventIds?.includes(event.id) ?? false}
-              onClick={() => onEvent(event.id)}>
-              <span><strong>{event.title}</strong>{event.place?.name !== event.title && <small>{event.place?.name}</small>}</span>
-              {mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
-            </button>
+          return <Fragment key={`event:${event.id}`}><TimelineRow className="is-stop" title={event.title}
+            time={<time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>}
+            detail={event.place?.name !== event.title ? <small>{event.place?.name}</small> : undefined}
+            marker={mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
+            selection={{ id:event.id, scope:"trip", selected:selectedEventIds?.includes(event.id) ?? false, action:() => onEvent(event.id) }}>
             {eventActions.get(event.id)?.map(action =>
               <button key={action.id} className="trip-inline-risk text-action" type="button" onClick={() => handleRisk(action)}>
                 {action.title} · {action.nextStep.label}
               </button>)}
-          </li>{leg && <li className="timeline-item is-leg">
+          </TimelineRow>{leg && <li className="timeline-item is-leg">
             <span className="tl-time" aria-hidden="true" />
             <span className="tl-rail" aria-hidden="true" />
             <div className="tl-body">{leg}</div>
@@ -144,15 +141,11 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
     <section className="workspace-panel business-trips-panel" ref={panel} aria-label="行程">
       {grip}
       <div className="trip-panel-scroll">
-      <header className="panel-heading">
-        {(selected || !unified) && <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
-          <ChevronLeft size={15} aria-hidden="true" />{selected ? "行程" : "今天"}
-        </button>}
-        <h1>{selected ? selected.cities.join(" → ") : "行程"}</h1>
-        {selected
-          ? <button type="button" className="text-action" onClick={onOverview}>全程地图</button>
-          : !unified && <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
-      </header>
+      <SurfaceHeading title={selected ? selected.cities.join(" → ") : "行程"}
+        back={selected || !unified ? { label:selected ? "返回行程" : "返回今天", action:selected ? () => onTrip(null) : onBack } : undefined}>
+        {selected ? <Control onClick={onOverview}>全程地图</Control>
+          : !unified && <Control onClick={onSchedule}>日程</Control>}
+      </SurfaceHeading>
       {selected && <p className="trip-range">
         {rangeLabel(selected)} · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
       </p>}

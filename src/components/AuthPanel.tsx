@@ -1,5 +1,6 @@
+import { SurfaceHeading } from "../experience/Controls";
 import { userFacingError } from "../lib/userFacingError";
-import { Check, FolderOpen, LogOut, X } from "lucide-react";
+import { Check, FolderOpen, LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo, useState, useRef, useEffect } from "react";
 import { createUser, guestUser, type AppUser } from "../lib/userStorage";
@@ -96,16 +97,7 @@ export function AuthPanel({
       className="account-panel workspace-panel"
       aria-label={title}
     >
-      <div className="panel-heading">
-        <h1>{title}</h1>
-        <button
-          className="icon-button"
-          aria-label={`关闭${title}`}
-          onClick={onClose}
-        >
-          <X size={18} />
-        </button>
-      </div>
+      <SurfaceHeading title={title} back={{label:`关闭${title}`, action:onClose}} />
       {view === "preferences" && <div className="account-section"><p className="field-help">常驻城市用于识别外地日程并归组出差。</p>{preferences}</div>}
       {showAccount && <><div className="account-section" aria-label="账号">
         {accountStatus === "signed-in" ? <>

@@ -1,3 +1,4 @@
+import { TimelineRow } from "../experience/TimelineRow";
 import { outsideMainlandStop } from "../lib/todayMap";
 import { Fragment, type ReactNode } from "react";
 import type { TravelRisk } from "../lib/tripDomain";
@@ -76,20 +77,16 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
     const nav = next && !readDemoMode() ? destinationNavigation(place) : null;
     return (
       <Fragment key={event.id}>
-        <li className={`timeline-item is-stop${next ? " is-next" : ""}${featured ? " is-featured-stop" : ""}`} aria-current={next ? "step" : undefined}>
-          <span className="tl-time">
-            <time dateTime={event.start}>{clock.format(new Date(event.start))}</time>
+        <TimelineRow className={`is-stop${next ? " is-next" : ""}${featured ? " is-featured-stop" : ""}`}
+          title={event.title} featured={next}
+          badge={next ? Date.parse(event.start) <= now ? "进行中" : "下一站" : undefined}
+          time={<><time dateTime={event.start}>{clock.format(new Date(event.start))}</time>
             {!featured && (event.local?.endPending
               ? <span className="today-end-pending">结束待确认</span>
-              : <time dateTime={event.end}>{clock.format(new Date(event.end))}</time>)}
-          </span>
-          <span className="tl-rail" aria-hidden="true" />
-          <button type="button" className="tl-body stop-row" data-calendar-stop={event.id} aria-pressed={selectedStopId === event.id} onClick={() => onSelectStop(stop)}>
-            {next && <span className="stop-next">{Date.parse(event.start) <= now ? "进行中" : "下一站"}</span>}
-            <strong>{event.title}</strong>
-            {place.name !== event.title && <small>{place.name}</small>}
-            {outsideMainlandStop(event) && <small>通勤仅支持中国大陆</small>}
-          </button>
+              : <time dateTime={event.end}>{clock.format(new Date(event.end))}</time>)}</>}
+          detail={<>{place.name !== event.title && <small>{place.name}</small>}
+            {outsideMainlandStop(event) && <small>通勤仅支持中国大陆</small>}</>}
+          selection={{ id:event.id, scope:"today", selected:selectedStopId === event.id, action:() => onSelectStop(stop) }}>
           {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
             target={nav.target} rel="noopener noreferrer" onClick={() => onNavigate?.(inbound?.pair.id ?? null, event.id, nav.target !== "_blank")}>导航 <span aria-hidden="true">↗</span></a>}
           {plan && inbound && <button type="button" className="featured-commute text-action" onClick={() => onFocus(inbound.pair.id)}>
@@ -99,7 +96,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
               : "查看上一站到这里的路线"}
             {plan.status === "insufficient" && ` · 少 ${plan.shortBy} 分钟`}
           </button>}
-        </li>
+        </TimelineRow>
         {segment && (
           <li className="timeline-item is-leg">
             <span className="tl-time" aria-hidden="true" />

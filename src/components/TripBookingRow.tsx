@@ -1,3 +1,4 @@
+import { TimelineRow } from "../experience/TimelineRow";
 import type { TripBooking } from "../lib/businessOrders";
 import type { BusinessTrip } from "../lib/businessTrips";
 import type { Trip } from "../lib/tripDomain";
@@ -11,14 +12,10 @@ export function TripBookingRow({ order, now = Date.now() }: { order: Extract<Tri
   const source = order.provenance?.some(item => item.source === "gmail") && order.provenance.some(item => item.source !== "gmail")
     ? "日历 / Gmail" : order.source;
   return (
-    <li className="timeline-item is-booking trip-order-row" data-state={order.state ?? "confirmed"}>
-      <span className="tl-time">{order.start.length === 10 ? "住宿" : timeLabel.format(new Date(order.start))}</span>
-      <span className="tl-rail" aria-hidden="true" />
-      <span className="tl-body">
-        <strong>{[order.number, order.from?.name, order.to.name].filter(Boolean).join(" · ")}</strong>
-        <small className="trip-order-state" data-state={order.state ?? "confirmed"}>{state} · {source}</small>
-      </span>
-    </li>
+    <TimelineRow className="is-booking trip-order-row" state={order.state ?? "confirmed"}
+      time={order.start.length === 10 ? "住宿" : timeLabel.format(new Date(order.start))}
+      title={[order.number, order.from?.name, order.to.name].filter(Boolean).join(" · ")}
+      detail={<small className="trip-order-state" data-state={order.state ?? "confirmed"}>{state} · {source}</small>} />
   );
 }
 

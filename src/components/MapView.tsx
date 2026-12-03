@@ -1,3 +1,4 @@
+import { mapPadding, onMapResize, useMapCameraIntent } from "../experience/mapCamera";
 import "leaflet/dist/leaflet.css"; // 备用地图样式
 
 import AMapLoader from "@amap/amap-jsapi-loader";
@@ -24,7 +25,7 @@ import { resetMapNorth, subscribeMapOrientation } from "../lib/mapOrientation";
 import { createSmoothMapZoom, zoomAvailability, type MapZoomState } from "../lib/mapZoom";
 import type { AMapInstance, AMapMarker, AMapOverlay, AMapSdk } from "../lib/amapTypes";
 import type { CurrentPosition } from "../lib/currentLocation";
-type PlaceMarker = AMapMarker & { __place?: Place; __selected?: boolean; __mode?: string; __routeIndex?: number };
+type PlaceMarker = AMapMarker & { __place?: Place; __visual?: string };
 
 interface TodayRouteLine {
   id: string;
@@ -44,77 +45,6 @@ interface FootprintMap {
   points: TrackPoint[];
   focusKey: string;
   label: string;
-}
-
-function mapPadding(detail: boolean) {
-  const mobile = window.matchMedia("(max-width:700px)").matches;
-  // In the docked workspace the map already excludes the rail and the mobile timeline.
-  const viewport = document.querySelector<HTMLElement>(".unified-workspace > .workspace-map");
-  if (viewport?.parentElement?.matches(".spatial-workspace")) {
-    const map = viewport.getBoundingClientRect();
-    const panel = viewport.parentElement.querySelector(viewport.parentElement.matches(".trip-detail-workspace") ? ".business-trips-panel" : ".workspace-sidebar")?.getBoundingClientRect();
-    const bottom = mobile && panel ? map.bottom - panel.top + 46 : 48;
-    return {top: mobile ? 130 : 90, bottom: Math.max(24, Math.min(map.height - 186, bottom)),
-      left: !mobile && panel ? Math.min(panel.right - map.left + 32, map.width * .56) : 32, right: mobile ? 46 : 76};
-  }
-  if (viewport) {
-    const x = Math.min(mobile ? 54 : 112, Math.floor(viewport.clientWidth / 6));
-    const y = Math.min(34, Math.floor(viewport.clientHeight / 8));
-    return {top:y, bottom:y, left:x, right:x};
-  }
-  const header = document.querySelector<HTMLElement>(".workspace-header");
-  const railInset = header ? parseFloat(getComputedStyle(header).left) || 24 : 24;
-  const railWidth =
-    Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue(
-        "--sidebar-width",
-      ),
-    ) || 380;
-  return {
-    top: mobile ? 152 : 48,
-    bottom: mobile
-      ? Math.round(window.innerHeight * (detail ? 0.61 : 0.54)) + 64
-      : 64,
-    left: mobile ? 40 : railWidth + railInset + 24,
-    right: mobile ? 72 : 80,
-  };
-}
-
-function onMapResize(
-  fit: () => void,
-  map: {
-    on: (type: string, handler: () => void) => unknown;
-    off: (type: string, handler: () => void) => unknown;
-  },
-) {
-  let frame = 0;
-  const resize = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(fit);
-  };
-  window.addEventListener("resize", resize);
-  window.addEventListener("wayline:sheet-settled", resize);
-  map.on("resize", resize);
-  const container = document.querySelector(".workspace-map");
-  const initial = container?.getBoundingClientRect();
-  let size = initial ? `${initial.width}:${initial.height}` : "";
-  const observer = new ResizeObserver((entries) => {
-    const rect = entries[0]?.contentRect;
-    if (!rect) return;
-    const next = `${rect.width}:${rect.height}`;
-    if (next !== size) {
-      size = next;
-      resize();
-    }
-  });
-  if (container) observer.observe(container);
-  return () => {
-    cancelAnimationFrame(frame);
-    observer.disconnect();
-    map.off("resize", resize);
-    window.removeEventListener("resize", resize);
-    window.removeEventListener("wayline:sheet-settled", resize);
-  };
 }
 
 const worldBounds: [[number, number], [number, number]] = [
@@ -604,7 +534,7 @@ function FallbackZoomCommand({ value, onZoomStateChange }: { value: number; onZo
 
 export type CameraMemory = Map<string,{lng:number; lat:number; zoom:number}>;
 export function MapView({
-  cameraMemory, cameraKey,
+  cameraMemory, cameraKey, cameraContext,
   city,
   places,
   selectedPlace,
@@ -631,7 +561,7 @@ export function MapView({
   demo = false,
   showMiniMap = true,
 }: {
-  cameraMemory?:CameraMemory; cameraKey?:string;
+  cameraMemory?:CameraMemory; cameraKey?:string; cameraContext?:string;
   city: City;
   places: Place[];
   selectedPlace?: Place | null;
@@ -812,19 +742,19 @@ export function MapView({
     const map = mapRef.current;
     const existing = markersMapRef.current;
 
-    const markerContent = (place: Place, selected: boolean) => {
-      const index = routePlaces.findIndex((p) => p.id === place.id);
+    const markerContent = (place: Place, selected: boolean, icon: string) => {
       const element = document.createElement("button");
       element.type = "button";
       element.className = "map-marker-button";
       element.setAttribute("aria-label", `地图地点：${place.name}`);
-      element.title = `查看${place.name}详情`;
-      element.innerHTML = renderPlacePinHTML(place, selected, mode, index);
+      element.setAttribute("aria-pressed", String(selected));
+      element.title = place.name;
+      element.innerHTML = icon;
       element.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           event.stopPropagation();
-          onSelectPlaceRef.current(place);
+          onSelectPlaceRef.current(existing.get(`${place.type}-${place.id}`)?.__place ?? place);
         }
       });
       return element;
@@ -848,35 +778,25 @@ export function MapView({
       const old = existing.get(key);
 
       if (old) {
-        // 更新已有 marker（content / zIndex 随 mode / selected 变化）
-        const routeIndex = routePlaces.findIndex((p) => p.id === place.id);
-        if (
-          old.__place !== place ||
-          old.__selected !== isSelected ||
-          old.__mode !== mode ||
-          old.__routeIndex !== routeIndex
-        ) {
-          old.setContent(markerContent(place, isSelected));
-          old.setPosition([place.lng, place.lat]);
+        const icon = renderPlacePinHTML(place, isSelected, mode, routePlaces.findIndex(p => p.id === place.id));
+        const previous = old.__place;
+        if (old.__visual !== icon) {
+          old.setContent(markerContent(place, isSelected, icon));
           old.setzIndex(isSelected ? 200 : 100);
+          old.__visual = icon;
         }
+        if (previous?.lat !== place.lat || previous.lng !== place.lng) old.setPosition([place.lng, place.lat]);
         old.__place = place;
-        old.__selected = isSelected;
-        old.__mode = mode;
-        old.__routeIndex = routeIndex;
       } else {
-        // 创建新 marker
-        const content = markerContent(place, isSelected);
+        const icon = renderPlacePinHTML(place, isSelected, mode, routePlaces.findIndex(p => p.id === place.id));
         const marker: PlaceMarker = new AMap.Marker({
           position: [place.lng, place.lat],
-          content,
+          content: markerContent(place, isSelected, icon),
           offset: new AMap.Pixel(-22, -22),
           zIndex: isSelected ? 200 : 100,
         });
         marker.__place = place;
-        marker.__selected = isSelected;
-        marker.__mode = mode;
-        marker.__routeIndex = routePlaces.findIndex((p) => p.id === place.id);
+        marker.__visual = icon;
         marker.on("click", () => onSelectPlaceRef.current(marker.__place ?? place));
         map.add(marker);
         existing.set(key, marker);
@@ -892,6 +812,9 @@ export function MapView({
   // Preserve the camera when closing details; only explicit focus commands reset a city.
   const { id: selectedId, lat: selectedLat, lng: selectedLng } = selectedPlace ?? {};
   const { name: cityName, lat: cityLat, lng: cityLng, zoom: cityZoom } = city;
+  const cameraCommand = JSON.stringify([cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand]);
+  const manualCamera = useMapCameraIntent(mapReady ? mapRef.current : null, cameraCommand);
+
   useEffect(() => {
     if (!mapRef.current) return;
     const map = mapRef.current;
@@ -913,6 +836,7 @@ export function MapView({
     const AMap = amapRef.current;
     if (selectedId && selectedLat !== undefined && selectedLng !== undefined && AMap) {
       const fit = (transition = false) => {
+        if (manualCamera.current === cameraCommand) return;
         const padding = mapPadding(true);
         const marker = new AMap.Marker({
           position: [selectedLng, selectedLat],
@@ -923,22 +847,12 @@ export function MapView({
           padding.left,
           padding.right,
         ];
-        if (
-          transition &&
-          typeof map.getFitZoomAndCenterByOverlays === "function"
-        ) {
-          const [zoom, center] = map.getFitZoomAndCenterByOverlays(
-            [marker],
-            avoid,
-            15,
-          );
-          map.__smoothZoom?.stop();
-          map.setZoomAndCenter(zoom, center, false, 180);
-        } else { map.__smoothZoom?.stop(); map.setFitView([marker], true, avoid, 15); }
+        map.__smoothZoom?.stop();
+        map.setFitView([marker], !transition, avoid, 15);
       };
       fit(animate);
       return onMapResize(fit, map);
-    } else if (refocusCity) {
+    } else if (refocusCity && manualCamera.current !== cameraCommand) {
       map.__smoothZoom?.stop();
       map.setZoomAndCenter(
         cityZoom,
@@ -947,7 +861,7 @@ export function MapView({
         animate ? 180 : 0,
       );
     }
-  }, [focusNonce, selectedId, selectedLat, selectedLng, cityName, cityLat, cityLng, cityZoom, mapReady]);
+  }, [focusNonce, selectedId, selectedLat, selectedLng, cityName, cityLat, cityLng, cityZoom, mapReady, cameraCommand, manualCamera]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -980,9 +894,10 @@ export function MapView({
     const delta = zoomCommand - previousZoomCommand.current;
     previousZoomCommand.current = zoomCommand;
     if (!delta) return;
+    manualCamera.current = cameraCommand;
     map.__smoothZoom?.step(delta);
     onZoomStateChange?.(zoomAvailability(map.getZoom(), 2, 18));
-  }, [zoomCommand, mapReady, mapError, onZoomStateChange]);
+  }, [zoomCommand, mapReady, mapError, onZoomStateChange, cameraCommand, manualCamera]);
 
   // Updating order redraws the line but preserves the user's map position.
   useEffect(() => {
@@ -1031,13 +946,14 @@ export function MapView({
     if (!map || !AMap || !points || points.length < 2) return;
     const line = new AMap.Polyline({ path: points.map(p => [p.longitude, p.latitude]) });
     const fit = () => {
+      if (manualCamera.current === cameraCommand) return;
       const p = mapPadding(!todayRoutes);
       map.__smoothZoom?.stop();
       map.setFitView([line], window.matchMedia("(prefers-reduced-motion: reduce)").matches, [p.top,p.bottom,p.left,p.right],17);
     };
     fit();
     return onMapResize(fit,map);
-  }, [focusedLeg, roadPoints, todayRoutes, todayFocus, mapReady]);
+  }, [focusedLeg, roadPoints, todayRoutes, todayFocus, mapReady, cameraCommand, manualCamera]);
 
   const routeBoundsKey = JSON.stringify([
     roadPoints?.map(leg=>[leg[0],leg.at(-1)]),routePlaces
@@ -1059,6 +975,7 @@ export function MapView({
             new AMap.Marker({ position: [p.lng, p.lat] }),
         );
     const fit = () => {
+      if (manualCamera.current === cameraCommand) return;
       const padding = mapPadding(routeOverview);
       map.__smoothZoom?.stop();
       map.setFitView(
@@ -1070,7 +987,7 @@ export function MapView({
     };
     fit();
     return onMapResize(fit, map);
-  }, [routeBoundsKey, mapReady, routeOverview, selectedId, todayFocus, routeFitCommand]);
+  }, [routeBoundsKey, mapReady, routeOverview, selectedId, todayFocus, routeFitCommand, cameraCommand, manualCamera]);
 
   const overviewFit = useRef("");
   const hasSelectedPlace = !!selectedPlace;
@@ -1084,6 +1001,7 @@ export function MapView({
       markersMapRef.current.get(`${type}-${id}`) ?? new AMap.Marker({ position: [lng, lat] }),
     );
     const fit = () => {
+      if (manualCamera.current === cameraCommand) return;
       const padding = mapPadding(routeOverview);
       map.__smoothZoom?.stop();
       map.setFitView(
@@ -1103,7 +1021,7 @@ export function MapView({
     mapReady,
     hasSelectedPlace,
     routePlaces.length,
-    routeOverview,
+    routeOverview, cameraCommand, manualCamera,
   ]);
 
   const scopeCitiesKey = JSON.stringify(scopeCities?.map(city => [city.lat, city.lng]) ?? []);
@@ -1112,6 +1030,7 @@ export function MapView({
     const points: [number, number][] = JSON.parse(scopeCitiesKey);
     if (!map || !AMap || hasSelectedPlace || points.length < 2) return;
     const fit = () => {
+      if (manualCamera.current === cameraCommand) return;
       const padding = mapPadding(true);
       map.__smoothZoom?.stop();
       map.setFitView(points.map(([lat, lng]) => new AMap.Marker({ position: [lng, lat] })), true,
@@ -1119,7 +1038,7 @@ export function MapView({
     };
     fit();
     return onMapResize(fit, map);
-  }, [scopeCitiesKey, focusNonce, mapReady, hasSelectedPlace]);
+  }, [scopeCitiesKey, focusNonce, mapReady, hasSelectedPlace, cameraCommand, manualCamera]);
 
   // 5) mapMode 变化 → 切换图层
   useEffect(() => {

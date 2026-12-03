@@ -1,3 +1,4 @@
+import { Field, SurfaceHeading } from "../experience/Controls";
 import type { GoogleCalendarState } from "../lib/useGoogleCalendar";
 import { CalendarImport } from "./CalendarImport";
 import { GmailRailOrders } from "./GmailRailOrders";
@@ -5,7 +6,7 @@ import { GoogleCalendarConnection } from "./GoogleCalendarConnection";
 import { calendarEventIsPast, ScheduleAgenda } from "./ScheduleAgenda";
 import type { CalendarEntry } from "../lib/calendarEvents";
 
-import { ChevronLeft, MapPin, Plus } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CityName, Place } from "../types/place";
 import { systemPlaces } from "../data/systemPlaces";
@@ -406,15 +407,15 @@ export function ScheduleAssistant({
         }
       }}
     >
-      <div className="schedule-intro panel-heading">
-        <button type="button" className="icon-button" aria-label={taskSurface ? (screen === "intake" || screen === "import" ? "返回添加安排" : "关闭任务") : screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程"} onClick={back}><ChevronLeft size={17} aria-hidden="true" /></button>
-        <h1 ref={heading} tabIndex={-1}>{screen === "compose" ? editSchedule ? "编辑安排" : taskSurface ? "添加安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "信息来源" : screen === "intake" ? "智能录入" : "日程"}</h1>
+      <SurfaceHeading titleRef={heading}
+        title={screen === "compose" ? editSchedule ? "编辑安排" : taskSurface ? "添加安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "信息来源" : screen === "intake" ? "智能录入" : "日程"}
+        back={{ label:taskSurface ? (screen === "intake" || screen === "import" ? "返回添加安排" : "关闭任务") : screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程", action:back }}>
         {screen === "agenda" && !taskSurface && <>
           {(googleCalendar || onCalendarChange || gmailAccount) && <button type="button" className="text-action" onClick={() => moveTo("sources")}>来源</button>}
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("intake"); }}>智能录入</button>
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("compose"); }}><Plus size={15} aria-hidden="true" />新建</button>
         </>}
-      </div>
+      </SurfaceHeading>
       {screen === "agenda" && <>
         {notice && <p className="field-help" role="status">{notice}</p>}
         <ScheduleAgenda selectedDay={taskSurface && !notice ? selectedDay : undefined} events={calendarEvents} schedules={schedules} past={showPast} onPeriodChange={setShowPast} connected={!!googleCalendar?.status?.connected}
@@ -479,13 +480,13 @@ export function ScheduleAssistant({
                 </div>
                 <div className="intake-fields">
                   <label>日期
-                    <input type="date" value={item.date} onChange={(event) => updateIntakeItem(item.id, { date: event.target.value })} />
+                    <Field type="date" value={item.date} onChange={(event) => updateIntakeItem(item.id, { date: event.target.value })} />
                   </label>
                   <label>时间
-                    <input type="time" value={item.time} onChange={(event) => updateIntakeItem(item.id, { time: event.target.value })} />
+                    <Field type="time" value={item.time} onChange={(event) => updateIntakeItem(item.id, { time: event.target.value })} />
                   </label>
                   <label>结束{item.endDate && item.endDate !== item.date ? "（次日）" : ""}
-                    <input type="time" value={item.endTime} onChange={(event) => updateIntakeItem(item.id, { endTime: event.target.value })} />
+                    <Field type="time" value={item.endTime} onChange={(event) => updateIntakeItem(item.id, { endTime: event.target.value })} />
                   </label>
                   <label className="intake-place">地点
                     <select value={item.placeId} onChange={(event) => updateIntakeItem(item.id, { placeId: event.target.value })}>

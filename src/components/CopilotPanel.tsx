@@ -1,3 +1,4 @@
+import { Control, Field } from "../experience/Controls";
 import { ChevronDown, MessageCircle, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { callAiCopilot, confirmAiProposal, type AiProposal, type AiStatus, type AiToolTrace } from "../lib/aiClient";
@@ -180,9 +181,9 @@ export function CopilotPanel({
           <strong>问 Wayline</strong>
           {statusLine(status, demo) && <p className="field-help">{statusLine(status, demo)}</p>}
         </div>
-        <button type="button" className="icon-button" aria-label="关闭助手" onClick={close}>
+        <Control tone="icon" className="icon-button" aria-label="关闭助手" onClick={close}>
           <X size={16} aria-hidden="true" />
-        </button>
+        </Control>
       </header>
       <div className="copilot-thread" ref={listRef} aria-live="polite">
         {entries.length === 0 && (
@@ -246,7 +247,7 @@ export function CopilotPanel({
         className="copilot-compose"
         onSubmit={(event) => { event.preventDefault(); void send(); }}
       >
-        <input
+        <Field
           ref={inputRef}
           disabled={!status.enabled && !demo && !seed?.example}
           value={draft}
@@ -254,9 +255,9 @@ export function CopilotPanel({
           placeholder="询问今天、通勤或安排"
           aria-label="提问"
         />
-        <button type="submit" className="icon-button" aria-label="发送" disabled={busy || !draft.trim() || (!status.enabled && !demo && !seed?.example)}>
+        <Control tone="icon" type="submit" className="icon-button" aria-label="发送" disabled={busy || !draft.trim() || (!status.enabled && !demo && !seed?.example)}>
           <Send size={16} aria-hidden="true" />
-        </button>
+        </Control>
       </form>
       <p className="copilot-foot field-help">Google 日历和 Gmail 只读。</p>
     </aside>

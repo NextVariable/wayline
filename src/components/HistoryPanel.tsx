@@ -1,4 +1,6 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { TimelineRow } from "../experience/TimelineRow";
+import { Control, SurfaceHeading, ViewMessage } from "../experience/Controls";
+import { ChevronRight } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { usePanelFocus } from "../lib/usePanelFocus";
 import type { Trip } from "../lib/tripDomain";
@@ -63,15 +65,11 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
   }
   return (
     <section className="workspace-panel business-trips-panel history-panel" ref={panel} aria-label="历史">
-      <header className="panel-heading">
-        {(selected || !unified) && <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
-          <ChevronLeft size={15} aria-hidden="true" />{selected ? "历史" : "今天"}
-        </button>}
-        <h1>{selected ? selected.cities.join(" → ") : "历史"}</h1>
-        {selected
-          ? <button type="button" className="text-action" onClick={onOverview}>{mapOpen ? "收起地图" : "全程地图"}</button>
-          : !unified && <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
-      </header>
+      <SurfaceHeading title={selected ? selected.cities.join(" → ") : "历史"}
+        back={selected || !unified ? {label:selected ? "返回历史" : "返回今天", action:selected ? () => onTrip(null) : onBack} : undefined}>
+        {selected ? <Control onClick={onOverview}>{mapOpen ? "收起地图" : "全程地图"}</Control>
+          : !unified && <Control onClick={onSchedule}>日程</Control>}
+      </SurfaceHeading>
       <p className="history-note">
         {selected ? `${rangeLabel(selected)} · 计划行程，未记录实际到访` : "过去的出行计划与订单，不代表实际足迹。"}
       </p>
@@ -85,19 +83,13 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
                   if (row.kind === "booking") return tickets.hidden.has(row.booking.id) ? null : <Fragment key={`booking:${row.booking.id}`}><TripBookingRow order={row.booking} now={now}/><TicketHistory orders={tickets.history.get(row.booking.id)} now={now}/></Fragment>;
                   const event = row.event;
                   return (
-                    <li key={`event:${event.id}`} className="timeline-item is-stop">
-                      <span className="tl-time"><time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time></span>
-                      <span className="tl-rail" aria-hidden="true" />
-                      <button type="button" className="tl-body business-trip-event" aria-pressed={selectedEventIds?.includes(event.id) ?? false}
-                        onClick={() => onEvent(event.id)}>
-                        <span>
-                          <strong>{event.title}</strong>
-                          {event.place?.name !== event.title && <small>{event.place?.name}</small>}
-                          {event.google?.deletedAt && <small className="trip-order-state" data-state="cancelled">来源已删除 · 仅保留历史</small>}
-                        </span>
-                        {mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
-                      </button>
-                    </li>
+                    <TimelineRow key={`event:${event.id}`} className="is-stop" title={event.title}
+                      time={<time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>}
+                      detail={<>{event.place?.name !== event.title && <small>{event.place?.name}</small>}
+                        {event.google?.deletedAt && <small className="trip-order-state" data-state="cancelled">来源已删除 · 仅保留历史</small>}</>}
+                      marker={mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
+                      selection={{ id:event.id, scope:"trip", selected:selectedEventIds?.includes(event.id) ?? false, action:() => onEvent(event.id) }} />
+
                   );
                 })}
               </ol>
@@ -116,8 +108,8 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
               {monthsList.map(month => <option key={month} value={month}>{month.replace("-", " 年 ")} 月</option>)}
             </select></label>
           </div>}
-          {!trips.length && !looseOrders.length && <p className="field-help">出行结束后，可以在这里回看安排和订单。</p>}
-          {(!!trips.length || !!looseOrders.length) && !visible.length && !visibleOrders.length && <p className="field-help">当前筛选范围内没有行程或订单。</p>}
+          {!trips.length && !looseOrders.length && <ViewMessage>出行结束后，可以在这里回看安排和订单。</ViewMessage>}
+          {(!!trips.length || !!looseOrders.length) && !visible.length && !visibleOrders.length && <ViewMessage>当前筛选范围内没有行程或订单。</ViewMessage>}
           <ul className="business-trip-list">{groupByMonth(visible,monthFilter).map(([month, group]) => (
             <li key={month} className="history-month">
               <h2>{months.format(new Date(month + "-01T12:00:00"))}</h2>

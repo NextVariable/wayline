@@ -5,9 +5,7 @@ import { isDesktopShowcase, spatialMedia } from "./lib/spatialMedia";
 import { ToastProvider } from "./components/Toast";
 import "./styles/globals.css";
 import "./styles/m3.css";
-import "./styles/workspace.css";
-import "./styles/workspace-v2.css";
-import "./styles/today-spatial.css";
+import "./styles/experience.css";
 
 // 高德 JS API 2.0 安全配置（必须在 SDK 加载前设置）
 Object.assign(window, { _AMapSecurityConfig: {

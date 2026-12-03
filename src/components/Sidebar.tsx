@@ -1,3 +1,4 @@
+import { Field } from "../experience/Controls";
 import { readRecentPlaceSearches, addRecentPlaceSearch, writeRecentPlaceSearches } from "../lib/recentPlaceSearches";
 import { AccountEntry } from "./AccountEntry";
 import type { AccountState } from "../lib/account";
@@ -339,7 +340,7 @@ export function Sidebar(props: Props) {
       <div className="places-search-toolbar" hidden={props.unified && !props.workspaceSearch}>
         <div className="place-search">
           {searching ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Search size={17} />}
-          <input
+          <Field
             ref={input}
             aria-label="搜索地点"
             role="combobox"
