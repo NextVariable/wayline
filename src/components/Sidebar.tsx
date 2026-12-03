@@ -23,8 +23,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ListFilter,
-  Route,
-  Footprints,
 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCitiesGuidePlaces, groupSavedPlacesByCity, placeBelongsToGuide, savedPlaceAddress } from "../lib/guideFilters";
@@ -69,6 +67,9 @@ const categoryIcons = {
 
 type Props = {
   todayPanel?: React.ReactNode;
+  unified?: boolean;
+  calendarHint?: React.ReactNode;
+  demoBanner?: React.ReactNode;
   placeAliases?: Record<string, Place>;
   onRemovePlaceAlias?: (phrase:string) => void;
   ownerId: string;
@@ -97,7 +98,8 @@ type Props = {
   accountStatus?: AccountState["status"];
   accountEmail?: string;
   onOpenBusinessTrips?: () => void;
-  onOpenFootprints: () => void;
+  onOpenHistory?: () => void;
+  onHome?: () => void;
   onOpenSearch: () => void;
   onNavigatePanel: (update: () => void, direction?: "forward" | "back") => void;
   openingEntry?: string | null;
@@ -307,7 +309,7 @@ export function Sidebar(props: Props) {
   return (
     <aside
       className={`workspace-sidebar ${props.isOpen ? "is-expanded" : ""} ${query.trim() ? "is-searching" : ""} ${query.trim() && !suggestionsOpen ? "suggestions-dismissed" : ""} `}
-      aria-label="地点"
+      aria-label="工作区与地点"
       onBlurCapture={event => {
         if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setSuggestionsOpen(false);
       }}
@@ -329,6 +331,8 @@ export function Sidebar(props: Props) {
       >
         <span />
       </button>
+      {props.demoBanner}
+      {props.calendarHint}
       <div className="places-search-toolbar">
         <div className="place-search">
           {searching ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Search size={17} />}
@@ -460,21 +464,24 @@ export function Sidebar(props: Props) {
         
         {guideHome && <div className="guide-library is-library-home">
           <>
+            {!props.unified && <nav className="workspace-tabs" aria-label="工作区">
+              <button type="button" className="is-active" aria-current="page" onClick={props.onHome}>今天</button>
+              {props.onOpenBusinessTrips && <button type="button" data-library-destination="business-trips" onClick={props.onOpenBusinessTrips}>行程</button>}
+              {props.onOpenHistory && <button type="button" data-library-destination="history" onClick={props.onOpenHistory}>历史</button>}
+            </nav>}
             {props.todayPanel}
-            <nav className="place-home-navigation" aria-label="行程与地点">
-              {props.onOpenBusinessTrips && <button type="button" data-library-destination="business-trips" onClick={props.onOpenBusinessTrips}><Route size={20}/><span>行程</span><ChevronRight size={14}/></button>}
-              <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><Bookmark size={20}/><span>地点</span><ChevronRight size={14}/></button></LibraryHoverEntry>
-              {!!scoped.length && <div className="saved-place-preview" aria-label="已存地点快捷访问">
+            <nav className="place-home-navigation is-aux" aria-label="地点">
+              <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><span>地点搜索与收藏</span><span className="place-count">{scoped.length}</span><ChevronRight size={14}/></button></LibraryHoverEntry>
+              {!props.unified && !!scoped.length && <div className="saved-place-preview" aria-label="已存地点快捷访问">
                 {scoped.slice(0,3).map(place => <button className="recent-place-row" key={place.id} onClick={()=>props.onSelectPlace(place)}>
                   <span><strong>{place.name}</strong><small>{place.address && place.address!==place.name ? place.address : place.city}</small></span>
                 </button>)}
               </div>}
-              
-              <LibraryHoverEntry label="足迹" preview={<>{props.visitedPlaces.filter(p=>selectedCities.includes(p.city)).map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong><small>{place.city}</small></button>)}<button className="text-action" onClick={props.onOpenFootprints}>查看轨迹与到访<ChevronRight size={16}/></button></>}><button type="button" className="desktop-library-destination" data-library-destination="footprints" data-opening={props.openingEntry === "footprints" || undefined} onClick={props.onOpenFootprints}><Footprints size={20}/><span>足迹</span><ChevronRight size={14}/></button></LibraryHoverEntry>
 
             </nav>
-            {!!recent.length&&<section className="recent-place-searches" aria-label="最近搜索">
-              <div className="library-section-heading"><h2>最近搜索</h2><button className="text-action" onClick={clearRecent}>清除</button></div>
+            {!!recent.length&&<details className="recent-place-searches" open={!props.unified || undefined}>
+              <summary>最近搜索</summary>
+              <div className="library-section-heading"><button className="text-action" onClick={clearRecent}>清除</button></div>
               {recent.map((place,index)=>{const Icon=categoryIcons[place.category]||MapPin;return <button className="recent-place-row" key={place.id} onClick={()=>{
                 const recentCity=cityCatalog.find(city=>city.name===place.name&&(place.address===place.name||place.address===city.name));
                 if(recentCity&&props.onSearchCity){chooseSearchCity(recentCity);return;}
@@ -485,7 +492,7 @@ export function Sidebar(props: Props) {
                 if(event.key==='Escape'||event.key==='ArrowUp'&&index===0)input.current?.focus();
                 else event.currentTarget.closest('section')?.querySelectorAll<HTMLButtonElement>('.recent-place-row')[event.key==='ArrowDown'?Math.min(index+1,recent.length-1):index-1]?.focus();
               }}><span className="recent-place-symbol"><Icon size={17}/></span><span><strong>{place.name}</strong><small>{place.city}{place.address?` · ${place.address}`:""}</small></span></button>;})}
-            </section>}
+            </details>}
           </>
           
         </div>}

@@ -22,7 +22,7 @@ const render = (pending: CalendarEntry[], open = false) =>
 describe("quiet calendar place hint", () => {
   it("shows only the count until opened", () => {
     const html = render([none, missing]);
-    expect(html).toContain("2 个日程没有地点");
+    expect(html).toContain("补全地点（2）");
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("张三家");
     expect(html).not.toContain("忽略");

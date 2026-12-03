@@ -16,10 +16,10 @@ export interface TodayLegPair {
   directKm: number;
   gapMinutes: number;
   departure?: string;
+  /** The previous arrangement has no confirmed end time, so feasibility stays unknown. */
+  endPending?: boolean;
   defaultMode: TravelMode;
 }
-
-const WALK_LIMIT_KM = 1.2;
 
 /** Great-circle distance in kilometres. */
 export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
@@ -29,22 +29,38 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-export const defaultMode = (directKm: number, crossCity: boolean): TravelMode =>
-  crossCity ? "driving" : directKm < WALK_LIMIT_KM ? "walking" : "transit";
+/** 用户未选择时的初始展示方式：市内统一公交地铁，跨城只做道路参考。 */
+export const defaultMode = (_directKm: number, crossCity: boolean): TravelMode =>
+  crossCity ? "driving" : "transit";
 
-/** Local calendar day of an instant on this device, as YYYY-MM-DD. */
+const businessDate = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"});
 export function localDateKey(value: string | number | Date) {
-  const d = new Date(value);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const instant = new Date(value);
+  return Number.isFinite(instant.getTime()) ? businessDate.format(instant) : "";
+}
+
+/** Require an explicit region or district, so mainland roads named 香港路 stay eligible. */
+export function outsideMainlandStop(event: CalendarEntry) {
+  if (event.place?.city) return /^(?:香港|澳门|澳門|台北|臺北|台湾|臺灣)/.test(event.place.city);
+  return /(?:^|[，,、·\s])(?:香港(?:特別行政區|特别行政区|灣仔|湾仔|中環|中环|九龍|九龙|港島|港岛|新界)|(?:香港|澳门|澳門)(?=$|[，,、·\s])|Hong Kong\b)/i.test(event.location);
+}
+
+/** Calendar end boundaries are exclusive. A continuing event is context, not a new departure. */
+export function continuesOnDay(event: CalendarEntry, day: string) {
+  if (event.google?.deletedAt || localDateKey(event.start) >= day) return false;
+  if (event.allDay) return event.end.slice(0, 10) > day;
+  return Date.parse(event.end) > Date.parse(day + "T00:00:00+08:00");
 }
 
 /** Not all-day, not an online meeting, not ignored: the events that can sit on a timeline. */
 const onTimeline = (e: CalendarEntry) => !e.allDay && Number.isFinite(Date.parse(e.start)) && e.placeResolution?.status !== "ignored" && e.placeResolution?.status !== "online" && classifyLocation(e.location) !== "online";
 const hasPlace = (e: CalendarEntry): e is CalendarEntry & { place: Place } => !!e.place && !e.google?.stale;
 
-export function pickDay(events: CalendarEntry[], now: Date): { dateKey: string; isToday: boolean; nextLabel?: string } | null {
-  const today = localDateKey(now);
-  const days = [...new Set(events.filter(e => onTimeline(e) && hasPlace(e)).map(e => localDateKey(e.start)))].filter(k => k >= today).sort();
+export function pickDay(events: CalendarEntry[], now: Date, options: { todayKey?: string; dayOf?: (event: CalendarEntry) => string } = {}): { dateKey: string; isToday: boolean; nextLabel?: string } | null {
+  const dayOf = options.dayOf ?? ((event: CalendarEntry) => localDateKey(event.start));
+  const today = options.todayKey ?? localDateKey(now);
+  const days = [...new Set(events.filter(e => onTimeline(e) && hasPlace(e)).map(dayOf))].filter(k => k >= today).sort();
   if (!days.length) return null;
   const dateKey = days[0];
   if (dateKey === today) return { dateKey, isToday: true };
@@ -53,9 +69,9 @@ export function pickDay(events: CalendarEntry[], now: Date): { dateKey: string; 
 }
 
 /** Placed events of one local day, in start order. */
-export function stopsOfDay(events: CalendarEntry[], dateKey: string): TodayStop[] {
+export function stopsOfDay(events: CalendarEntry[], dateKey: string, dayOf: (event: CalendarEntry) => string = e => localDateKey(e.start)): TodayStop[] {
   return events
-    .filter(e => onTimeline(e) && localDateKey(e.start) === dateKey && hasPlace(e))
+    .filter(e => onTimeline(e) && dayOf(e) === dateKey && hasPlace(e))
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
     .map(e => ({ event: e, place: e.place! }));
 }
@@ -64,11 +80,11 @@ export function stopsOfDay(events: CalendarEntry[], dateKey: string): TodayStop[
  * Neighbouring placed events. An event on that day that is on the timeline but has no place yet sits between
  * its neighbours in time, so they are not joined across it: where the person goes in between is unknown.
  */
-export function legPairs(events: CalendarEntry[], dateKey: string): TodayLegPair[] {
+export function legPairs(events: CalendarEntry[], dateKey: string, dayOf: (event: CalendarEntry) => string = e => localDateKey(e.start)): TodayLegPair[] {
   const sameDay = events
-    .filter(e => onTimeline(e) && localDateKey(e.start) === dateKey)
+    .filter(e => onTimeline(e) && dayOf(e) === dateKey)
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-  const online = events.filter(event => !event.allDay && localDateKey(event.start) === dateKey &&
+  const online = events.filter(event => !event.allDay && dayOf(event) === dateKey &&
     (event.placeResolution?.status === "online" || classifyLocation(event.location) === "online") && !event.google?.stale)
     .sort((a,b) => Date.parse(a.start)-Date.parse(b.start));
   let onlineIndex = 0;
@@ -76,7 +92,7 @@ export function legPairs(events: CalendarEntry[], dateKey: string): TodayLegPair
   const pairs: TodayLegPair[] = [];
   for (let i = 1; i < sameDay.length; i += 1) {
     const prev = sameDay[i - 1], next = sameDay[i];
-    if (!hasPlace(prev) || !hasPlace(next)) continue;
+    if (!hasPlace(prev) || !hasPlace(next) || outsideMainlandStop(prev) || outsideMainlandStop(next)) continue;
     const from: TodayStop = { event: prev, place: prev.place }, to: TodayStop = { event: next, place: next.place };
     const nextStart=Date.parse(next.start);
     while (onlineIndex<online.length && Date.parse(online[onlineIndex].start)<nextStart) {
@@ -93,34 +109,15 @@ export function legPairs(events: CalendarEntry[], dateKey: string): TodayLegPair
       crossCity, directKm,
       gapMinutes: Math.floor((nextStart-departure) / 60000),
       ...(departure > prevEnd && {departure:new Date(departure).toISOString()}),
+      ...(prev.local?.endPending && {endPending:true}),
       defaultMode: defaultMode(directKm, crossCity),
     });
   }
   return pairs;
 }
 
-export interface LegOption { mode: TravelMode; minutes: number; source: "amap" | "estimate" }
-export interface LegVerdict { status: "ok" | "late" | "overlap" | "unknown"; shortBy?: number; advice?: string }
+export interface LegOption { mode: TravelMode; minutes: number; source: "amap" | "estimate" | "synthetic" }
 
 export const modeName = (mode: TravelMode) => ({ walking: "步行", transit: "地铁公交", driving: "打车", selfDrive: "自驾" })[mode];
-
-/**
- * Can this leg be made? Only a time the map service actually returned can be late: an estimate is shown but never raises
- * an alarm. When it cannot be made, exactly one fix is offered: another looked-up mode that fits (the fastest), else leaving earlier.
- */
-export function judgeLeg(pair: TodayLegPair, options: LegOption[], chosen: TravelMode): LegVerdict {
-  if (pair.gapMinutes < 0) return { status: "overlap" };
-  if (pair.sameSpot) return { status: "ok" };
-  if (!Number.isFinite(pair.gapMinutes)) return { status: "unknown" };
-  const current = options.find(o => o.mode === chosen);
-  if (!current || current.source !== "amap") return { status: "unknown" };
-  const shortBy = Math.ceil(current.minutes) - pair.gapMinutes;
-  if (shortBy <= 0) return { status: "ok" };
-  const faster = options
-    .filter(o => routeProviderMode(o.mode) !== routeProviderMode(chosen) && o.source === "amap" && Math.ceil(o.minutes) <= pair.gapMinutes)
-    .sort((a, b) => a.minutes - b.minutes)[0];
-  const advice = faster
-    ? `改用${modeName(faster.mode)}约 ${Math.ceil(faster.minutes)} 分钟`
-    : `如需准时，上一场需提前 ${Math.ceil(shortBy / 5) * 5} 分钟离开`;
-  return { status: "late", shortBy, advice };
-}
+/** 稳定的地点对键：模式偏好、缓冲覆盖都按它存储，改期不影响选择。 */
+export const placePairKey = (pair: Pick<TodayLegPair, "from" | "to">) => JSON.stringify([pair.from.place.id, pair.to.place.id]);

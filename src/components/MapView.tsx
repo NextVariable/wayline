@@ -48,6 +48,13 @@ interface FootprintMap {
 
 function mapPadding(detail: boolean) {
   const mobile = window.matchMedia("(max-width:700px)").matches;
+  // In the docked workspace the map already excludes the rail and the mobile timeline.
+  const viewport = document.querySelector<HTMLElement>(".unified-workspace > .workspace-map");
+  if (viewport) {
+    const x = Math.min(mobile ? 54 : 112, Math.floor(viewport.clientWidth / 6));
+    const y = Math.min(34, Math.floor(viewport.clientHeight / 8));
+    return {top:y, bottom:y, left:x, right:x};
+  }
   const header = document.querySelector<HTMLElement>(".workspace-header");
   const railInset = header ? parseFloat(getComputedStyle(header).left) || 24 : 24;
   const railWidth =
@@ -151,6 +158,7 @@ function FallbackLeafletMap({
   stayArea,
   onViewport,
   onMapReady,
+  demo = false,
 }: {
   city: City;
   places: Place[];
@@ -170,6 +178,7 @@ function FallbackLeafletMap({
   stayArea?: Place;
   onViewport:(viewport:MapViewport)=>void;
   onMapReady:(map:L.Map)=>void;
+  demo?: boolean;
   routeOverview: boolean;
   routeFitCommand: number;
   footprint?: FootprintMap;
@@ -210,7 +219,7 @@ function FallbackLeafletMap({
       preferCanvas
       zoomControl={false}
       scrollWheelZoom
-      className="h-full w-full"
+      className={demo ? "h-full w-full demo-map-grid" : "h-full w-full"}
     >
       <FallbackMapBridge onViewport={onViewport} onReady={onMapReady}/>
       <FallbackFlyTo
@@ -237,7 +246,7 @@ function FallbackLeafletMap({
           key={route.id}
           positions={route.points.map(roadToLeaflet)}
           pathOptions={{ color: routeColor(route.late, route.id === todayFocus, mode === "business"),
-            weight: route.id === todayFocus ? 5 : 3, opacity: 0.92, className: "today-map-route" }}
+            weight: route.id === todayFocus ? 5 : 3, opacity: todayFocus && route.id !== todayFocus ? 0.32 : 0.92, className: "today-map-route" }}
         />
       ))}
       <FallbackTodayFocus route={todayRoutes?.find(route => route.id === todayFocus)} />
@@ -262,7 +271,7 @@ function FallbackLeafletMap({
       {footprint && <FallbackFootprint footprint={footprint} />}
       <FallbackCurrentPosition position={myPosition} focus={locationFocus} />
       {!selectedPlace && !!scopeCities?.length && <FallbackCityScopeFit cities={scopeCities} focusNonce={focusNonce} />}
-      <TileLayer
+      {!demo && <TileLayer
         key={`fallback-${mapMode}-${mode}`}
         attribution={fallbackAttr}
         url={fallbackTileUrl}
@@ -271,7 +280,7 @@ function FallbackLeafletMap({
         updateWhenZooming
         keepBuffer={24}
         updateInterval={80}
-      />
+      />}
       {places.map((place) => (
         <LeafletMarker
           key={`${place.type}-${place.id}`}
@@ -608,6 +617,8 @@ export function MapView({
   todayRoutes,
   todayFocus,
   stayArea,
+  demo = false,
+  showMiniMap = true,
 }: {
   city: City;
   places: Place[];
@@ -627,6 +638,8 @@ export function MapView({
   todayRoutes?: TodayRouteLine[];
   todayFocus?: string | null;
   stayArea?: Place;
+  demo?: boolean;
+  showMiniMap?: boolean;
   routeOverview?: boolean;
   routeFitCommand?: number;
   footprint?: FootprintMap;
@@ -669,7 +682,7 @@ export function MapView({
   const onSelectPlaceRef = useRef(onSelectPlace);
   onSelectPlaceRef.current = onSelectPlace;
 
-  const amapKey = (import.meta.env.VITE_AMAP_KEY as string) || "";
+  const amapKey = demo ? "" : (import.meta.env.VITE_AMAP_KEY as string) || "";
   const mapStyle =
     mode === "business" ? "amap://styles/dark" : "amap://styles/whitesmoke";
 
@@ -971,8 +984,8 @@ export function MapView({
       : routePlaces.length>1 ? [routePlaces.map(p=>[p.lng,p.lat])] : [];
     routeLineRef.current=paths.map((path,index)=>({path,index})).filter(({path})=>path.length>1).map(({path,index})=>{
       const focused=todayRoutes ? todayRoutes[index].id === todayFocus : focusedLeg===index;
-      const dimmed=!todayRoutes && focusedLeg!==undefined&&!focused;
-      return new AMap.Polyline({path,strokeColor:routeColor(!!todayRoutes?.[index].late,focused,mode==="business"),strokeWeight:focused?6:3,strokeStyle:todayRoutes||roadPoints?.length?'solid':'dashed',strokeOpacity:dimmed?0.3:focused?1:0.85,zIndex:focused?95:90});
+      const dimmed = todayRoutes ? !!todayFocus && !focused : focusedLeg !== undefined && !focused;
+      return new AMap.Polyline({path,strokeColor:routeColor(!!todayRoutes?.[index].late,focused,mode==="business"),strokeWeight:focused?5:3,strokeStyle:todayRoutes||roadPoints?.length?'solid':'dashed',strokeOpacity:dimmed?0.3:focused?1:0.85,zIndex:focused?95:90});
     });
     if(routeLineRef.current.length)map.add(routeLineRef.current);
   }, [routePlaces, roadPoints, todayRoutes, todayFocus, mapReady, focusedLeg, mode]);
@@ -1023,7 +1036,7 @@ export function MapView({
 
   const overviewFit = useRef("");
   const hasSelectedPlace = !!selectedPlace;
-  const overviewKey = JSON.stringify(places.map((p) => [p.type, p.id, p.lat, p.lng]));
+  const overviewKey = JSON.stringify(places.map((p) => [p.type, p.id, p.lng, p.lat]));
   useEffect(() => {
     const map = mapRef.current,
       AMap = amapRef.current;
@@ -1264,6 +1277,7 @@ export function MapView({
       {mapError && (
         <FallbackLeafletMap
           city={city}
+          demo={demo}
           places={places.map(placeInWgs)}
           selectedPlace={selectedPlace ? placeInWgs(selectedPlace) : null}
           onSelectPlace={place => { const original = places.find(p => p.id === place.id); if (original) onSelectPlace(original); }}
@@ -1290,7 +1304,7 @@ export function MapView({
         />
       )}
 
-      {(mapReady||mapError)&&<ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={mapReady&&!mapError?amapRef.current ?? undefined:undefined} appearance={mode}/>}
+      {showMiniMap&&!demo&&(mapReady||mapError)&&<ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={mapReady&&!mapError?amapRef.current ?? undefined:undefined} appearance={mode}/>}
 
       {/* 加载中 */}
       {!mapReady && !mapError && (
@@ -1299,8 +1313,9 @@ export function MapView({
         </div>
       )}
 
+      {demo && <div className="map-error-note" role="status">示意地图 · 示例路线</div>}
       {/* 高德加载失败提示 */}
-      {mapError && (
+      {mapError && !demo && (
         <div className="map-error-note" role="status">
           已切换至备用地图
         </div>

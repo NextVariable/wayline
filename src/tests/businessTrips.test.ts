@@ -32,8 +32,14 @@ it("groups an away itinerary across one free day and splits when a home event in
   expect(tripPlaces(trips[0]).find(place => place.city === "上海")?.calendarEventIds).toEqual(["上海一", "上海二"]);
 });
 
-it("uses saved split and join overrides without changing event objects", () => {
-  const before = JSON.stringify(sample);
+it("history can include past trips without changing the current trip list", () => {
+  expect(groupBusinessTrips(sample, home, "2026-11-20")).toEqual([]);
+  const history = groupBusinessTrips(sample, home, "2026-11-20", { includePast: true });
+  expect(history.map(trip => trip.id)).toEqual(["上海一", "下一趟"]);
+  expect(history.every(trip => trip.days.at(-1)!.date < "2026-11-20")).toBe(true);
+});
+
+it("uses saved split and join overrides without changing event objects", () => {  const before = JSON.stringify(sample);
   const split = groupBusinessTrips(sample, { ...home, boundaries: { 杭州会议: "split" } }, date);
   expect(split.map(trip => trip.id)).toEqual(["上海一", "杭州会议", "下一趟"]);
   const joined = groupBusinessTrips(sample, { ...home, boundaries: { 下一趟: "join" } }, date);
@@ -76,4 +82,19 @@ it("does not attach one booking to two possible trips", () => {
   const bookings = collectTripBookings([], [{id:"early",train:"G1",origin:"苏州",destination:"上海虹桥",departAt:"2026-11-14T07:00:00+08:00"}], [],["上海","苏州"]);
   const plans = assignTripBookings(trips,"苏州",bookings);
   expect([...plans.values()].flatMap(plan=>plan.legs.flatMap(leg=>leg.orders))).toEqual([]);
+});
+
+it("retains a confirmed association while the ticket matches and releases it after a city change", () => {
+  const trips = groupBusinessTrips([event("上午","14","上海","10"), event("下午","14","上海","15")],
+    {...home,boundaries:{下午:"split"}},date);
+  const [order] = collectTripBookings([], [{id:"early",train:"G1",origin:"苏州",destination:"上海虹桥",departAt:"2026-11-14T07:00:00+08:00"}], [], ["上海","苏州"]);
+  const candidates = new Map<string,string[]>();
+  assignTripBookings(trips,"苏州",[order],{},candidates);
+  expect(candidates.get(order.id)).toEqual(trips.map(trip=>trip.id));
+  const choice = {[order.id]:trips[1].id};
+  const attached = assignTripBookings(trips,"苏州",[order],choice);
+  expect(attached.get(trips[1].id)?.legs.flatMap(leg=>leg.orders)).toEqual([order]);
+  const changed = {...order,to:{name:"南京南站",city:"南京"}};
+  const after = assignTripBookings(trips,"苏州",[changed],choice);
+  expect([...after.values()].flatMap(plan=>plan.legs.flatMap(leg=>leg.orders))).toEqual([]);
 });

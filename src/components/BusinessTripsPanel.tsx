@@ -1,17 +1,27 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { usePanelFocus } from "../lib/usePanelFocus";
-import type { Trip, TravelRisk } from "../lib/tripDomain";
+import type { Trip } from "../lib/tripDomain";
+import type { TripAction } from "../lib/actionItems";
 import { localDateKey } from "../lib/todayMap";
 import type { BusinessTrip } from "../lib/businessTrips";
 import { useRef, type ReactNode } from "react";
 import type { City } from "../types/place";
 import { CityPicker } from "./CityPicker";
+import { TripActions } from "./TripActions";
+import { BookingTripChoice, TripBookingRow } from "./TripBookingRow";
+
+import type {TripBooking} from "../lib/businessOrders";
 
 interface Props {
+  looseOrders?:TripBooking[];
+  candidates?:Map<string,string[]>;
+  onAssign?:(orderId:string,tripId:string)=>void;
+  unified?: boolean;
   home: string;
   connections?: ReactNode;
   timeline?: Trip["timeline"];
-  risks?: TravelRisk[];
+  actions?: TripAction[];
+  onAction?: (action: TripAction) => void;
   openConnections?: boolean;
   now?: number;
   onSchedule: () => void;
@@ -32,9 +42,14 @@ const dates = new Intl.DateTimeFormat("zh-CN", {
   month: "numeric", day: "numeric",
 });
 const dateLabel = (date: string) => dates.format(new Date(date + "T12:00:00"));
-const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const rangeLabel = (trip: { days: { date: string }[] }) => {
+  const first = trip.days[0].date;
+  const last = trip.days.at(-1)!.date;
+  return first === last ? dateLabel(first) : `${dateLabel(first)}–${dateLabel(last)}`;
+};
+const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-export function BusinessTripsPanel({ home, cities, trips, selected, selectedEventIds, mapIndices, onHome, onTrip, onBack, onEvent, onOverview, onBoundary, connections, onSchedule, timeline, risks = [], openConnections, now = Date.now() }: Props) {
+export function BusinessTripsPanel({ looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, onTrip, onBack, onEvent, onOverview, onBoundary, connections, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
   const panel = usePanelFocus(true);
   const details = useRef<HTMLDetailsElement>(null);
   const showConnections = (segmentId?: string) => {
@@ -53,33 +68,34 @@ export function BusinessTripsPanel({ home, cities, trips, selected, selectedEven
     rows.push(row);
     rowsByDay.set(date,rows);
   }
+  const eventActions = new Map<string, TripAction[]>();
+  const generalActions: TripAction[] = [];
+  const timelineIds = new Set([...rowsByDay.values()].flat().flatMap(row => row.kind === "event" ? [row.event.id] : []));
+  for (const action of actions) {
+    const id = action.eventIds.find(value => timelineIds.has(value));
+    if (id && onAction) eventActions.set(id,[...(eventActions.get(id) ?? []),action]);
+    else generalActions.push(action);
+  }
   return (
     <section className="workspace-panel business-trips-panel" ref={panel} aria-label="行程">
       <header className="panel-heading">
-        <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
-          <ChevronLeft size={15} aria-hidden="true" />{selected ? "行程" : "地点"}
-        </button>
+        {(selected || !unified) && <button className="text-action" type="button" onClick={selected ? () => onTrip(null) : onBack}>
+          <ChevronLeft size={15} aria-hidden="true" />{selected ? "行程" : "今天"}
+        </button>}
         <h1>{selected ? selected.cities.join(" → ") : "行程"}</h1>
         {selected
           ? <button type="button" className="text-action" onClick={onOverview}>全程地图</button>
-          : <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
+          : !unified && <button type="button" className="text-action" onClick={onSchedule}>日程</button>}
       </header>
+      {selected && <p className="trip-range">
+        {rangeLabel(selected)} · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
+      </p>}
       {selected ? <>
-        {risks.length > 0 && <details className="trip-risk-list" open={risks.some(risk=>risk.severity==="high") || undefined}>
-          <summary>{risks.some(risk=>risk.severity==="high") ? "有时间冲突" : "行程待确认"} · {risks.length} 项</summary>
-          <ul>
-            {risks.map(risk => <li key={risk.id} data-severity={risk.severity}>
-              <strong>{risk.title}</strong>
-              <span>{risk.basis}</span>
-              <small>{[...new Set(risk.evidence.map(item => item.source === "gmail" ? "Gmail" : item.source === "amap" ? "高德" :
-                item.source === "google-calendar" ? "Google 日历" : item.source === "calendar-file" ? "导入日历" : "Wayline"))].join(" · ")}
-                {risk.stale ? " · 来源待更新" : risk.status === "uncertain" ? " · 待核实" : ""}</small>
-              <button type="button" className="text-action" onClick={risk.action.kind === "review-calendar" ? onSchedule : () => showConnections(risk.segmentId)}>
-                {risk.action.label}
-              </button>
-            </li>)}
-          </ul>
-        </details>}
+        <TripActions actions={generalActions} onAction={action => {
+          if (onAction) { onAction(action); return; }
+          if (action.nextStep.kind === "review-calendar" || action.nextStep.kind === "confirm-place") onSchedule();
+          else showConnections(action.segmentId);
+        }} />
         {[...rowsByDay].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows]) => {
           const index=selected.days.findIndex(day=>day.date === date);
           return <section className="business-trip-day" aria-label={dateLabel(date)} key={date}>
@@ -87,30 +103,30 @@ export function BusinessTripsPanel({ home, cities, trips, selected, selectedEven
               <h2>{dateLabel(date)}</h2>
               {index > 0 && <button type="button" className="text-action" onClick={() => onBoundary(selected.days[index].events[0].id, "split")}>从这天拆开</button>}
             </header>
-            <ul>{rows.map(row => {
+            <ol className="wayline-timeline trip-timeline">{rows.map(row => {
               if (row.kind === "booking") {
-                const order=row.booking;
-                const state=order.state === "cancelled" ? "收到取消通知" : order.state === "changed" ? "收到改签通知" :
-                  order.state === "review" ? "待核对" : !!order.end && Date.parse(order.end)<now ? "时段已过" : order.source === "日历" ? "日历安排" : "订单记录";
-                return <li key={`booking:${order.id}`} className="business-trip-event trip-order-row">
-                  <span>{order.start.length === 10 ? "住宿" : timeLabel.format(new Date(order.start))}</span>
-                  <span><strong>{[order.number,order.from?.name,order.to.name].filter(Boolean).join(" · ")}</strong>
-                    <small>{state} · {order.provenance?.some(item=>item.source === "gmail") && order.provenance.some(item=>item.source !== "gmail") ? "日历 / Gmail" : order.source}</small></span>
-                </li>;
+                return <TripBookingRow key={`booking:${row.booking.id}`} order={row.booking} now={now} />;
               }
               const event=row.event;
-              return <li key={`event:${event.id}`}>
-                <button type="button" className="business-trip-event" aria-pressed={selectedEventIds?.includes(event.id) ?? false}
+              return <li key={`event:${event.id}`} className="timeline-item is-stop">
+                <span className="tl-time">
+                  <time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>
+                </span>
+                <span className="tl-rail" aria-hidden="true" />
+                <button type="button" className="tl-body business-trip-event" aria-pressed={selectedEventIds?.includes(event.id) ?? false}
                   onClick={() => onEvent(event.id)}>
-                  <span><time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time><small>{Date.parse(event.end)<now ? "已过日程" : "日历"}</small></span>
                   <span><strong>{event.title}</strong>{event.place?.name !== event.title && <small>{event.place?.name}</small>}</span>
                   <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>
                 </button>
+                {onAction && eventActions.get(event.id)?.map(action =>
+                  <button key={action.id} className="trip-inline-risk text-action" type="button" onClick={() => onAction(action)}>
+                    {action.title} · {action.nextStep.label}
+                  </button>)}
               </li>;
-            })}</ul>
+            })}</ol>
           </section>;
         })}
-        {connections && <details className="trip-connections" ref={details} open={openConnections || undefined}><summary>通勤与预订详情</summary>{connections}</details>}
+        {connections && <details className="trip-connections" ref={details} open={openConnections || undefined}><summary>查看通勤和订单详情</summary>{connections}</details>}
         {trips.indexOf(selected) > 0 && <button type="button" className="text-action" onClick={() => onBoundary(selected.id, "join")}>与上一趟合并</button>}
       </> : <>
         <CityPicker
@@ -130,6 +146,12 @@ export function BusinessTripsPanel({ home, cities, trips, selected, selectedEven
             </button>
           </li>
         ))}</ul>
+        {!!looseOrders.length && <section aria-label="未关联行程的订单"><h2>未关联行程的订单</h2>
+          {looseOrders.map(order => <div key={order.id}>
+            <time dateTime={order.start}>{localDateKey(order.start)}</time>
+            <ol className="wayline-timeline"><TripBookingRow order={order} now={now} /></ol>
+            <BookingTripChoice orderId={order.id} trips={trips} candidates={candidates} onAssign={onAssign} />
+          </div>)}</section>}
       </>}
     </section>
   );

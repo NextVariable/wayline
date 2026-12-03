@@ -53,7 +53,14 @@ it('rejects cross-origin mutations and unknown calendar selections',async()=>{
 });
 it('commits all pages together, then automatically reflects moves and cancellations',async()=>{
  const s=setup();s.setPages([[normal('a')],[normal('b')]]);const {cookie}=await s.authorize();expect((await s.call('select?owner=guest','POST',{calendarIds:['primary@test']},cookie)).status).toBe(200);let state=(await s.call('status?owner=guest','GET',undefined,cookie)).json();expect(state.events).toHaveLength(2);
- s.setPages([[{...normal('a','上海国家会展中心'),start:{dateTime:'2026-11-01T09:00:00+08:00'},end:{dateTime:'2026-11-01T10:00:00+08:00'}},{id:'b',status:'cancelled'}]]);s.advance(120001);await s.service.tick();state=(await s.call('status?owner=guest','GET',undefined,cookie)).json();expect(state.events).toHaveLength(1);expect(state.events[0].location).toBe('上海国家会展中心');expect(state.events[0].start).toBe('2026-11-01T01:00:00.000Z');
+ s.setPages([[{...normal('a','上海国家会展中心'),start:{dateTime:'2026-11-01T09:00:00+08:00'},end:{dateTime:'2026-11-01T10:00:00+08:00'}},{id:'b',status:'cancelled'}]]);s.advance(120001);await s.service.tick();state=(await s.call('status?owner=guest','GET',undefined,cookie)).json();expect(state.events).toHaveLength(1);expect(state.events[0].location).toBe('上海国家会展中心');expect(state.events[0].start).toBe('2026-11-01T01:00:00.000Z');expect(state.deleted).toEqual([expect.objectContaining({calendarId:'primary@test',eventId:'b'})]);
+});
+it('marks an event removed from a full window snapshot as a source deletion',async()=>{
+ const s=setup();const {cookie}=await s.authorize();await s.call('select?owner=guest','POST',{calendarIds:['primary@test']},cookie);
+ s.setPages([[]]);s.advance(11*60_000);await s.service.tick();
+ const state=(await s.call('status?owner=guest','GET',undefined,cookie)).json();
+ expect(state.events).toHaveLength(0);
+ expect(state.deleted).toEqual([expect.objectContaining({eventId:'event'})]);
 });
 it('retains the old snapshot and selection when any page fails',async()=>{
  const s=setup();const {cookie}=await s.authorize();await s.call('select?owner=guest','POST',{calendarIds:['primary@test']},cookie);const before=(await s.call('status?owner=guest','GET',undefined,cookie)).json();s.setPages([[normal('new')],[normal('other')]]);s.failPage(1);expect((await s.call('sync?owner=guest','POST',{},cookie)).status).toBe(502);const after=(await s.call('status?owner=guest','GET',undefined,cookie)).json();expect(after.events).toEqual(before.events);expect(after.lastSync).toBe(before.lastSync);expect(after.error).toContain('保留');
@@ -230,4 +237,41 @@ it('falls back to a bounded full scan when the provider rejects the delta query'
  const requests=s.fetcher.mock.calls.map(([url])=>new URL(url)).filter(url=>url.pathname.endsWith('/events')).slice(-2);
  expect(requests.map(url=>url.searchParams.has('updatedMin'))).toEqual([true,false]);
  expect(requests.every(url=>url.searchParams.has('timeMin') && url.searchParams.has('timeMax'))).toBe(true);
+});
+
+it('rejects every demo workspace owner before starting Google or creating a flow', async () => {
+ const s=setup();
+ for (const owner of ['demo:wayline','demo:other','DEMO:wayline']) {
+   const status=await s.call('status?owner='+encodeURIComponent(owner));
+   expect(status.status).toBe(400);
+   expect(status.json().error).toContain('演示工作区');
+   const connect=await s.call('connect?owner='+encodeURIComponent(owner),'POST',{});
+   expect(connect.status).toBe(400);
+   expect(connect.json().error).toContain('演示工作区');
+ }
+ expect(s.fetcher).not.toHaveBeenCalled();
+ expect(Object.keys(s.store.data.flows)).toHaveLength(0);
+});
+
+it('rejects a legacy demo flow on callback before contacting Google', async () => {
+ const s=setup();
+ const start=await s.call('connect?owner=guest','POST',{});
+ const cookie=start.headers['Set-Cookie'].split(';')[0];
+ const state=new URL(start.json().url).searchParams.get('state');
+ s.store.data.flows[Object.keys(s.store.data.flows)[0]].owner='demo:wayline';
+ const result=await s.call('callback?state='+state+'&code=x','GET',undefined,cookie);
+ expect(result.status).toBe(400);
+ expect(result.body).toContain('演示工作区');
+ expect(s.fetcher).not.toHaveBeenCalled();
+});
+
+it('keeps a later event when an older cancellation is replayed in an overlapping delta', async()=>{
+ const s=setup();
+ const {cookie}=await s.authorize();
+ s.setPages([[{...normal('meeting'),updated:'2026-10-29T00:50:00Z'}]]);
+ await s.call('select?owner=guest','POST',{calendarIds:['primary@test']},cookie);
+ s.setPages([[{id:'meeting',status:'cancelled',updated:'2026-10-29T00:40:00Z'}]]);
+ s.advance(120001);
+ await s.service.tick();
+ expect((await s.call('status?owner=guest','GET',undefined,cookie)).json().events).toHaveLength(1);
 });

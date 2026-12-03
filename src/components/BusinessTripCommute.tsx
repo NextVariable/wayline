@@ -1,64 +1,104 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Trip } from "../lib/tripDomain";
 import { assessCommute, type Freshness } from "../lib/tripFeasibility";
-import { fetchLeg, type LegResult } from "../lib/useTodayLegs";
-import { modeName, type TravelMode } from "../lib/todayMap";
+import { pairDeparture, useTodayLegs, type LegResult } from "../lib/useTodayLegs";
+import { placePairKey, routeProviderMode, type TodayLegPair, type TravelMode } from "../lib/todayMap";
 import { routeMapLink } from "../lib/navigationLinks";
-
-const queryTime = new Intl.DateTimeFormat("zh-CN", {hour:"2-digit", minute:"2-digit", hour12:false});
+import { roadAccessMode, sourceLabel, type RoadAccessMode } from "../lib/smartRoutes";
+import { copilotCommute, type CopilotCommuteInput } from "../lib/aiContext";
+import { demoLegResults } from "../lib/demoWorkspace";
+import { RouteLeg } from "./RouteLeg";
 
 export type CommuteChoice = { id:string; mode:TravelMode };
 
-export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, freshness }: {
+export function BusinessTripCommute({ trip, onRoute, initialChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment }: {
   trip: Trip;
   freshness:Freshness;
+  owner:string;
+  accessOverrides?: Partial<Record<RoadAccessMode, number>>;
+  onAssessment?: (commute:CopilotCommuteInput | undefined) => void;
+  onAccessChange?: (mode:RoadAccessMode, minutes:number | undefined) => void;
+  onBufferChange?: (pair:TodayLegPair, minutes:number | undefined) => void;
   initialChoice?: CommuteChoice;
   onNavigate: (choice:CommuteChoice) => void;
   onRoute: (route: { id:string; points:LegResult["points"]; late:boolean } | null) => void;
+  bufferOverrides?: Record<string,number>;
 }) {
-  const [selection, setSelection] = useState<(CommuteChoice & { result?:LegResult|null }) | undefined>(initialChoice);
+  const [selection, setSelection] = useState<CommuteChoice | undefined>(initialChoice);
+  const [retry,setRetry] = useState(0);
   const latestRoute = useRef(onRoute);
   latestRoute.current = onRoute;
-  useEffect(() => {
-    const retry = () => setSelection(current => current?.result === null ? {id:current.id,mode:current.mode} : current);
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, []);
   const segment = selection && trip.segments.find(segment => segment.kind === "commute" && segment.id === selection.id);
   const pair = segment?.kind === "commute" ? segment.pair : undefined;
-  const result = selection?.result;
-  const risk = pair && selection && result ? assessCommute(pair,[result],selection.mode,freshness).risk : undefined;
+  const {legs,loading} = useTodayLegs({
+    pairs: pair && !owner.startsWith("demo:") ? [pair] : [], owner, retryCount:retry,
+    choices:pair && selection ? {[pair.id]:selection.mode} : {}, compare:pair?.id,
+  });
+  const demo = owner.startsWith("demo:");
+  const demonstration = useMemo(() => pair && demo ? demoLegResults([pair],freshness.now)[pair.id] : undefined, [pair,demo,freshness.now]);
+  const values = pair ? demonstration ?? legs[pair.id] : undefined;
+  const result = selection && (values?.[selection.mode] ?? values?.[routeProviderMode(selection.mode)]);
+  const safety = pair ? bufferOverrides[placePairKey(pair)] : undefined;
+  const access = selection && roadAccessMode(selection.mode) ? accessOverrides?.[selection.mode] : undefined;
+  const assessment = useMemo(() => pair && selection
+    ? assessCommute(pair,Object.values(values ?? {}),selection.mode,freshness,{bufferOverride:safety,accessOverride:access})
+    : undefined, [pair,selection,values,freshness,safety,access]);
+  const reportAssessment=useRef(onAssessment);
+  reportAssessment.current=onAssessment;
+  useEffect(() => {
+    reportAssessment.current?.(pair && assessment ? copilotCommute(pair,assessment.plan,result) : undefined);
+  },[pair,assessment,result]);
+  const plan = assessment?.plan;
+  const risk = assessment?.risk;
   const activeId = pair?.id;
-  const late = risk?.severity === "high";
+  const routeState = plan?.routeState;
+  const late = plan?.status === "insufficient" || plan?.status === "overlap";
   useEffect(() => {
-    latestRoute.current(result && activeId ? {id:activeId,points:result.points,late} : null);
-  }, [result, activeId, late]);
-  useEffect(() => {
-    if (!pair || !selection || selection.result !== undefined) return;
-    const controller = new AbortController();
-    void fetchLeg(pair, selection.mode, { signal:controller.signal }).then(result => {
-      if (controller.signal.aborted) return;
-      setSelection({ ...selection, result });
-
-    });
-    return () => controller.abort();
-  }, [pair, selection]);
-  return <>{trip.segments.flatMap(segment => segment.kind === "commute" && !segment.pair.sameSpot ? [segment.pair] : [])
-    .map(pair => {
+    latestRoute.current(result && activeId && (routeState === "fresh" || routeState === "reference")
+      ? {id:activeId,points:result.points,late} : null);
+  }, [result, activeId, late, routeState]);
+  const links = trip.segments.flatMap(segment => segment.kind === "commute" && !segment.pair.sameSpot ? [segment.pair] : []);
+  if (!links.length) return null;
+  return <section className="business-trip-connections">
+    <h2>路段</h2>
+    {links.map(pair => {
       const current = selection?.id === pair.id ? selection : undefined;
+      const currentPlan = current ? plan : undefined;
       const routeRisk = current ? risk : undefined;
-      const link = current && routeMapLink(pair.from.place, pair.to.place, current.mode);
-      return <section className="business-trip-day" key={pair.id}>
-        <h3>{pair.from.place.name} → {pair.to.place.name}</h3>
-        <div className="business-trip-modes">
-          {(["walking","transit","selfDrive"] as const).map(mode => <button key={mode} type="button" className="text-action"
-            aria-pressed={current?.mode === mode} disabled={current?.mode === mode && current.result === undefined} onClick={() => { onRoute(null); setSelection({id:pair.id, mode}); }}>
-            {mode === "selfDrive" ? "驾车" : modeName(mode)}</button>)}
-        </div>
-        {current && <small role="status">{current.result === undefined ? "查询中…" : current.result ?
-          `约 ${current.result.minutes} 分钟 · 高德${current.result.observedAt ? ` ${queryTime.format(current.result.observedAt)} 查询` : "查询参考"}` : "暂未查到路线"} {current.result && link &&
-          <a className="business-commute-navigation" href={link.href} target={link.target} rel="noreferrer" onClick={() => { if (!link.target) onNavigate({ id:pair.id, mode:current.mode }); }}>导航</a>}</small>}
-        {routeRisk && <p className={routeRisk.severity === "high" ? "inline-error" : "field-help"}>{routeRisk.title} · {routeRisk.basis} · {routeRisk.action.label}</p>}
-      </section>;
-    })}</>;
+      const currentResult = current ? result : undefined;
+      const link = current && currentResult ? routeMapLink(pair.from.place, pair.to.place, current.mode) : null;
+      return <div className="trip-leg-row" key={pair.id}>
+        <p className="trip-leg-route">{pair.from.place.name}<span aria-hidden="true"> → </span>{pair.to.place.name}</p>
+        <RouteLeg
+          mode={current?.mode ?? "transit"}
+          minutes={currentResult?.minutes}
+          plan={currentPlan}
+          loading={Boolean(current && loading && !currentResult)}
+          failed={Boolean(current && !loading && !currentResult && !owner.startsWith("demo:"))}
+          focused={Boolean(current)}
+          risk={routeRisk}
+          source={current && currentResult ? sourceLabel(currentResult, current.mode) : undefined}
+          observedAt={currentResult?.observedAt}
+          plannedAt={pairDeparture(pair)}
+          bufferOverride={pair ? bufferOverrides[placePairKey(pair)] : undefined}
+          options={(["walking","transit","driving","selfDrive"] as const).map(mode => ({
+            mode,
+            minutes: current ? (values?.[mode] ?? values?.[routeProviderMode(mode)])?.minutes : undefined,
+          }))}
+          onChooseMode={mode => { onRoute(null); setSelection({ id: pair.id, mode }); }}
+          accessOverride={current && roadAccessMode(current.mode) ? accessOverrides?.[current.mode] : undefined}
+          onBufferChange={onBufferChange && (minutes => onBufferChange(pair,minutes))}
+          onAccessChange={onAccessChange}
+          onRetry={() => { setSelection({ id: pair.id, mode: current?.mode ?? pair.defaultMode }); setRetry(value => value+1); }}
+          onToggle={open => {
+            if (open && !current) setSelection({id:pair.id,mode:pair.defaultMode});
+            if (!open && current) { setSelection(undefined); onRoute(null); }
+          }}
+          navigation={link ? { href: link.href, label: "导航", target: link.target } : null}
+          onNavigate={() => { if (current && !link?.target) onNavigate({ id: pair.id, mode: current.mode }); }}
+          note={demo && !currentResult ? <p className="leg-note">此段暂无演示路线。</p> : null}
+        />
+      </div>;
+    })}
+  </section>;
 }

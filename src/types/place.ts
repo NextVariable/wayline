@@ -1,3 +1,5 @@
+import type { RouteAccess } from "../../shared/route-input.mjs";
+
 export type CoreCityName = "北京" | "上海" | "广州" | "深圳";
 export type CityName = CoreCityName | (string & {});
 
@@ -26,6 +28,16 @@ export interface ExternalLinks {
   apple?: string;
 }
 
+/** Timing captured when a schedule is written, kept separate from external calendars. */
+export interface ScheduleTiming {
+  startTime?: string;
+  endTime?: string;
+  /** End date when the arrangement crosses midnight; normally the next day. */
+  endDate?: string;
+  /** IANA zone; local schedules currently use Asia/Shanghai. */
+  timezone?: string;
+}
+
 export interface Place {
   id: string;
   name: string;
@@ -46,6 +58,8 @@ export interface Place {
   isSaved: boolean;
   distanceText: string;
   externalLinks: ExternalLinks;
+  routeAccess?: RouteAccess;
+  schedule?: ScheduleTiming;
   calendarEventIds?: string[];
   resourceEvidence?:
     | { provider: "天地图"; query: string; retrievedAt: string; verification: "unverified" }
@@ -61,6 +75,7 @@ export interface City {
 }
 
 export interface ExtractedPlace {
+  routeAccess?: RouteAccess;
   coordinateSystem?: "GCJ02" | "WGS84";
   name: string;
   city: CityName;

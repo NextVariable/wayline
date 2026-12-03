@@ -1,7 +1,7 @@
 import type { CalendarEntry } from "./calendarEvents";
 import { orderKind } from "../../shared/travel-order.mjs";
 import { cityKey } from "./citySelection";
-import { localDateKey } from "./todayMap";
+import { eventDay } from "./tripDay";
 import { samePlace } from "./placeIdentity";
 import type { Place } from "../types/place";
 
@@ -15,10 +15,12 @@ export interface BusinessTripSettings {
   home: string;
   boundaries: Record<string, "split" | "join">;
   inferHome?: boolean;
+  bookingTrips?: Record<string,string>;
 }
 export const emptyTripSettings: BusinessTripSettings = { home: "", boundaries: {} };
 
-export function groupBusinessTrips(events: CalendarEntry[], settings: BusinessTripSettings, today: string): BusinessTrip[] {
+export function groupBusinessTrips(events: CalendarEntry[], settings: BusinessTripSettings, today: string,
+  options: { includePast?: boolean } = {}): BusinessTrip[] {
   const home = cityKey(settings.home);
   if (!home) return [];
   const trips: BusinessTrip[] = [];
@@ -33,7 +35,7 @@ export function groupBusinessTrips(events: CalendarEntry[], settings: BusinessTr
     const city = cityKey(event.place.city);
     if (city === home) { homeBetween = true; continue; }
     if (!city || /^(未知|未识别|其他|全部)/.test(city)) continue;
-    const date = localDateKey(event.start);
+    const date = eventDay(event);
     const previous = current?.days.at(-1);
     const gap = previous ? (Date.parse(date) - Date.parse(previous.date)) / 86_400_000 : 0;
     const boundary = settings.boundaries[event.id];
@@ -47,7 +49,7 @@ export function groupBusinessTrips(events: CalendarEntry[], settings: BusinessTr
     if (!current.cities.length || cityKey(current.cities.at(-1)!) !== city) current.cities.push(String(event.place.city));
     homeBetween = false;
   }
-  return trips.filter(trip => trip.days.at(-1)!.date >= today);
+  return options.includePast ? trips : trips.filter(trip => trip.days.at(-1)!.date >= today);
 }
 
 export function tripPlaces(trip: BusinessTrip | undefined): Place[] {
@@ -67,6 +69,7 @@ export function readBusinessTripSettings(owner: string): BusinessTripSettings {
     return {
       home: value.home,
       ...(value.inferHome === false && { inferHome: false }),
+      ...(value.bookingTrips && { bookingTrips:Object.fromEntries(Object.entries(value.bookingTrips).filter(([, id]) => typeof id === "string")) as Record<string,string> }),
       boundaries: Object.fromEntries(Object.entries(value.boundaries ?? {}).filter(
         (entry): entry is [string, "split" | "join"] => entry[1] === "split" || entry[1] === "join")),
     };

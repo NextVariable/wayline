@@ -6,18 +6,17 @@
 
 Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起。打开就能看见今天去哪、两场会之间怎么走、时间够不够。跨城日程可以归成一趟出差，已确认的订单和未安排的部分一目了然。
 
-[本地运行](#本地运行) · [项目文档](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [发布验收](docs/release-readiness.md)
+## 如何使用
 
-## 当前功能
+- **出发前**连接 Google Calendar 和 Gmail。会议和已订交通、住宿可按出差归组，缺少的地点或订单标为待核对。
+- **当天**查看下一站、逐段通勤和时间余量，在时间线上补全地点或进入高德导航。
+- **结束后**按月份和城市回看计划及已关联订单。
 
-| 功能 | 使用方式 |
-| --- | --- |
-| 今天的地图 | Google 日历或 `.ics` 导入的日程上图。逐段切换步行、地铁公交、打车或自驾，查看耗时与迟到风险，再打开地图导航。 |
-| 一趟出差 | 按日期与常驻城市归组外地日程。支持拆分、合并和查看全程地图。 |
-| 交通与住宿 | 汇总日历及受支持的 Gmail 订单。交通未订时可查询参考班次，住宿未订时可查看推荐区域。 |
-| 地点与足迹 | 搜索、收藏和按城市查看地点，导入轨迹或补记到访。资料可以备份并恢复到独立空间。 |
+当前产品是面向中国大陆的 **AI-native Business Travel Workspace**。高德提供地图和路线，DeepSeek 解析主动录入的安排。Google 来源均只读，订单解析和私人行程问答在本地处理。当前范围以 [PRODUCT.md](PRODUCT.md) 为准。
 
-**当前阶段为受邀内测候选。** Google 日历和 Gmail 使用只读授权。铁路时刻和道路耗时供参考，航班查询试点覆盖深圳往返上海。生产环境和手机真机的验收进度见[发布验收](docs/release-readiness.md)。
+## 当前版本与证据
+
+开发候选基于 RC.5，由 [PR #11](https://github.com/NextVariable/wayline/pull/11) 统一评审，等待产品负责人实际使用。真实账号验证覆盖 Calendar 同步、Gmail 铁路订单和双来源状态保留。已用隔离的真实历史日程回放修复跨日显示、航站楼识别及香港通勤提示。手机浏览器尺寸、其他订单状态和失败路径的验证边界见[当前验收状态](docs/product-integration.md#当前验收状态)。
 
 ## 本地运行
 
@@ -26,12 +25,13 @@ Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起
 ```bash
 git clone https://github.com/NextVariable/wayline.git
 cd wayline
+git switch codex/spatial-showcase-handoff
 npm ci
 npm run build
 npm start
 ```
 
-打开 [http://127.0.0.1:8787](http://127.0.0.1:8787/)。游客空间可用于体验基础界面和导入功能。实时地图、道路及 Google 集成需要相应配置。
+打开 [http://127.0.0.1:8787](http://127.0.0.1:8787/)。游客空间可用于体验基础界面和导入功能。独立桌面展示入口为 [`/showcase`](http://127.0.0.1:8787/showcase)，不影响日常工作台。实时地图、道路及 Google 集成需要相应配置。
 
 配置从 [`.env.example`](.env.example) 复制到 `.env.local`。Google 本机回调路径为 `/api/auth/google/callback` 和 `/api/calendar/google/callback`。开发模式、凭证边界和可选供应服务见[开发与配置](docs/development.md)。
 

@@ -16,7 +16,7 @@ const renderSidebar = (patch: Record<string, unknown>) => renderToStaticMarkup(<
   ownerId: "guest", activeCity: "深圳", selectedCities: ["深圳"], activeFilter: {kind: "status", value: "all", label: "全部地点"},
   detailOpen: false, overviewRequest: 0, userPlaces: [], visitedPlaces: [], onFilterChange: noop, onSelectPlace: noop, isOpen: true,
   onToggleOpen: noop, onSearchPlaces: async () => [], onCreatePlace: noop, onDeletePlace: noop, onEditPlace: noop, storageHealthy: true,
-  onAddToRoute: noop, routePlaces: [], onOpenPlanner: noop, onOpenFootprints: noop, onOpenSearch: noop, ...patch,
+  onAddToRoute: noop, routePlaces: [], onOpenPlanner: noop, onOpenSearch: noop, ...patch,
 } as any)} /></ToastProvider>);
 
 it("offers no user-made guide collections anywhere in the interface", () => {
@@ -27,7 +27,7 @@ it("falls back to all saved places when a leftover guide filter is active", () =
   const place = {...initialUserPlaces.find(p => p.city === "深圳")!, isSaved: true};
   const html = renderSidebar({activeFilter: {kind: "customGuide", value: "旧指南", label: "旧指南"}, userPlaces: [place]});
   expect(html).not.toContain("旧指南");
-  expect(html).toContain('aria-label="行程与地点"');
+  expect(html).toContain('aria-label="工作区与地点"');
 });
 it("still lists a stored place that carries old guide membership", () => {
   const place = {...initialUserPlaces.find(p => p.city === "深圳")!, isSaved: true, customGuideNames: ["旧指南"]};

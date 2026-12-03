@@ -8,24 +8,46 @@ import type { CalendarEntry } from "../lib/calendarEvents";
 import { ChevronLeft, MapPin, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CityName, Place } from "../types/place";
+import { systemPlaces } from "../data/systemPlaces";
+import { localDay, matchIntentPlaces } from "../lib/quickIntent";
 import {
-  localDay,
-  parseQuickIntent,
-  matchIntentPlaces,
-  changedIntentFields,
-} from "../lib/quickIntent";
+
+
+
+  parseIntakeWithFallback,
+  resolveIntakeModel,
+} from "../lib/intakeModel";
+import {
+  buildIntakeSchedules,
+  draftIntakeItems,
+  intakeEndDate,
+  intakeSessionId,
+  pendingLabels,
+  readIntakeDrafts,
+  readSavedIntakeSessions,
+  readyIntakeItems,
+  rememberIntakeSession,
+  writeIntakeDrafts,
+  type IntakeItem,
+  type IntakePendingField,
+} from "../lib/smartIntake";
 import { routeCandidates } from "../lib/routeInteractions";
 import { usePanelFocus } from "../lib/usePanelFocus";
 
+export type ScheduleView = "agenda" | "sources" | "import" | "compose" | "intake";
+
 export function ScheduleAssistant({
+  entry = "agenda", onEntryConsumed,
   open,
-  calendarEvents = [], onCalendarChange, onCalendarRemove, googleCalendar, gmailAccount,
+  calendarEvents = [], onCalendarChange, onCalendarImport, onCalendarRemove, googleCalendar, gmailAccount, onGoogleSignIn, onReturnToAccount,
   activeCity,
   places,
   contextPlaces,
   onClose,
   backLabel,
   onCreateSchedule,
+  onCreateSchedules,
+  owner = "",
   onSearchPlaces,
   onSelectPlace,
   onDeletePlace,
@@ -34,10 +56,15 @@ export function ScheduleAssistant({
   onEditSchedule,
 }: {
   open: boolean;
+  entry?: ScheduleView;
+  onEntryConsumed?: () => void;
   calendarEvents?:CalendarEntry[];
   googleCalendar?:GoogleCalendarState;
   gmailAccount?: string;
+  onReturnToAccount?: () => void;
+  onGoogleSignIn?: () => Promise<unknown>;
   onCalendarChange?:(events:CalendarEntry[])=>void;
+  onCalendarImport?: (events: CalendarEntry[]) => {added: number; updated: number; duplicates: number};
   onCalendarRemove?:(id:string)=>void;
   activeCity: CityName;
   places: Place[];
@@ -45,6 +72,8 @@ export function ScheduleAssistant({
   onClose: () => void;
   backLabel: string;
   onCreateSchedule: (place: Place) => void;
+  onCreateSchedules?: (places: Place[]) => void;
+  owner?: string;
   onSearchPlaces: (keyword: string) => Promise<Place[]>;
   onSelectPlace: (place: Place) => void;
   onDeletePlace: (id: string) => void;
@@ -54,7 +83,7 @@ export function ScheduleAssistant({
 }) {
   const ref = usePanelFocus(open);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [view, setView] = useState<"agenda" | "sources" | "import" | "compose">("agenda");
+  const [view, setView] = useState<ScheduleView>(entry);
   const [notice, setNotice] = useState("");
   const [showPast, setShowPast] = useState(false);
   const screen = editSchedule ? "compose" : view;
@@ -64,9 +93,19 @@ export function ScheduleAssistant({
     requestAnimationFrame(() => {
       if (ref.current) ref.current.scrollTop = 0;
       if (next === "compose") document.getElementById("schedule-content")?.focus({ preventScroll: true });
+      else if (next === "intake") document.getElementById("intake-text")?.focus({ preventScroll: true });
       else heading.current?.focus({ preventScroll: true });
     });
   };
+  useEffect(() => {
+    if (!open) { setView("agenda"); return; }
+    if (entry === "agenda") return;
+    setView(entry);
+    if (entry === "compose") setDetailsOpen(true);
+    onEntryConsumed?.();
+    const frame = requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [open, entry, onEntryConsumed]);
   const back = () => {
     if (screen === "agenda") { onClose(); return; }
     if (editSchedule) onEditSchedule(null);
@@ -77,10 +116,8 @@ export function ScheduleAssistant({
   const [candidate, setCandidate] = useState<Place | null>(null);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [quickField, setQuickField] = useState<
-    "date" | "time" | "place" | null
-  >(null);
   const [content, setContent] = useState("");
   const [query, setQuery] = useState("");
   const [candidates, setCandidates] = useState<Place[]>([]);
@@ -89,6 +126,17 @@ export function ScheduleAssistant({
   const [searchError, setSearchError] = useState(false);
   const searchRef = useRef(onSearchPlaces);
   searchRef.current = onSearchPlaces;
+  const [intakeText, setIntakeText] = useState("");
+  const [intakeItems, setIntakeItems] = useState<IntakeItem[]>([]);
+  const [intakeWarnings, setIntakeWarnings] = useState<string[]>([]);
+  const [intakeProvider, setIntakeProvider] = useState<"" | "rule" | "fixture" | "model">("");
+  const [intakeParsing, setIntakeParsing] = useState(false);
+  const [intakeSession, setIntakeSession] = useState("");
+  const [intakeNotice, setIntakeNotice] = useState("");
+  const [savedIntakeSessions, setSavedIntakeSessions] = useState<string[]>(
+    () => readSavedIntakeSessions(owner),
+  );
+  const intakeSaving = useRef(false);
   const cityPlaces = useMemo(
     () =>
       places.filter(
@@ -97,41 +145,15 @@ export function ScheduleAssistant({
     [places, activeCity],
   );
   const schedules = places.filter((place) => place.tags.includes("日程助手"));
-  const intent = useMemo(() => parseQuickIntent(content), [content]);
-  const knownMatches = useMemo(
-    () => matchIntentPlaces(content, [...contextPlaces, ...places]),
-    [content, contextPlaces, places],
-  );
-  const inferredPlace = knownMatches.length === 1 ? knownMatches[0] : null;
   const selected =
-    candidate ??
-    cityPlaces.find((place) => place.id === placeId) ??
-    (!query.trim() ? inferredPlace : null);
-  const effectiveDate = date || intent.date || localDay();
-  const effectiveTime = time || intent.time || "";
-  const effectiveQuery = query.trim() || (!selected ? intent.placeQuery : "");
+    candidate ?? cityPlaces.find((place) => place.id === placeId) ?? null;
+  const effectiveDate = date || localDay();
+  const effectiveTime = time;
+  const effectiveQuery = query.trim();
   const visibleCandidates = candidateFor === effectiveQuery ? candidates : [];
-  const dateIssue =
-    !date && intent.warnings.some((message) => message.includes("日期"));
-  const timeIssue =
-    type === "todo" &&
-    !time &&
-    intent.warnings.some((message) => !message.includes("日期"));
   const reveal = (id: string) => {
-    const field =
-      id === "schedule-date"
-        ? "date"
-        : id === "schedule-time"
-          ? "time"
-          : "place";
-    setQuickField(field);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(
-          `quick-schedule-${field === "place" ? "search" : field}`,
-        )
-        ?.focus(),
-    );
+    setDetailsOpen(true);
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
   };
   const suggestedPlaces = routeCandidates(
     [
@@ -142,6 +164,118 @@ export function ScheduleAssistant({
     [],
     effectiveQuery,
   );
+  const intakePool = useMemo(() => {
+    const pool = [...systemPlaces, ...contextPlaces, ...places].filter(
+      (place) => !place.tags.includes("日程助手") && !/\bmock\b/i.test(place.name),
+    );
+    return pool.filter(
+      (place, index) => pool.findIndex((other) => other.id === place.id) === index,
+    );
+  }, [contextPlaces, places]);
+  const intakePlaceOptions = useMemo(() => {
+    const preferred = [
+      ...intakeItems.flatMap((item) => matchIntentPlaces(item.raw, intakePool)),
+      ...intakePool.filter((place) => place.city === activeCity),
+    ];
+    return preferred
+      .filter(
+        (place, index) =>
+          preferred.findIndex((other) => other.id === place.id) === index,
+      )
+      .slice(0, 80);
+  }, [intakeItems, intakePool, activeCity]);
+  const intakeReady = readyIntakeItems(intakeItems);
+  const updateIntakeItem = (id: string, patch: Partial<IntakeItem>) => {
+    setIntakeItems((items) =>
+      items.map((item) => {
+        if (item.id !== id) return item;
+        // Editing a time or date re-derives the cross-midnight end date.
+        const resetsEndDate = patch.date !== undefined || patch.time !== undefined || patch.endTime !== undefined;
+        const merged = { ...item, ...patch, ...(resetsEndDate ? { endDate: "" } : {}) };
+        const next = { ...merged, endDate: intakeEndDate(merged) };
+        const pending: IntakePendingField[] = [];
+        if (!next.date) pending.push("date");
+        if (!next.time) pending.push("time");
+        else if (!next.endTime) pending.push("end");
+        if (!next.placeId) pending.push("place");
+        return { ...next, pending };
+      }),
+    );
+  };
+  const runIntake = async () => {
+    if (!intakeText.trim() || intakeParsing) return;
+    setIntakeParsing(true);
+    setIntakeNotice("");
+    const now = new Date();
+    const model = resolveIntakeModel(owner);
+    const { result, usedFallback } = await parseIntakeWithFallback(
+      intakeText,
+      { now, places: intakePool, activeCity, idPrefix: `intake-${intakeSessionId(now)}`, owner },
+      model,
+    );
+    const kept = [...draftIntakeItems(intakeItems), ...readIntakeDrafts(owner)];
+    const merged = [...result.items];
+    for (const item of kept)
+      if (!merged.some((existing) => existing.id === item.id)) merged.push(item);
+    setIntakeItems(merged);
+    setIntakeWarnings(result.warnings);
+    setIntakeProvider(result.provider);
+    setIntakeSession(intakeSessionId(now));
+    if (usedFallback) setIntakeNotice("已提取能识别的信息，请核对时间和地点。");
+    else if (result.provider === "fixture") setIntakeNotice("正在查看示例安排。");
+    setIntakeParsing(false);
+  };
+  const removeIntakeItem = (id: string) =>
+    setIntakeItems((items) => items.filter((item) => item.id !== id));
+  const saveIntake = () => {
+    if (intakeSaving.current) return;
+    if (!intakeSession || savedIntakeSessions.includes(intakeSession)) return;
+    if (!intakeReady.length) return;
+    intakeSaving.current = true;
+    const created = buildIntakeSchedules(intakeItems, intakePool, {
+      sessionId: intakeSession,
+    });
+    if (created.length) {
+      if (onCreateSchedules) onCreateSchedules(created);
+      else created.forEach(onCreateSchedule);
+      rememberIntakeSession(owner, intakeSession);
+      setSavedIntakeSessions(readSavedIntakeSessions(owner));
+      const undated = created.filter((place) =>
+        place.tags.includes("时间待确认"),
+      ).length;
+      const drafts = draftIntakeItems(intakeItems);
+      writeIntakeDrafts(owner, drafts);
+      setIntakeItems(drafts);
+      setIntakeWarnings([]);
+      const summary = `已保存 ${created.length} 条安排${undated ? `，其中 ${undated} 条时间待确认` : ""}`;
+      if (drafts.length) {
+        setIntakeSession(intakeSessionId());
+        setIntakeNotice(`${summary}；${drafts.length} 条待确认草稿已保留`);
+        moveTo("intake");
+      } else {
+        setNotice(summary);
+        setIntakeText("");
+        setIntakeSession("");
+        moveTo("agenda");
+      }
+    }
+    intakeSaving.current = false;
+  };
+  const saveDrafts = () => {
+    const drafts = draftIntakeItems(intakeItems);
+    if (!drafts.length) return;
+    writeIntakeDrafts(owner, drafts);
+    setIntakeNotice(`已保存 ${drafts.length} 条待确认草稿，补全后可再确认`);
+    setNotice(`已保存 ${drafts.length} 条待确认草稿`);
+  };
+  useEffect(() => {
+    if (!open || view !== "intake" || intakeItems.length) return;
+    const drafts = readIntakeDrafts(owner);
+    if (!drafts.length) return;
+    setIntakeItems(drafts);
+    setIntakeSession(intakeSessionId());
+    setIntakeNotice(`已恢复 ${drafts.length} 条待确认草稿`);
+  }, [open, view, owner, intakeItems.length]);
   useEffect(() => {
     setCandidates([]);
     setSearchError(false);
@@ -178,15 +312,16 @@ export function ScheduleAssistant({
     candidate: Place | null;
     date: string;
     time: string;
+    endTime: string;
     content: string;
     query: string;
   } | null>(null);
   const editing = useRef(false);
-  const currentDraft = useRef({ type, placeId, candidate, date, time, content, query, cityPlaces });
-  currentDraft.current = { type, placeId, candidate, date, time, content, query, cityPlaces };
+  const currentDraft = useRef({ type, placeId, candidate, date, time, endTime, content, query, cityPlaces });
+  currentDraft.current = { type, placeId, candidate, date, time, endTime, content, query, cityPlaces };
   useLayoutEffect(() => {
     (
-      document.getElementById("schedule-content") as HTMLTextAreaElement | null
+      document.getElementById("schedule-content") as HTMLInputElement | null
     )?.setCustomValidity("");
     if (!editSchedule) {
       if (editing.current && newDraft.current) {
@@ -196,6 +331,7 @@ export function ScheduleAssistant({
         setCandidate(previous.candidate);
         setDate(previous.date);
         setTime(previous.time);
+        setEndTime(previous.endTime);
         setContent(previous.content);
         setQuery(previous.query);
       }
@@ -215,6 +351,7 @@ export function ScheduleAssistant({
     const [d, t] = editSchedule.distanceText.split(" ");
     if (d) setDate(d);
     setTime(t ?? "");
+    setEndTime(editSchedule.schedule?.endTime ?? "");
     setContent(
       editSchedule.reason.split(" · ").slice(2).join(" · ") ||
         editSchedule.reason,
@@ -237,9 +374,10 @@ export function ScheduleAssistant({
     >
       <div className="schedule-intro panel-heading">
         <button type="button" className="icon-button" aria-label={screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程"} onClick={back}><ChevronLeft size={17} aria-hidden="true" /></button>
-        <h1 ref={heading} tabIndex={-1}>{screen === "compose" ? editSchedule ? "编辑安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "日历来源" : "日程"}</h1>
+        <h1 ref={heading} tabIndex={-1}>{screen === "compose" ? editSchedule ? "编辑安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "日历来源" : screen === "intake" ? "智能录入" : "日程"}</h1>
         {screen === "agenda" && <>
           {(googleCalendar || onCalendarChange || gmailAccount) && <button type="button" className="text-action" onClick={() => moveTo("sources")}>来源</button>}
+          <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("intake"); }}>智能录入</button>
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("compose"); }}><Plus size={15} aria-hidden="true" />新建</button>
         </>}
       </div>
@@ -251,16 +389,118 @@ export function ScheduleAssistant({
           onToggleCompleted={place => onUpdateSchedule({ ...place, status: place.status === "visited" ? "want_to_go" : "visited" })} />
       </>}
       {screen === "sources" && <div className="schedule-sources">
-        {googleCalendar && <GoogleCalendarConnection connection={googleCalendar} />}
-        {gmailAccount && <GmailRailOrders email={gmailAccount} events={calendarEvents} />}
-        {onCalendarChange && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入 .ics 文件</button>}
+        {googleCalendar && <GoogleCalendarConnection connection={googleCalendar} demo={owner.startsWith("demo:")} />}
+        {onReturnToAccount ? <section aria-label="账号来源">
+          <strong>当前查看本机空间</strong>
+          <p className="field-help">此处只显示本机空间的日历。账号的日历和 Gmail 订单保存在账号空间。</p>
+          <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>
+        </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}
+        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
       </div>}
-      {screen === "import" && onCalendarChange && <CalendarImport onChange={onCalendarChange} onDone={imported => {
+      {screen === "import" && onCalendarImport && <CalendarImport existing={calendarEvents} onImport={onCalendarImport} onDone={(imported, summary) => {
         const today = localDay();
         setShowPast(imported.every(event => calendarEventIsPast(event, today)));
-        setNotice(`已导入 ${imported.length} 条日程`);
+        setNotice(summary);
         moveTo("agenda");
       }} />}
+      {screen === "intake" && <div className="intake-panel">
+        <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
+        <p className="intake-sub">确认识别结果后再保存到日程。</p>
+        <textarea
+          id="intake-text"
+          rows={4}
+          value={intakeText}
+          onChange={(event) => setIntakeText(event.target.value)}
+          placeholder="例如：明天下午三点去海上世界见客户，后天上午十点去深圳湾开会"
+        />
+        <div className="intake-actions">
+          <button type="button" className="primary-action" onClick={runIntake} disabled={!intakeText.trim() || intakeParsing}>
+            {intakeParsing ? "解析中…" : "解析安排"}
+          </button>
+          <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("compose"); }}>改用手动录入</button>
+        </div>
+        {intakeNotice && <p className="field-help" role="status">{intakeNotice}</p>}
+        {intakeWarnings.length > 0 && (
+          <ul className="field-help" aria-label="解析提示">
+            {intakeWarnings.map((warning) => <li key={warning}>{warning}</li>)}
+          </ul>
+        )}
+        {intakeItems.length === 0 && intakeProvider !== "" ? (
+          <p className="field-help" role="status">未识别到安排，请补充日期、时间或地点后重试，或改用手动录入。</p>
+        ) : null}
+        {intakeItems.length > 0 && <>
+          <p className="field-help">识别到 {intakeItems.length} 条安排。</p>
+          <ul className="intake-preview">
+            {intakeItems.map((item, index) => (
+              <li className="intake-item" key={item.id} data-pending={item.pending.length > 0 || undefined}>
+                <div className="intake-item-head">
+                  <strong>#{index + 1}</strong>
+                  <input
+                    aria-label={`第 ${index + 1} 条安排名称`}
+                    value={item.title}
+                    onChange={(event) => updateIntakeItem(item.id, { title: event.target.value })}
+                  />
+                  <button type="button" className="text-action" onClick={() => removeIntakeItem(item.id)}>移除</button>
+                </div>
+                <div className="intake-fields">
+                  <label>日期
+                    <input type="date" value={item.date} onChange={(event) => updateIntakeItem(item.id, { date: event.target.value })} />
+                  </label>
+                  <label>时间
+                    <input type="time" value={item.time} onChange={(event) => updateIntakeItem(item.id, { time: event.target.value })} />
+                  </label>
+                  <label>结束{item.endDate && item.endDate !== item.date ? "（次日）" : ""}
+                    <input type="time" value={item.endTime} onChange={(event) => updateIntakeItem(item.id, { endTime: event.target.value })} />
+                  </label>
+                  <label className="intake-place">地点
+                    <select value={item.placeId} onChange={(event) => updateIntakeItem(item.id, { placeId: event.target.value })}>
+                      <option value="">待确认地点</option>
+                      {item.placeId && !intakePlaceOptions.some((place) => place.id === item.placeId) && (
+                        <option value={item.placeId}>已选地点</option>
+                      )}
+                      {intakePlaceOptions.map((place) => (
+                        <option key={place.id} value={place.id}>{place.name} · {place.city}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {item.pending.length > 0 && (
+                  <p className="field-help">待确认：{pendingLabels(item).join("、")}</p>
+                )}
+                {item.endDate && item.endDate !== item.date && (
+                  <p className="field-help">跨日：{item.endDate} {item.endTime}（北京时间），保存为一条安排</p>
+                )}
+                <p className="field-help">北京时间</p>
+                {item.raw && <p className="field-help">原文：{item.raw}</p>}
+              </li>
+            ))}
+          </ul>
+          <p className="field-help">
+            将保存 {intakeReady.length} 条
+            {intakeItems.length - intakeReady.length > 0
+              ? `；${intakeItems.length - intakeReady.length} 条待确认草稿会保留在本机`
+              : ""}
+            。
+          </p>
+          <button
+            type="button"
+            className="primary-action"
+            onClick={saveIntake}
+            disabled={
+              intakeReady.length === 0 ||
+              !intakeSession ||
+              savedIntakeSessions.includes(intakeSession)
+            }
+          >
+            确认保存 {intakeReady.length} 条
+          </button>
+          {intakeReady.length === 0 && (
+            <button type="button" className="text-action" onClick={saveDrafts}>
+              保存 {intakeItems.length} 条待确认草稿
+            </button>
+          )}
+        </>}
+      </div>}
       {composingSchedule && <form
         className="workspace-form quick-schedule-form"
         onSubmit={(event) => {
@@ -268,7 +508,7 @@ export function ScheduleAssistant({
           if (!content.trim()) {
             const field = document.getElementById(
               "schedule-content",
-            ) as HTMLTextAreaElement | null;
+            ) as HTMLInputElement | null;
             field?.setCustomValidity("写下要安排的事即可");
             field?.reportValidity();
             return;
@@ -277,11 +517,16 @@ export function ScheduleAssistant({
             reveal(cityPlaces.length ? "schedule-place" : "schedule-search");
             return;
           }
-          if (dateIssue || timeIssue || (type === "todo" && !effectiveTime)) {
-            reveal(dateIssue ? "schedule-date" : "schedule-time");
+          if (type === "todo" && !effectiveTime) {
+            reveal("schedule-time");
             return;
           }
           const scheduleTime = `${effectiveDate}${effectiveTime ? " " + effectiveTime : ""}`;
+          const endDate = intakeEndDate({ date: effectiveDate, time: effectiveTime, endTime, endDate: "" });
+          const carried = editSchedule?.tags.includes("智能录入") ? ["智能录入"] : [];
+          const pendingTags = effectiveTime
+            ? (endTime ? [] : ["结束时间待确认"])
+            : ["时间待确认"];
           const next: Place = {
             ...selected,
             id: editSchedule?.id ?? `schedule-${Date.now()}-${selected.id}`,
@@ -289,11 +534,17 @@ export function ScheduleAssistant({
             source: "manual",
             category: "custom",
             guideCategories: ["custom"],
-            tags: ["日程助手", type === "todo" ? "待办事项" : "备忘录"],
+            tags: ["日程助手", type === "todo" ? "待办事项" : "备忘录", ...carried, ...pendingTags],
             reason: `${type === "todo" ? "待办事项" : "备忘录"} · ${scheduleTime} · ${content.trim()}`,
             description: `关联地点：${selected.name}`,
             status: editSchedule?.status ?? "want_to_go",
             isSaved: true,
+            schedule: {
+              startTime: effectiveTime,
+              endTime: effectiveTime ? endTime : "",
+              ...(endDate ? { endDate } : {}),
+              timezone: editSchedule?.schedule?.timezone ?? "Asia/Shanghai",
+            },
             distanceText: scheduleTime,
           };
           if (editSchedule) onUpdateSchedule(next);
@@ -304,132 +555,29 @@ export function ScheduleAssistant({
           setCandidate(null);
           setQuery("");
           setDetailsOpen(false);
-          setQuickField(null);
           if (!editSchedule) {
             setDate("");
             setTime("");
+            setEndTime("");
           }
           setNotice(editSchedule ? "已保存修改" : "");
           setShowPast(effectiveDate < localDay());
           moveTo("agenda");
         }}
       >
-        <label className="sr-only" htmlFor="schedule-content">写下你的安排</label>
-        <textarea
+        <label htmlFor="schedule-content">安排名称</label>
+        <input
           id="schedule-content"
+          type="text"
           required
-          rows={2}
           value={content}
           onChange={(event) => {
             event.currentTarget.setCustomValidity("");
-            const next = event.target.value;
-            const changed = changedIntentFields(content, next);
-            if (changed.date) setDate("");
-            if (changed.time) setTime("");
-            const parsedNext = parseQuickIntent(next);
-            if (
-              (quickField === "time" && parsedNext.time) ||
-              (quickField === "date" && parsedNext.date)
-            )
-              setQuickField(null);
-            const nextPlaces = matchIntentPlaces(next, [
-              ...contextPlaces,
-              ...places,
-            ]);
-            if (
-              changed.place ||
-              nextPlaces.map((place) => place.city + place.name).join("|") !==
-                knownMatches.map((place) => place.city + place.name).join("|")
-            ) {
-              setPlaceId("");
-              setCandidate(null);
-              setQuery("");
-            }
-            if (quickField === "place" && nextPlaces.length === 1)
-              setQuickField(null);
-            setContent(next);
+            setContent(event.target.value);
           }}
-          placeholder="明天下午三点去海上世界见客户"
+          placeholder="例如：客户拜访"
         />
-        {(content.trim() || editSchedule) && (
-          <div className="intent-preview" aria-label="本条安排的信息">
-            <button type="button" onClick={() => reveal("schedule-date")}>
-              {dateIssue
-                ? "确认日期"
-                : effectiveDate === localDay()
-                  ? "今天"
-                  : effectiveDate}
-            </button>
-            <button type="button" onClick={() => reveal("schedule-time")}>
-              {timeIssue
-                ? "确认时间"
-                : effectiveTime || (type === "memo" ? "时间不限" : "补充时间")}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                reveal(cityPlaces.length ? "schedule-place" : "schedule-search")
-              }
-            >
-              <MapPin size={13} />
-              {selected?.name ??
-                (knownMatches.length > 1 ? "选择本条地点" : "补充地点")}
-            </button>
-          </div>
-        )}
-        {content.trim() && (dateIssue || timeIssue) && (
-          <p className="field-help" role="status">
-            {intent.warnings.join("；")}
-          </p>
-        )}
-        {quickField === "date" && (
-          <label htmlFor="quick-schedule-date">
-            确认日期
-            <input
-              id="quick-schedule-date"
-              type="date"
-              value={effectiveDate}
-              onChange={(event) => setDate(event.target.value)}
-            />
-          </label>
-        )}
-        {quickField === "date" && dateIssue && (
-          <button
-            type="button"
-            className="text-action"
-            onClick={() => setDate(effectiveDate)}
-          >
-            使用{effectiveDate}
-          </button>
-        )}
-        {quickField === "time" && (
-          <label htmlFor="quick-schedule-time">
-            这条安排几点开始？
-            <input
-              id="quick-schedule-time"
-              type="time"
-              value={effectiveTime}
-              onChange={(event) => setTime(event.target.value)}
-            />
-          </label>
-        )}
-        {quickField === "place" && (
-          <label htmlFor="quick-schedule-search">
-            选择或搜索地点
-            <input
-              id="quick-schedule-search"
-              value={query}
-              placeholder="输入名称，或点选下方地点"
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setPlaceId("");
-                setCandidate(null);
-              }}
-            />
-          </label>
-        )}
-        {((effectiveQuery.length >= 2 && !selected) ||
-          quickField === "place") && (
+        {effectiveQuery.length >= 2 && !selected && (
           <div className="schedule-candidates" aria-label="日程地点搜索结果">
             <p className="field-help" role="status">
               {searching
@@ -448,7 +596,6 @@ export function ScheduleAssistant({
                   setCandidate(place);
                   setPlaceId("");
                   setQuery("");
-                  setQuickField(null);
                 }}
               >
                 <MapPin size={15} />
@@ -463,19 +610,52 @@ export function ScheduleAssistant({
         <button className="primary-action" disabled={!content.trim()}>
           {content.trim() && !selected
             ? "选择地点"
-            : content.trim() &&
-                (dateIssue || timeIssue || (type === "todo" && !effectiveTime))
+            : content.trim() && type === "todo" && !effectiveTime
               ? "补充时间信息"
               : editSchedule
                 ? "保存修改"
                 : "保存安排"}
         </button>
+        {!editSchedule && type === "todo" && content.trim() && !selected && (
+          <button type="button" className="text-action" onClick={() => {
+            const current = readIntakeDrafts(owner);
+            const combined = [...new Map([...current, ...draftIntakeItems(intakeItems)].map(item => [item.id, item])).values()];
+            if (combined.length >= 50) {
+              setNotice("已保存 50 条草稿，请先处理已有草稿。");
+              return;
+            }
+            const title = content.trim();
+            const session = intakeSessionId();
+            const draft: IntakeItem = {
+              id: `manual-${session}`, raw: title, title, origin: "manual",
+              date: effectiveDate, time: effectiveTime, endTime,
+              endDate: intakeEndDate({ date: effectiveDate, time: effectiveTime, endTime, endDate: "" }),
+              timezone: "Asia/Shanghai", placeQuery: effectiveQuery, placeId: "",
+              pending: ["place", ...(!effectiveTime ? ["time" as const] : endTime ? [] : ["end" as const])],
+              warnings: [],
+            };
+            const drafts = [...combined, draft];
+            writeIntakeDrafts(owner, drafts);
+            setIntakeItems(drafts);
+            setIntakeSession(session);
+            setIntakeNotice(readIntakeDrafts(owner).some(item => item.id === draft.id)
+              ? "已保存草稿。补充地点后可确认安排。"
+              : "本机无法保存草稿。这条安排仅保留在当前页面。");
+            setContent("");
+            setDate("");
+            setTime("");
+            setEndTime("");
+            setQuery("");
+            setDetailsOpen(false);
+            moveTo("intake");
+          }}>先保存草稿</button>
+        )}
         <details
           className="smart-options"
           open={detailsOpen}
           onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
         >
-          <summary>修改地点、日期或类型</summary>
+          <summary>地点、日期和时间</summary>
           <div className="smart-options-body">
             {cityPlaces.length > 0 && (
               <label htmlFor="schedule-place">
@@ -535,16 +715,17 @@ export function ScheduleAssistant({
                   onChange={(event) => setTime(event.target.value)}
                 />
               </label>
+              <label htmlFor="schedule-end-time">
+                结束（选填）
+                <input
+                  id="schedule-end-time"
+                  type="time"
+                  value={endTime}
+                  onChange={(event) => setEndTime(event.target.value)}
+                />
+              </label>
             </div>
-            {dateIssue && (
-              <button
-                type="button"
-                className="text-action"
-                onClick={() => setDate(effectiveDate)}
-              >
-                使用{effectiveDate}
-              </button>
-            )}
+            <p className="field-help">时区：Asia/Shanghai（北京时间）</p>
             <fieldset>
               <legend>类型</legend>
               <div className="segmented-control">

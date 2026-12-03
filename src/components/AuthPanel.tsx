@@ -1,7 +1,9 @@
 import { userFacingError } from "../lib/userFacingError";
 import { Check, FolderOpen, LogOut, X } from "lucide-react";
-import { useMemo, useState, useRef } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { createUser, guestUser, type AppUser } from "../lib/userStorage";
+import { isSchedule } from "../lib/placeIdentity";
+import type { Place } from "../types/place";
 import type { AccountState } from "../lib/account";
 import type { SyncState } from "../lib/workspaceSync";
 
@@ -11,6 +13,7 @@ import { openFootprintStore } from "../lib/footprintStore";
 import type { FootprintData } from "../lib/footprints";
 import { useToast } from "./Toast";
 import { usePanelFocus } from "../lib/usePanelFocus";
+import { deleteTrashEntry, emptyTrash, readTrash, restoreFromTrash, type TrashEntry } from "../lib/deletion";
 
 export function AuthPanel({
   user,
@@ -25,6 +28,9 @@ export function AuthPanel({
   onSignIn,
   onSignOut,
   onReturnToAccount,
+  onDemo,
+  onRestoreTrash,
+  onDeleteAccount,
 }: {
   accountStatus: AccountState["status"];
   accountEmail?: string;
@@ -33,6 +39,9 @@ export function AuthPanel({
   onSignIn: () => void;
   onSignOut: () => void;
   onReturnToAccount?: () => void;
+  onDemo?: () => void;
+  onRestoreTrash?: (place: TrashEntry["place"]) => void;
+  onDeleteAccount?: () => Promise<void>;
   user: AppUser;
   onLogin: (user: AppUser) => boolean | void;
   open: boolean;
@@ -43,7 +52,10 @@ export function AuthPanel({
   const [pending, setPending] = useState<WorkspaceBackup | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoreError, setRestoreError] = useState("");
+  const [trash, setTrash] = useState<TrashEntry[]>(() => readTrash(user.id));
+  const demoSpace = user.id.startsWith("demo:");
   const { addToast } = useToast();
+  useEffect(() => { if (open) setTrash(readTrash(user.id)); }, [open, user.id]);
   
   const ref = usePanelFocus(open);
   const spaces = useMemo(() => {
@@ -68,6 +80,9 @@ export function AuthPanel({
   }, [open, user]);
   
   if (!open) return null;
+  const backupPlaces = (pending?.records["whatto.userPlaces."] as Place[] | undefined) ?? [];
+  const backupSchedules = backupPlaces.filter(isSchedule).length;
+  const backupCalendar = (pending?.records["whatto.calendarEvents."] as unknown[] | undefined)?.length ?? 0;
   return (
     <section
       ref={ref}
@@ -88,12 +103,13 @@ export function AuthPanel({
         {accountStatus === "signed-in" ? <>
           <div className="account-identity"><strong>{accountEmail}</strong>{user.method === "google"
             ? SYNC_LABEL[syncState] && <small role="status">{SYNC_LABEL[syncState]}</small>
-            : <small>当前查看本机空间</small>}</div>
+            : <small>当前查看本机空间 · {user.method === "guest" ? "默认空间" : user.label}</small>}</div>
           {user.method !== "google" && onReturnToAccount && <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>}
           <button type="button" className="text-action account-sign-out" onClick={onSignOut}><LogOut size={15} />退出</button>
  </> : accountStatus === "loading" ? <p className="field-help" role="status">正在确认登录…</p> : <>
           <button type="button" className="primary-action" disabled={accountStatus === "unavailable"} onClick={onSignIn}>{accountStatus === "unavailable" ? "登录暂不可用" : "用 Google 登录"}</button>
-          <p className="field-help">登录后可跨设备恢复资料，并在日历来源中连接 Google 日历。</p>
+          {onDemo && <button type="button" className="secondary-action" onClick={() => { onDemo(); onClose(); }}>体验演示工作区</button>}
+          <p className="field-help">登录后可跨设备恢复资料，并在日历来源中连接 Google 日历。无需登录即可试用示例安排。</p>
         </>}
       </div>
       {user.method === "google" && syncState === "conflict" && onUseCloudVersion &&
@@ -102,7 +118,19 @@ export function AuthPanel({
             if (window.confirm("用云端版本替换本机修改？需要保留的内容请先导出。")) onUseCloudVersion();
           }}>使用云端版本</button>。
         </p>}
-      {spaces.some(space => space.method === "local") && <div className="space-list" aria-label="本机空间">
+      {accountStatus === "signed-in" && onDeleteAccount && <details className="workspace-backup account-danger">
+        <summary>永久删除账号</summary>
+        <p className="field-help">会立即停止外部同步，并删除在线工作区、已同步订单、连接凭证和登录会话，本机该账号的资料也会移除。备份文件不受影响。此操作不可恢复。</p>
+        <button type="button" className="secondary-action" disabled={busy} onClick={async () => {
+          const typed = window.prompt('永久删除账号不可恢复。请输入 DELETE 确认：');
+          if (typed !== "DELETE") return;
+          setBusy(true);
+          try { await onDeleteAccount(); addToast("账号与在线数据已删除", "success"); }
+          catch (error) { addToast(userFacingError(error, "账号删除未完成，请重试"), "error"); }
+          finally { setBusy(false); }
+        }}>永久删除此账号</button>
+      </details>}
+      {(user.method === "google" || spaces.some(space => space.method !== "google" && space.id !== "guest")) && <div className="space-list" aria-label="本机空间">
         {spaces.filter(space => space.method !== "google").map((space) => (
           <button
             key={space.id}
@@ -112,7 +140,7 @@ export function AuthPanel({
             }}
           >
             <FolderOpen size={17} />
-            <span>{space.id === "guest" ? "默认空间" : space.label}</span>
+            <span>{space.id === "guest" ? "本机默认空间" : space.label}</span>
             {space.id === user.id && (
               <>
                 <Check size={15} />
@@ -123,9 +151,9 @@ export function AuthPanel({
       </div>}
       <details className="workspace-backup">
         <summary>备份与迁移</summary>
-        <p className="field-help">可将地点、日程和足迹带到其他浏览器。恢复时创建独立空间。</p>
+        <p className="field-help">可将地点、日程和足迹带到其他浏览器。恢复时创建独立空间。{demoSpace ? " 示例安排无法导出。" : ""}</p>
         <div className="backup-actions">
-          <button className="secondary-action" disabled={busy} onClick={async () => {
+          <button className="secondary-action" disabled={busy || demoSpace} onClick={async () => {
             setBusy(true);
             try {
               const text = createWorkspaceBackup(user, await getFootprints());
@@ -145,7 +173,7 @@ export function AuthPanel({
         }} />
         {restoreError && <p className="inline-error" role="alert">{restoreError}</p>}
         {pending && <div className="backup-preview" role="status">
-          <p>恢复「{pending.name === "游客" ? "默认空间" : pending.name}」：{(pending.records["whatto.userPlaces."] as unknown[] | undefined)?.length ?? 0} 个地点与日程，{pending.footprints.tracks.length} 条轨迹，{pending.footprints.visits.length} 次到访。</p>
+          <p>恢复「{pending.name === "游客" ? "默认空间" : pending.name}」：{backupPlaces.length - backupSchedules} 个地点，{backupSchedules} 条手动安排，{backupCalendar} 条日历事件，{pending.footprints.tracks.length} 条轨迹，{pending.footprints.visits.length} 次到访。</p>
           <div className="backup-actions"><button className="primary-action" disabled={busy} onClick={async () => {
             setBusy(true); let rollback: (() => void) | undefined;
             const restored = createUser("local", (pending.name === "游客" ? "默认空间" : pending.name) + " 恢复 " + crypto.randomUUID().slice(0, 8));
@@ -159,7 +187,30 @@ export function AuthPanel({
           }}>恢复到新空间</button><button className="secondary-action" disabled={busy} onClick={() => setPending(null)}>取消</button></div>
         </div>}
       </details>
-      
+      {!!trash.length && <details className="workspace-backup">
+        <summary>最近删除（{trash.length}）</summary>
+        <p className="field-help">删除的地点与日程保留 30 天，期间不会出现在活动视图和路线中。到期后自动清除。</p>
+        <ul className="trash-list">{trash.map(entry => <li key={entry.place.id}>
+          <span><strong>{entry.place.name}</strong><small>删除于 {new Date(entry.deletedAt).toLocaleDateString("zh-CN")} · 保留至 {new Date(entry.purgeAt).toLocaleDateString("zh-CN")}</small></span>
+          <span>
+            <button type="button" className="text-action" onClick={() => {
+              const place = restoreFromTrash(user.id, entry.place.id);
+              if (!place) return;
+              onRestoreTrash?.(place);
+              setTrash(readTrash(user.id));
+            }}>恢复</button>
+            <button type="button" className="text-action" onClick={() => {
+              if (!window.confirm("永久删除后无法恢复，确定继续？")) return;
+              deleteTrashEntry(user.id, entry.place.id);
+              setTrash(readTrash(user.id));
+            }}>永久删除</button>
+          </span>
+        </li>)}</ul>
+        <div className="backup-actions"><button type="button" className="secondary-action" onClick={() => {
+          if (!window.confirm("清空最近删除？清空后无法恢复。")) return;
+          emptyTrash(user.id); setTrash([]);
+        }}>清空最近删除</button></div>
+      </details>}
       {accountStatus !== "signed-in" && <p className="field-help storage-note">资料保存在此浏览器，换设备前请导出备份。</p>}
     </section>
   );

@@ -45,6 +45,14 @@ export async function signOut(fetchImpl: FetchLike = fetch): Promise<void> {
   if (!response.ok && response.status !== 401) throw new Error("退出未完成");
 }
 
+/** Permanent account deletion: stops sync, removes workspace/orders/sessions and provider credentials. */
+export async function deleteAccount(fetchImpl: FetchLike = fetch): Promise<void> {
+  const response = await fetchImpl("/api/auth/delete-account", { method: "POST", credentials: "same-origin", headers: json,
+    body: JSON.stringify({ confirm: "DELETE", acknowledge: "permanent" }) });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error || "账号删除未完成，请重试");
+}
+
 export function accountUser(account: Pick<Account, "id" | "email">): AppUser {
   return { id: `google:${account.id}`, label: account.email, method: "google" };
 }
@@ -55,22 +63,25 @@ export function chooseActiveUser(state: { status: AccountState["status"]; accoun
   return localUser.method === "google" ? guestUser : localUser;
 }
 
-export function useAccount() {
-  const [state, setState] = useState<AccountState>({ status: "loading" });
+export function useAccount(enabled = true) {
+  const [state, setState] = useState<AccountState>({ status: enabled ? "loading" : "unavailable" });
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     const info = await fetchAccount();
     setState(!info.configured ? { status: "unavailable" } : info.signedIn && info.account ? { status: "signed-in", account: info.account } : { status: "guest" });
-  }, []);
+  }, [enabled]);
   useEffect(() => { void refresh(); }, [refresh]);
   const signIn = useCallback(async () => {
+    if (!enabled) return;
     const url = await startSignIn();
     if (!url) { setState({ status: "unavailable" }); return; }
     window.location.assign(url);
-  }, []);
+  }, [enabled]);
   const leave = useCallback(async () => {
+    if (!enabled) return;
     await signOut();
     setState({ status: "guest" });
-  }, []);
+  }, [enabled]);
   return { ...state, refresh, signIn, signOut: leave };
 }
 export type AccountController = ReturnType<typeof useAccount>;
