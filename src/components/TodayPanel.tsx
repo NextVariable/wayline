@@ -62,6 +62,10 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
   const fromEvent = new Map(segments.map(segment => [segment.pair.from.event.id, segment]));
   const ordered = [...stops.map(stop => ({id:stop.event.id,start:stop.event.start,stop})), ...otherEvents]
     .sort((a,b) => Date.parse(a.start)-Date.parse(b.start));
+  const featuredInbound = featuredId && featuredId === nextStopId
+    ? segments.find(item => item.pair.to.event.id === featuredId)
+    : undefined;
+  const featuredRouteOpen = Boolean(featuredInbound && focused === featuredInbound.pair.id);
   const featuredIndex = ordered.findIndex(entry => entry.id === featuredId);
   const previous = featuredIndex > 0 ? ordered.slice(0, featuredIndex) : [];
   const upcoming = previous.length ? ordered.slice(featuredIndex) : ordered;
@@ -71,9 +75,12 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
     const { event, place } = stop;
     const featured = event.id === featuredId;
     const next = event.id === nextStopId;
-    const inbound = next ? segments.find(item => item.pair.to.event.id === event.id) : undefined;
+    const inbound = next
+      ? featured ? featuredInbound : segments.find(item => item.pair.to.event.id === event.id)
+      : undefined;
     const plan = featured ? inbound?.plan : undefined;
-    const segment = fromEvent.get(event.id);
+    const outgoing = fromEvent.get(event.id);
+    const segment = outgoing && outgoing !== featuredInbound ? outgoing : undefined;
     const nav = next && !readDemoMode() ? destinationNavigation(place) : null;
     return (
       <Fragment key={event.id}>
@@ -89,14 +96,34 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
           selection={{ id:event.id, scope:"today", selected:selectedStopId === event.id, action:() => onSelectStop(stop) }}>
           {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
             target={nav.target} rel="noopener noreferrer" onClick={() => onNavigate?.(inbound?.pair.id ?? null, event.id, nav.target !== "_blank")}>导航 <span aria-hidden="true">↗</span></a>}
-          {plan && inbound && <button type="button" className="featured-commute text-action" onClick={() => onFocus(inbound.pair.id)}>
+          {plan && inbound && <button type="button" className="featured-commute text-action"
+            aria-expanded={featuredRouteOpen}
+            aria-controls={featuredRouteOpen ? "today-next-commute" : undefined}
+            onClick={() => {
+              onFocus(inbound.pair.id);
+              onCompare?.(featuredRouteOpen ? null : inbound.pair.id);
+            }}>
+            <span>比较交通</span>
+            <small>
             {plan.latestDeparture ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes} 分钟 · ${legClock(plan.latestDeparture)} 前出发${plan.reference ? "（参考）" : ""}`
               : plan.status === "overlap" ? "与上一项安排时间重叠"
               : plan.status === "stale" ? "路线已过期 · 查看路线"
               : "查看上一站到这里的路线"}
             {plan.status === "insufficient" && ` · 少 ${plan.shortBy} 分钟`}
+            </small>
           </button>}
         </TimelineRow>
+        {inbound && featuredRouteOpen && (
+          <li id="today-next-commute" className="timeline-item is-leg">
+            <span className="tl-time" aria-hidden="true" />
+            <span className="tl-rail" aria-hidden="true" />
+            <div className="tl-body">
+              <TodayLeg segment={inbound} loading={loading} now={now} focused inline
+                onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
+                onCompare={onCompare} onBufferChange={onBufferChange} onAccessChange={onAccessChange} />
+            </div>
+          </li>
+        )}
         {segment && (
           <li className="timeline-item is-leg">
             <span className="tl-time" aria-hidden="true" />
@@ -120,7 +147,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
         {onOpenSchedule && <button type="button" className="text-action" onClick={onOpenSchedule}>查看日程</button>}
       </div>
       {syncWarning && <p className="field-help" role="status">日历待同步，暂不判断能否准时</p>}
-      {previous.length > 0 && <details className="today-earlier" open={previous.some(entry => entry.id === selectedStopId || fromEvent.get(entry.id)?.pair.id === focused) || undefined}>
+      {previous.length > 0 && <details className="today-earlier" open={previous.some(entry => entry.id === selectedStopId || (fromEvent.get(entry.id) !== featuredInbound && fromEvent.get(entry.id)?.pair.id === focused)) || undefined}>
         <summary>较早安排 · {previous.length} 项</summary>
         <ol className="wayline-timeline today-timeline">{rows(previous)}</ol>
       </details>}
@@ -142,10 +169,11 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
   );
 }
 
-function TodayLeg({ segment, loading, focused, now, onChooseMode, onFocus, onRetry, onNavigate, onCompare, onBufferChange, onAccessChange }: {
+function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onFocus, onRetry, onNavigate, onCompare, onBufferChange, onAccessChange }: {
   segment: TodaySegment;
   loading: boolean;
   focused: boolean;
+  inline?: boolean;
   now: number;
   onChooseMode: Props["onChooseMode"];
   onFocus: Props["onFocus"];
@@ -167,6 +195,7 @@ function TodayLeg({ segment, loading, focused, now, onChooseMode, onFocus, onRet
       loading={loading && !result}
       failed={failed}
       focused={focused}
+      inline={inline}
       risk={risk}
       bufferOverride={bufferOverride}
       accessOverride={segment.accessOverride}

@@ -872,3 +872,14 @@
     bottom: auto;
   }
 }
+
+
+.today-workspace .featured-commute > span,
+.today-workspace .featured-commute > small {
+  display: block;
+}
+.today-workspace .featured-commute > small {
+  margin-top: 2px;
+  font-size: var(--font-secondary);
+  font-weight: 500;
+}

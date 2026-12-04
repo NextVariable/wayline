@@ -16,6 +16,7 @@ export interface RouteLegProps {
   loading?: boolean;
   failed?: boolean;
   focused?: boolean;
+  inline?: boolean;
   risk?: TravelRisk;
   options?: RouteLegOption[];
   bufferOverride?: number;
@@ -56,7 +57,7 @@ function riskLabel(status: Status, plan: LegAssessment): { text: string; tone?: 
  * 缓冲、余量、来源与时效都在展开后出现。
  */
 export function RouteLeg({
-  mode, minutes, plan, sameSpot, loading, failed, focused, risk, options,
+  mode, minutes, plan, sameSpot, loading, failed, focused, inline = false, risk, options,
   bufferOverride, accessOverride, onAccessChange, reminder, source, observedAt, plannedAt, onChooseMode, onRetry, onToggle, onBufferChange, navigation, onNavigate, note,
 }: RouteLegProps) {
   const [open, setOpen] = useState(Boolean(focused));
@@ -77,17 +78,18 @@ export function RouteLeg({
   const synthetic = Boolean(source?.includes("演示"));
   return (
     <div className={`route-leg${status === "insufficient" || status === "overlap" ? " is-late" : ""}`} data-status={sameSpot ? "same-spot" : status ?? (loading ? "loading" : failed ? "pending" : "idle")} aria-busy={loading}>
-      <div className="leg-head">
+      {!inline && <div className="leg-head">
         <button type="button" className="leg-summary" aria-expanded={open} onClick={toggle}>
           <span className="leg-primary">{primary}</span>
           {synthetic && <span className="leg-synthetic">示例</span>}
           {!failed && !loading && label.text && <span className="leg-state" data-tone={label.tone}>{label.text}</span>}
         </button>
         {failed && <button type="button" className="leg-retry" onClick={onRetry}>重试路线</button>}
-      </div>
-      {!reminder && plan?.latestDeparture && !sameSpot && <small className="leg-departure">建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</small>}
+      </div>}
+      {inline && failed && <button type="button" className="leg-retry" onClick={onRetry}>重试路线</button>}
+      {!inline && !reminder && plan?.latestDeparture && !sameSpot && <small className="leg-departure">建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</small>}
       {reminder && <p className="leg-reminder" role="status">{reminder}</p>}
-      {open && (
+      {(inline || open) && (
         <div className="leg-detail">
           {onChooseMode && (
             <div className="leg-modes" role="group" aria-label="切换交通方式">
