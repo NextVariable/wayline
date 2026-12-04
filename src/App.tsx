@@ -1,3 +1,4 @@
+import { isPublicPreview, previewClock } from "./lib/publicPreview";
 import { classifyLocation } from "./lib/calendarPlaces";
 import { isDesktopShowcase, isShowcase } from "./lib/spatialMedia";
 import { DateNavigator } from "./experience/DateNavigator";
@@ -213,12 +214,12 @@ export default function App() {
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [settingsOpen]);
-  const account = useAccount(!isShowcase);
-  const [localUser, setActiveUser] = useState<AppUser>(() => isShowcase ? DEMO_USER : loadActiveUser());
+  const account = useAccount(!isPublicPreview && !isShowcase);
+  const [localUser, setActiveUser] = useState<AppUser>(() => isPublicPreview || isShowcase ? DEMO_USER : loadActiveUser());
   const [showLocalSpace, setShowLocalSpace] = useState(false);
   const [demoBoot] = useState(() => {
     const active = readDemoMode();
-    const now = Date.now();
+    const now = isPublicPreview ? previewClock : Date.now();
     // 刷新后重新锚定演示日期，避免继续显示上次进入时的相对日程。
     if (active) resetDemo(now);
     return { active, now };
@@ -1445,8 +1446,9 @@ export default function App() {
     addToast("已返回账号空间，可以查看账号的日程和订单。", "info");
   };
   const enterDemoWorkspace = (fresh = false) => {
-    const now = Date.now();
+    const now = isPublicPreview ? previewClock : Date.now();
     if (fresh) resetDemo(now); else enterDemo(now);
+    if (fresh && isPublicPreview) { window.location.reload(); return; }
     setDemoNow(now);
     setDemoActive(true);
     setShowLocalSpace(false);
@@ -1462,6 +1464,7 @@ export default function App() {
     setSidebarOpen(true);
   };
   const leaveDemoWorkspace = () => {
+    if (isPublicPreview) return;
     exitDemo();
     if (isShowcase) { window.location.assign("/"); return; }
     setDemoActive(false);
@@ -1586,10 +1589,10 @@ export default function App() {
 
   const demoBannerNode = demoActive ? (
     <div className="demo-banner" role="status">
-      <span><strong>演示工作区</strong> 使用示例安排和路线。</span>
+      <span><strong>{isPublicPreview ? "公开交互原型" : "演示工作区"}</strong> {isPublicPreview ? "合成数据 · 路线估算 · 本地模拟解析" : "使用示例安排和路线。"}</span>
       <div className="demo-banner-actions">
         <button type="button" onClick={() => enterDemoWorkspace(true)}>重置演示</button>
-        <button type="button" onClick={leaveDemoWorkspace}>退出演示</button>
+        {!isPublicPreview && <button type="button" onClick={leaveDemoWorkspace}>退出演示</button>}
       </div>
     </div>
   ) : null;
@@ -1763,13 +1766,15 @@ export default function App() {
         onSearch={() => searchWorkspace ? showPlaces() : openSearchView()} searching={searchWorkspace}
         onAdd={() => openScheduleAt("compose")} asking={copilotOpen} assistantRef={mobileAssistant}
         onAsk={() => { setCopilotSeed(null); setCopilotOpen(open => !open); }}
-        loading={!!loadingWorkflow} settings={[
+        loading={!!loadingWorkflow} settings={isPublicPreview
+          ? [{ label:"重置演示", onSelect: () => enterDemoWorkspace(true) }]
+          : [
           { label: account.status === "signed-in" ? "账号与空间" : "登录与空间", onSelect: () => openAccountPage("account") },
           { label: "信息来源", onSelect: () => openScheduleAt("sources") },
           { label: "出行偏好", onSelect: () => openAccountPage("preferences") },
           { label: "数据与备份", onSelect: () => openAccountPage("backup") },
         ]}>
-        {demoActive && compactLayout && activeOverlay && (
+        {demoActive && !isPublicPreview && compactLayout && activeOverlay && (
           <button
             type="button"
             className="demo-exit-chip"
@@ -2418,7 +2423,7 @@ export default function App() {
           activeCity={unifiedWorkspace ? city.name : activeCity}
           key={`schedule-${activeUser.id}`}
           places={userPlaces}
-          contextPlaces={routePlaces}
+          contextPlaces={isPublicPreview ? [...routePlaces, ...calendarEvents.flatMap(event => event.place ? [event.place] : [])] : routePlaces}
           calendarEvents={calendarEvents}
           googleCalendar={googleCalendar}
           onGoogleSignIn={async () => {
@@ -2431,7 +2436,7 @@ export default function App() {
           onReturnToAccount={signedInUser && activeUser.method !== "google" && !demoActive ? returnToAccount : undefined}
           gmailAccount={activeUser.method === "google" && account.status === "signed-in" ? account.account.email : undefined}
           onCalendarChange={incoming=>commitCalendarEvents(mergeCalendarEntries(calendarCurrent.current.events,incoming))}
-          onCalendarImport={incoming => {
+          onCalendarImport={isPublicPreview ? undefined : incoming => {
             const current = calendarCurrent.current.events;
             const result = planCalendarImport(current, incoming);
             if (result.changes.length) commitCalendarEvents(mergeCalendarEntries(current, result.changes));

@@ -1,3 +1,4 @@
+import { isPublicPreview } from "../lib/publicPreview";
 import { Bookmark, Check, Building2, Footprints, TrainFront, Map, Satellite, CalendarDays, Ticket } from "lucide-react";
 import type { MapMode, SystemLayer } from "../types/place";
 
@@ -16,7 +17,7 @@ export function MapDisplayOptions({ mapMode, onMapModeChange, activeLayers, onTo
 }) {
   return <div className="map-display-options">
     <div className="map-style-choices" role="group" aria-label="底图">
-      {([{ id: "explore", label: "标准", icon: Map }, { id: "satellite", label: "卫星", icon: Satellite }] as const).map(({ id, label, icon: Icon }) =>
+      {([{ id: "explore", label: "标准", icon: Map }, { id: "satellite", label: "卫星", icon: Satellite }] as const).filter(option => !isPublicPreview || option.id === "explore").map(({ id, label, icon: Icon }) =>
         <button key={id} title={id === "explore" ? "每天 06:00 切换日间，18:00 切换夜间" : undefined} aria-pressed={mapMode === id} onClick={() => onMapModeChange(id)}>
           <Icon size={17} aria-hidden="true" /><span>{label}</span>
           {mapMode === id && <Check className="map-style-check" size={16} aria-hidden="true" />}

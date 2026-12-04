@@ -1,3 +1,4 @@
+import { isPublicPreview, previewClock } from "../lib/publicPreview";
 import { Field, SurfaceHeading } from "../experience/Controls";
 import type { GoogleCalendarState } from "../lib/useGoogleCalendar";
 import { CalendarImport } from "./CalendarImport";
@@ -220,7 +221,7 @@ export function ScheduleAssistant({
     if (!intakeText.trim() || intakeParsing) return;
     setIntakeParsing(true);
     setIntakeNotice("");
-    const now = new Date();
+    const now = isPublicPreview ? new Date(previewClock) : new Date();
     const model = resolveIntakeModel(owner);
     const { result, usedFallback } = await parseIntakeWithFallback(
       intakeText,
@@ -441,7 +442,7 @@ export function ScheduleAssistant({
       }} />}
       {screen === "intake" && <div className="intake-panel">
         <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
-        <p className="intake-sub">确认识别结果后再保存到日程。</p>
+        <p className="intake-sub">{isPublicPreview ? "本地规则模拟。确认识别结果后，可保存到本次演示。" : "确认识别结果后再保存到日程。"}</p>
         <textarea
           id="intake-text"
           rows={4}

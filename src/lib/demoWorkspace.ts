@@ -1,3 +1,4 @@
+import { isPublicPreview } from "./publicPreview";
 import { isShowcase } from "./spatialMedia";
 import { demoRoute } from "./demoRoute";
 import type { CalendarEntry, PlaceResolution } from "./calendarEvents";
@@ -13,7 +14,7 @@ import type { TodayLegPair, TravelMode } from "./todayMap";
 import type { BookingChange, RailOrder } from "./businessOrders";
 
 /** A local-only owner. Nothing here is ever written to a signed-in account. */
-export const DEMO_OWNER = isShowcase ? "demo:showcase" : "demo:wayline";
+export const DEMO_OWNER = isPublicPreview ? "demo:public" : isShowcase ? "demo:showcase" : "demo:wayline";
 export const DEMO_USER: AppUser = { id: DEMO_OWNER, label: "演示工作区", method: "local" };
 export const DEMO_HOME = "上海";
 import { setDemoFlag } from "./demoScope";
@@ -82,6 +83,10 @@ export function demoCalendarEntries(now = Date.now()): CalendarEntry[] {
     event({ id: "demo-d2-1", title: "项目复盘", day: dayAfter, start: "09:30", end: "10:30", location: "苏州中心", place: suzhouCenter }),
     event({ id: "demo-d2-2", title: "供应商会议", day: dayAfter, start: "11:00", end: "12:00", location: "苏州高新区管委会", place: suzhouHighTech }),
     event({ id: "demo-d2-3", title: "收尾沟通", day: dayAfter, start: "17:00", end: "18:00", location: "苏州中心", place: suzhouCenter }),
+    ...(isPublicPreview ? [
+      event({ id: "demo-past-1", title: "展前沟通", day: demoDay(-3, now), start: "13:00", end: "14:00", location: "苏州国际博览中心", place: expo }),
+      event({ id: "demo-past-2", title: "场地确认", day: demoDay(-2, now), start: "10:00", end: "11:00", location: "苏州文化艺术中心", place: culture }),
+    ] : []),
   ].sort((a, b) => a.start.localeCompare(b.start));
 }
 
@@ -98,7 +103,10 @@ export function createDemoMailbox(now = Date.now()): Mailbox {
   const changes: BookingChange[] = [
     { id: "demo-change-g7010", kind: "rail", state: "cancelled", observedAt: now - 30_000, from: "苏州", to: "上海", number: "G7010", start: at(dayAfter, "16:00") },
   ];
-  return { connected: true, lastSync: now - 60_000, orders, bookings: [], changes, singleSample: false };
+  const bookings: NonNullable<Mailbox["bookings"]> = isPublicPreview
+    ? [{ id:"demo-stay-suzhou", kind:"stay", city:"苏州", to:"苏州园区示例酒店", start:at(tomorrow,"15:00"), end:at(dayAfter,"12:00") }]
+    : [];
+  return { connected: true, lastSync: now - 60_000, orders, bookings, changes, singleSample: false };
 }
 
 /** Demo routes are estimates and cannot confirm that someone will be late. */

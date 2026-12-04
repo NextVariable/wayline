@@ -1,3 +1,4 @@
+import { isPublicPreview } from "../lib/publicPreview";
 import { mapPadding, onMapResize, useMapCameraIntent } from "../experience/mapCamera";
 import "leaflet/dist/leaflet.css"; // 备用地图样式
 
@@ -131,15 +132,17 @@ function FallbackLeafletMap({
     [city.lat, city.lng],
   );
 
-  const fallbackTileUrl =
-    mapMode === "satellite"
+  const fallbackTileUrl = isPublicPreview
+    ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    : mapMode === "satellite"
       ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
       : mode === "business"
         ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
         : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
 
-  const fallbackAttr =
-    mapMode === "satellite"
+  const fallbackAttr = isPublicPreview
+    ? '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
+    : mapMode === "satellite"
       ? "Esri World Imagery"
       : mode === "business"
         ? "&copy; OpenStreetMap &copy; CARTO"
@@ -210,14 +213,14 @@ function FallbackLeafletMap({
       {footprint && <FallbackFootprint footprint={footprint} />}
       <FallbackCurrentPosition position={myPosition} focus={locationFocus} />
       {!selectedPlace && !!scopeCities?.length && <FallbackCityScopeFit cities={scopeCities} focusNonce={focusNonce} />}
-      {!demo && <TileLayer
+      {(!demo || isPublicPreview) && <TileLayer
         key={`fallback-${mapMode}-${mode}`}
         attribution={fallbackAttr}
         url={fallbackTileUrl}
         noWrap
-        updateWhenIdle={false}
-        updateWhenZooming
-        keepBuffer={24}
+        updateWhenIdle={isPublicPreview}
+        updateWhenZooming={!isPublicPreview}
+        keepBuffer={isPublicPreview ? 2 : 24}
         updateInterval={80}
       />}
       {places.map((place) => (
@@ -1284,7 +1287,7 @@ export function MapView({
         </div>
       )}
 
-      {demo && <div className="map-error-note" role="status">示意地图 · 示例路线</div>}
+      {demo && <div className="map-error-note" role="status">{isPublicPreview ? "示例路线 · 非实时导航" : "示意地图 · 示例路线"}</div>}
       {/* 高德加载失败提示 */}
       {mapError && !demo && (
         <div className="map-error-note" role="status">
