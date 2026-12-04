@@ -97,6 +97,7 @@ it("replays the public three-day itinerary with both hotel nights, commutes and 
   expect(bookings.find(order => order.number === "G7312")).toMatchObject({ state: "changed", replacementId: "demo-public-return" });
   expect(bookings.find(order => order.number === "G7316")?.state).not.toBe("changed");
   const commutes = trip.segments.flatMap(segment => segment.kind === "commute" ? [segment.pair] : []);
+  expect(commutes.some(pair => pair.from.place.name === "苏州站" && pair.to.place.name === "园区示例酒店")).toBe(true);
   expect(commutes.some(pair => pair.from.place.name === "园区示例酒店" && pair.to.place.name === "苏州高新区管委会")).toBe(true);
   expect(commutes.some(pair => pair.to.place.name === "苏州北站")).toBe(true);
   expect(events.find(event => event.id === "demo-public-venue")?.placeResolution?.status).toBe("ambiguous");

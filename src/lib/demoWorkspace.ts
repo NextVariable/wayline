@@ -93,7 +93,7 @@ export function demoCalendarEntries(now = Date.now(), publicPreview = isPublicPr
 function publicCalendarEntries(now: number): CalendarEntry[] {
   const [first, second, third] = [0, 1, 2].map(offset => demoDay(offset, now));
   const rows = [
-    event({ id:"demo-public-arrival", title:"G7302 上海→苏州", day:first, start:"07:40", end:"08:25", location:"上海站", place:shanghaiStation }),
+    event({ id:"demo-public-arrival", title:"G7302 抵达苏州", day:first, start:"08:25", end:"08:30", location:suzhouStation.name, place:suzhouStation }),
     event({ id:"demo-public-bags", title:"到酒店寄存行李", day:first, start:"08:55", end:"09:10", location:demoHotel.name, place:demoHotel }),
     event({ id:"demo-public-open", title:"布展与设备交接", day:first, start:"09:35", end:"10:15", location:expo.name, place:expo }),
     event({ id:"demo-public-client", title:"客户演示前对接", day:first, start:"10:40", end:"11:15", location:culture.name, place:culture }),
