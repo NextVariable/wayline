@@ -18,8 +18,9 @@ await copyFile(new URL("../public/favicon.svg", import.meta.url), new URL("favic
 await check(root.pathname);
 
 await writeFile(new URL("404.html", root), '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>页面未找到 · Wayline</title><p>页面未找到。<a href="/">返回 Wayline 公开演示</a></p></html>');
+const amapVectorTileOrigins = [1, 2, 3, 4, 5].map(shard => `https://jsapi-data${shard}.amap.com`).join(" ");
 await writeFile(new URL("_headers", root), `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self' https://webapi.amap.com https://a.amap.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amap.com https://*.is.autonavi.com; font-src 'self' data: https://webapi.amap.com https://a.amap.com; connect-src 'self' https://webapi.amap.com https://vdata.amap.com https://*.is.autonavi.com; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://webapi.amap.com https://a.amap.com https://jsapi-service.amap.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amap.com https://*.is.autonavi.com; font-src 'self' data: https://webapi.amap.com https://a.amap.com; connect-src 'self' https://webapi.amap.com https://vdata.amap.com https://jsapi.amap.com https://custyle.amap.com ${amapVectorTileOrigins} https://*.is.autonavi.com; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
   X-Content-Type-Options: nosniff
