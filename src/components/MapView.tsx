@@ -499,7 +499,6 @@ function FallbackOverviewFit({
           paddingTopLeft: [padding.left, padding.top],
           paddingBottomRight: [padding.right, padding.bottom],
           maxZoom: 14,
-          animate: isPublicPreview ? false : undefined,
         },
       );
     };
