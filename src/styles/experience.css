@@ -866,5 +866,10 @@
 }
 @media (max-width: 700px) {
   .public-preview-label { top: auto; right: 12px; bottom: calc(var(--v2-bottom, 52px) + 5px); }
+  [data-public-preview][data-workspace="map"] > .public-preview-label {
+    top: 132px;
+    right: 6px;
+    bottom: auto;
+  }
   [data-public-preview] .leaflet-bottom.leaflet-right { top: 108px; bottom: auto; }
 }
