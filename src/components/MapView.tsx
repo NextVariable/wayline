@@ -1,4 +1,4 @@
-import { isPublicPreview } from "../lib/publicPreview";
+import { isPublicPreview, readPublicMapKey } from "../lib/publicPreview";
 import { mapPadding, onMapResize, useMapCameraIntent } from "../experience/mapCamera";
 import "leaflet/dist/leaflet.css"; // 备用地图样式
 
@@ -132,17 +132,15 @@ function FallbackLeafletMap({
     [city.lat, city.lng],
   );
 
-  const fallbackTileUrl = isPublicPreview
-    ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-    : mapMode === "satellite"
+  const fallbackTileUrl =
+    mapMode === "satellite"
       ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
       : mode === "business"
         ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
         : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
 
-  const fallbackAttr = isPublicPreview
-    ? '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
-    : mapMode === "satellite"
+  const fallbackAttr =
+    mapMode === "satellite"
       ? "Esri World Imagery"
       : mode === "business"
         ? "&copy; OpenStreetMap &copy; CARTO"
@@ -159,9 +157,6 @@ function FallbackLeafletMap({
       maxBounds={worldBounds}
       maxBoundsViscosity={1}
       preferCanvas
-      zoomAnimation={!isPublicPreview}
-      markerZoomAnimation={!isPublicPreview}
-      fadeAnimation={!isPublicPreview}
       zoomControl={false}
       scrollWheelZoom
       className={demo ? "h-full w-full demo-map-grid" : "h-full w-full"}
@@ -191,7 +186,7 @@ function FallbackLeafletMap({
           key={route.id}
           positions={route.points.map(roadToLeaflet)}
           pathOptions={{ color: routeColor(route.late, route.id === todayFocus, mode === "business"),
-            weight: route.id === todayFocus ? 5 : 3, opacity: todayFocus && route.id !== todayFocus ? 0.32 : 0.92, dashArray: isPublicPreview ? "6 7" : undefined, className: "today-map-route" }}
+            weight: route.id === todayFocus ? 5 : 3, opacity: todayFocus && route.id !== todayFocus ? 0.32 : 0.92, className: "today-map-route" }}
         />
       ))}
       <FallbackTodayFocus route={todayRoutes?.find(route => route.id === todayFocus)} />
@@ -216,14 +211,14 @@ function FallbackLeafletMap({
       {footprint && <FallbackFootprint footprint={footprint} />}
       <FallbackCurrentPosition position={myPosition} focus={locationFocus} />
       {!selectedPlace && !!scopeCities?.length && <FallbackCityScopeFit cities={scopeCities} focusNonce={focusNonce} />}
-      {(!demo || isPublicPreview) && <TileLayer
+      {!demo && <TileLayer
         key={`fallback-${mapMode}-${mode}`}
         attribution={fallbackAttr}
         url={fallbackTileUrl}
         noWrap
-        updateWhenIdle={isPublicPreview}
-        updateWhenZooming={!isPublicPreview}
-        keepBuffer={isPublicPreview ? 2 : 24}
+        updateWhenIdle={false}
+        updateWhenZooming
+        keepBuffer={24}
         updateInterval={80}
       />}
       {places.map((place) => (
@@ -252,7 +247,7 @@ function FallbackTodayFocus({ route }: { route?: TodayRouteLine }) {
     if (!points?.length) return;
     const padding = mapPadding(false);
     map.fitBounds(points.map(roadToLeaflet), {
-      paddingTopLeft: [padding.left, padding.top], paddingBottomRight: [padding.right, padding.bottom], maxZoom: 17, animate: isPublicPreview ? false : undefined,
+      paddingTopLeft: [padding.left, padding.top], paddingBottomRight: [padding.right, padding.bottom], maxZoom: 17,
     });
   }, [map, points]);
   return null;
@@ -264,7 +259,7 @@ function FallbackMapBridge({onViewport,onReady}:{onViewport:(v:MapViewport)=>voi
   onReady(map);
   const report=()=>{const c=map.getCenter(),b=map.getBounds();onViewport({center:{lat:c.lat,lng:c.lng},bounds:{north:b.getNorth(),south:b.getSouth(),east:b.getEast(),west:b.getWest()}});};
   report();map.on('moveend zoomend',report);
-  const stop=installMapLongPress(map.getContainer(),p=>{const r=map.getContainer().getBoundingClientRect();map.flyTo(map.containerPointToLatLng([p.x-r.left,p.y-r.top]),Math.max(10,Math.min(18,map.getZoom()+2)),{duration:.5,animate:!isPublicPreview});});
+  const stop=installMapLongPress(map.getContainer(),p=>{const r=map.getContainer().getBoundingClientRect();map.flyTo(map.containerPointToLatLng([p.x-r.left,p.y-r.top]),Math.max(10,Math.min(18,map.getZoom()+2)),{duration:.5});});
   return ()=>{map.off('moveend zoomend',report);stop();};
  },[map,onViewport,onReady]);return null;
 }
@@ -463,7 +458,6 @@ function FallbackRouteFit({
           paddingTopLeft: [padding.left, padding.top],
           paddingBottomRight: [padding.right, padding.bottom],
           maxZoom: 14,
-          animate: isPublicPreview ? false : undefined,
         },
       );
     };
@@ -531,7 +525,7 @@ function FallbackZoomCommand({ value, onZoomStateChange }: { value: number; onZo
     const delta=value-previous.current;previous.current=value;if(!delta)return;
     target.current=Math.max(2,Math.min(18,(target.current??map.getZoom())+delta));
     issuing.current=true;
-    map.flyTo(map.getCenter(),target.current,{duration:.3,animate:!isPublicPreview && !window.matchMedia("(prefers-reduced-motion: reduce)").matches});
+    map.flyTo(map.getCenter(),target.current,{duration:.3,animate:!window.matchMedia("(prefers-reduced-motion: reduce)").matches});
     issuing.current=false;
   },[map,value]);
   return null;
@@ -612,7 +606,7 @@ export function MapView({
   const jumpTo=useCallback((lat:number,lng:number)=>{
     const map=mapRef.current;
     if(map){map.__smoothZoom?.stop();map.setZoomAndCenter(10,wgsToGcj(lng,lat));}
-    else fallbackRef.current?.flyTo([lat,lng],10,{duration:.5,animate:!isPublicPreview});
+    else fallbackRef.current?.flyTo([lat,lng],10,{duration:.5});
   },[]);
   useEffect(()=>{
     const map=mapRef.current;if(!map||!mapReady)return;
@@ -641,7 +635,7 @@ export function MapView({
   // 1) 初始化高德地图
   useEffect(() => {
     setMapReady(false);
-    if (!amapKey) {
+    if (!isPublicPreview && !amapKey) {
       setMapError(true);
       return;
     }
@@ -652,7 +646,8 @@ export function MapView({
       expired = true;
       if (!cancelled) setMapError(true);
     }, 12000);
-    AMapLoader.load({ key: amapKey, version: "2.0", plugins: ["AMap.AutoComplete"] })
+    (isPublicPreview ? readPublicMapKey() : Promise.resolve(amapKey))
+      .then(key => AMapLoader.load({ key, version: "2.0", plugins: isPublicPreview ? [] : ["AMap.AutoComplete"] }))
       .then((AMap: AMapSdk) => {
         window.clearTimeout(loadTimeout);
         if (cancelled || expired || !containerRef.current) return;
@@ -925,7 +920,7 @@ export function MapView({
         path, strokeColor: routeColor(!!todayRoutes?.[index].late, focused, mode === "business"),
         strokeWeight: focused ? 4.5 : 3, lineJoin:"round", lineCap:"round",
         isOutline: focused, outlineColor: mode === "business" ? "#233445" : "#ffffff",
-        borderWeight:1, strokeStyle: todayRoutes || roadPoints?.length ? "solid" : "dashed",
+        borderWeight:1, strokeStyle: !isPublicPreview && (todayRoutes || roadPoints?.length) ? "solid" : "dashed",
         strokeOpacity:opacity, zIndex:focused ? 95 : 90,
       });
       return [{line, opacity}];
@@ -1252,7 +1247,7 @@ export function MapView({
       )}
 
       {/* 降级 Leaflet 地图 */}
-      {mapError && (
+      {!isPublicPreview && mapError && (
         <FallbackLeafletMap
           city={city}
           demo={demo}
@@ -1292,6 +1287,7 @@ export function MapView({
       )}
 
       {demo && !isPublicPreview && <div className="map-error-note" role="status">示意地图 · 示例路线</div>}
+      {isPublicPreview && mapError && <div className="map-error-note" role="status">高德地图暂不可用，仍可查看行程</div>}
       {/* 高德加载失败提示 */}
       {mapError && !demo && (
         <div className="map-error-note" role="status">

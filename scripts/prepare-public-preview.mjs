@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 const root = new URL("../dist-public/", import.meta.url);
 const allowed = /^(?:index\.html|favicon\.svg|assets\/[\w.-]+\.(?:js|css|png|jpg|svg|webp|woff2)|geo\/[\w./-]+\.json)$/i;
-const forbidden = /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|GOCSPX-[\w-]{8,}|(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{18,}|sk-[0-9a-f]{32,}/i;
+const forbidden = /tile\.openstreetmap\.org|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|GOCSPX-[\w-]{8,}|(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{18,}|sk-[0-9a-f]{32,}/i;
 
 async function check(directory, prefix = "") {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -19,7 +19,7 @@ await check(root.pathname);
 
 await writeFile(new URL("404.html", root), '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>页面未找到 · Wayline</title><p>页面未找到。<a href="/">返回 Wayline 公开演示</a></p></html>');
 await writeFile(new URL("_headers", root), `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://webapi.amap.com https://a.amap.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amap.com https://*.is.autonavi.com; font-src 'self' data: https://webapi.amap.com https://a.amap.com; connect-src 'self' https://webapi.amap.com https://vdata.amap.com https://*.is.autonavi.com; worker-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
   X-Content-Type-Options: nosniff

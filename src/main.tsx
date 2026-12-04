@@ -1,3 +1,4 @@
+import { isPublicPreview } from "./lib/publicPreview";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -8,9 +9,10 @@ import "./styles/m3.css";
 import "./styles/experience.css";
 
 // 高德 JS API 2.0 安全配置（必须在 SDK 加载前设置）
-Object.assign(window, { _AMapSecurityConfig: {
-  securityJsCode: import.meta.env.VITE_AMAP_SECURITY_CODE as string,
-} });
+Object.assign(window, { _AMapSecurityConfig: isPublicPreview
+  ? { serviceHost: new URL("/_AMapService", window.location.origin).href }
+  : { securityJsCode: import.meta.env.VITE_AMAP_SECURITY_CODE as string }
+});
 
 const SpatialShowcase = import.meta.env.MODE === "public-preview" ? null : lazy(() =>
   import("./components/SpatialShowcase").then(({ SpatialShowcase }) => ({ default: SpatialShowcase })),
