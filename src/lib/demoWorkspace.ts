@@ -101,7 +101,9 @@ export function createDemoMailbox(now = Date.now()): Mailbox {
     { id: "demo-order-g7026", train: "G7026", origin: "苏州", destination: "上海", departAt: at(dayAfter, "17:30"), arriveAt: at(dayAfter, "18:15") },
   ];
   const changes: BookingChange[] = [
-    { id: "demo-change-g7010", kind: "rail", state: "cancelled", observedAt: now - 30_000, from: "苏州", to: "上海", number: "G7010", start: at(dayAfter, "16:00") },
+    { id: "demo-change-g7010", kind: "rail", state: isPublicPreview ? "changed" : "cancelled",
+      ...(isPublicPreview && { replacementId: "demo-order-g7026" }),
+      observedAt: now - 30_000, from: "苏州", to: "上海", number: "G7010", start: at(dayAfter, "16:00") },
   ];
   const bookings: NonNullable<Mailbox["bookings"]> = isPublicPreview
     ? [{ id:"demo-stay-suzhou", kind:"stay", city:"苏州", to:"苏州园区示例酒店", start:at(tomorrow,"15:00"), end:at(dayAfter,"12:00") }]

@@ -6,7 +6,11 @@
 
 Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起。打开就能看见今天去哪、两场会之间怎么走、时间够不够。跨城日程可以归成一趟出差，已确认的订单和未安排的部分一目了然。
 
-## 如何使用
+## 开发中的公开原型
+
+[在线体验 Wayline](https://wayline-preview.pages.dev/)。打开就能查看上海日程、苏州两日出差、示例订单和通勤比较。公开原型采用合成数据和 OpenStreetMap 底图，支持本地模拟录入与确认。当前视觉、信息架构及交互仍在迭代，见[公开发布说明](docs/public-preview.md)。
+
+## 完整工作台
 
 - **出发前**连接 Google Calendar 和 Gmail。会议和已订交通、住宿可按出差归组，缺少的地点或订单标为待核对。
 - **当天**查看下一站、逐段通勤和时间余量，在时间线上补全地点或进入高德导航。
@@ -25,7 +29,7 @@ Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起
 ```bash
 git clone https://github.com/NextVariable/wayline.git
 cd wayline
-git switch codex/spatial-showcase-handoff
+git switch feat/uiux-v2
 npm ci
 npm run build
 npm start
@@ -52,7 +56,3 @@ npm start
 ## 许可证
 
 本项目采用 [MIT 许可证](LICENSE)。第三方代码与数据的来源及许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
-
-### 作品集公开预览
-
-`npm run build:public` 生成 `dist-public/`，从独立的 `release/wayline-preview` 分支手动上传 Cloudflare Pages。公开构建固定使用合成日程、示例路线和本地模拟解析，底图为 OpenStreetMap。上传目录只包含静态文件及访问策略。不要把普通 `dist/`、服务端或本地环境配置部署到预览项目。
