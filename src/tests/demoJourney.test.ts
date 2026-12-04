@@ -3,6 +3,7 @@ import { buildTravelWorkspace } from "../lib/tripIntelligence";
 import { assessTrip, calendarRisks } from "../lib/tripFeasibility";
 import { createDemoMailbox, demoBusinessSettings, demoCalendarEntries, demoDay } from "../lib/demoWorkspace";
 import { localDateKey } from "../lib/todayMap";
+import { groupBusinessTrips } from "../lib/businessTrips";
 
 const NOW = Date.parse("2026-11-23T02:00:00Z");
 const freshness = { calendarCurrent: true, mailboxCurrent: true, now: NOW };
@@ -78,4 +79,26 @@ it("keeps the demo confined to today/tomorrow relative dates", () => {
   const { events } = demoWorkspace();
   const days = [...new Set(events.map(event => localDateKey(event.start)))].sort();
   expect(days).toEqual([demoDay(0, NOW), demoDay(1, NOW), demoDay(2, NOW)]);
+});
+
+it("replays the public three-day itinerary with both hotel nights, commutes and one active return", () => {
+  const events = demoCalendarEntries(NOW, true);
+  const mailbox = createDemoMailbox(NOW, true);
+  const model = buildTravelWorkspace({
+    events, settings: demoBusinessSettings, day: new Date(NOW), mailbox,
+    cities: ["上海", "苏州"], todayKey: demoDay(0, NOW), selectedDayKey: demoDay(0, NOW),
+  });
+  const trip = [...model.tripModels.values()].find(candidate => candidate.days[0].date === demoDay(0, NOW))!;
+  expect(trip.days.map(day => day.date)).toEqual([0, 1, 2].map(offset => demoDay(offset, NOW)));
+  const nights = trip.segments.flatMap(segment => segment.kind === "stay" ? [segment.night] : []);
+  expect(nights).toHaveLength(2);
+  expect(nights.every(night => night.orders.some(order => order.provenance?.some(source => source.recordId === "demo-public-stay")))).toBe(true);
+  const bookings = trip.timeline.flatMap(row => row.kind === "booking" ? [row.booking] : []);
+  expect(bookings.find(order => order.number === "G7312")).toMatchObject({ state: "changed", replacementId: "demo-public-return" });
+  expect(bookings.find(order => order.number === "G7316")?.state).not.toBe("changed");
+  const commutes = trip.segments.flatMap(segment => segment.kind === "commute" ? [segment.pair] : []);
+  expect(commutes.some(pair => pair.from.place.name === "园区示例酒店" && pair.to.place.name === "苏州高新区管委会")).toBe(true);
+  expect(commutes.some(pair => pair.to.place.name === "苏州北站")).toBe(true);
+  expect(events.find(event => event.id === "demo-public-venue")?.placeResolution?.status).toBe("ambiguous");
+  expect(groupBusinessTrips(events, demoBusinessSettings, demoDay(0, NOW), { includePast:true }).some(trip => trip.days[0].date === demoDay(-10, NOW))).toBe(true);
 });

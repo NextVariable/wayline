@@ -40,7 +40,7 @@ import { pairDeparture, useTodayLegs, type LegResult } from "./lib/useTodayLegs"
 import { BusinessTripsPanel } from "./components/BusinessTripsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { groupBusinessTrips, readBusinessTripSettings, tripPlaces, writeBusinessTripSettings, type BusinessTripSettings } from "./lib/businessTrips";
-import { DEMO_USER, DEMO_HOME, createDemoMailbox, demoDay, demoLegResults, enterDemo, exitDemo, readDemoMode, resetDemo, seedDemoWorkspace } from "./lib/demoWorkspace";
+import { DEMO_USER, DEMO_HOME, createDemoMailbox, demoDay, demoLegResults, enterDemo, exitDemo, readDemoMode, resetDemo, ensurePublicDemoWorkspace } from "./lib/demoWorkspace";
 import { eventDay } from "./lib/tripDay";
 import { buildTripActions, type TripAction } from "./lib/actionItems";
 import { deleteAccount } from "./lib/account";
@@ -222,7 +222,7 @@ export default function App() {
     const now = isPublicPreview ? previewClock : Date.now();
     // 刷新后重新锚定演示日期，避免继续显示上次进入时的相对日程。
     if (active && !isPublicPreview) resetDemo(now);
-    if (isPublicPreview && !readCalendarEntries(DEMO_USER.id).length) seedDemoWorkspace(now);
+    if (isPublicPreview) ensurePublicDemoWorkspace(now);
     return { active, now };
   });
   const [demoActive, setDemoActive] = useState(demoBoot.active);
