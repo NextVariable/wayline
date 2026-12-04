@@ -1157,7 +1157,7 @@ export default function App() {
       skipNextPersist.current = false;
       return;
     }
-    if (demoActive) return;
+    if (demoActive && !isPublicPreview) return;
     setStorageHealthy(saveUserPlaces(activeUser, userPlaces));
   }, [activeUser, userPlaces, demoActive]);
 
