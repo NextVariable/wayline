@@ -159,6 +159,9 @@ function FallbackLeafletMap({
       maxBounds={worldBounds}
       maxBoundsViscosity={1}
       preferCanvas
+      zoomAnimation={!isPublicPreview}
+      markerZoomAnimation={!isPublicPreview}
+      fadeAnimation={!isPublicPreview}
       zoomControl={false}
       scrollWheelZoom
       className={demo ? "h-full w-full demo-map-grid" : "h-full w-full"}
@@ -249,7 +252,7 @@ function FallbackTodayFocus({ route }: { route?: TodayRouteLine }) {
     if (!points?.length) return;
     const padding = mapPadding(false);
     map.fitBounds(points.map(roadToLeaflet), {
-      paddingTopLeft: [padding.left, padding.top], paddingBottomRight: [padding.right, padding.bottom], maxZoom: 17,
+      paddingTopLeft: [padding.left, padding.top], paddingBottomRight: [padding.right, padding.bottom], maxZoom: 17, animate: isPublicPreview ? false : undefined,
     });
   }, [map, points]);
   return null;
@@ -261,7 +264,7 @@ function FallbackMapBridge({onViewport,onReady}:{onViewport:(v:MapViewport)=>voi
   onReady(map);
   const report=()=>{const c=map.getCenter(),b=map.getBounds();onViewport({center:{lat:c.lat,lng:c.lng},bounds:{north:b.getNorth(),south:b.getSouth(),east:b.getEast(),west:b.getWest()}});};
   report();map.on('moveend zoomend',report);
-  const stop=installMapLongPress(map.getContainer(),p=>{const r=map.getContainer().getBoundingClientRect();map.flyTo(map.containerPointToLatLng([p.x-r.left,p.y-r.top]),Math.max(10,Math.min(18,map.getZoom()+2)),{duration:.5});});
+  const stop=installMapLongPress(map.getContainer(),p=>{const r=map.getContainer().getBoundingClientRect();map.flyTo(map.containerPointToLatLng([p.x-r.left,p.y-r.top]),Math.max(10,Math.min(18,map.getZoom()+2)),{duration:.5,animate:!isPublicPreview});});
   return ()=>{map.off('moveend zoomend',report);stop();};
  },[map,onViewport,onReady]);return null;
 }
@@ -460,6 +463,7 @@ function FallbackRouteFit({
           paddingTopLeft: [padding.left, padding.top],
           paddingBottomRight: [padding.right, padding.bottom],
           maxZoom: 14,
+          animate: isPublicPreview ? false : undefined,
         },
       );
     };
@@ -495,6 +499,7 @@ function FallbackOverviewFit({
           paddingTopLeft: [padding.left, padding.top],
           paddingBottomRight: [padding.right, padding.bottom],
           maxZoom: 14,
+          animate: isPublicPreview ? false : undefined,
         },
       );
     };
@@ -527,7 +532,7 @@ function FallbackZoomCommand({ value, onZoomStateChange }: { value: number; onZo
     const delta=value-previous.current;previous.current=value;if(!delta)return;
     target.current=Math.max(2,Math.min(18,(target.current??map.getZoom())+delta));
     issuing.current=true;
-    map.flyTo(map.getCenter(),target.current,{duration:.3,animate:!window.matchMedia("(prefers-reduced-motion: reduce)").matches});
+    map.flyTo(map.getCenter(),target.current,{duration:.3,animate:!isPublicPreview && !window.matchMedia("(prefers-reduced-motion: reduce)").matches});
     issuing.current=false;
   },[map,value]);
   return null;
@@ -608,7 +613,7 @@ export function MapView({
   const jumpTo=useCallback((lat:number,lng:number)=>{
     const map=mapRef.current;
     if(map){map.__smoothZoom?.stop();map.setZoomAndCenter(10,wgsToGcj(lng,lat));}
-    else fallbackRef.current?.flyTo([lat,lng],10,{duration:.5});
+    else fallbackRef.current?.flyTo([lat,lng],10,{duration:.5,animate:!isPublicPreview});
   },[]);
   useEffect(()=>{
     const map=mapRef.current;if(!map||!mapReady)return;
