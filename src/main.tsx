@@ -12,7 +12,7 @@ Object.assign(window, { _AMapSecurityConfig: {
   securityJsCode: import.meta.env.VITE_AMAP_SECURITY_CODE as string,
 } });
 
-const SpatialShowcase = lazy(() =>
+const SpatialShowcase = import.meta.env.MODE === "public-preview" ? null : lazy(() =>
   import("./components/SpatialShowcase").then(({ SpatialShowcase }) => ({ default: SpatialShowcase })),
 );
 const showOpening = isDesktopShowcase && !matchMedia(spatialMedia.reduced).matches;
@@ -24,7 +24,7 @@ const workspace = <App />;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ToastProvider>
-      {showOpening ? <Suspense fallback={null}><SpatialShowcase>{workspace}</SpatialShowcase></Suspense> : workspace}
+      {showOpening && SpatialShowcase ? <Suspense fallback={null}><SpatialShowcase>{workspace}</SpatialShowcase></Suspense> : workspace}
     </ToastProvider>
   </StrictMode>,
 );

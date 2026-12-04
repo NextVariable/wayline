@@ -10,7 +10,7 @@ async function check(directory, prefix = "") {
     const name = prefix + entry.name;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) { await check(path, name + "/"); continue; }
-    if (!entry.isFile() || !allowed.test(name)) throw new Error("Unexpected public artifact: " + name);
+    if (!entry.isFile() || !allowed.test(name) || /spatialshowcase/i.test(name)) throw new Error("Unexpected public artifact: " + name);
     if (forbidden.test(await readFile(path, "utf8"))) throw new Error("Credential-shaped content in " + name);
   }
 }
