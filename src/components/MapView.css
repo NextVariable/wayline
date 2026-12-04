@@ -1,0 +1,22 @@
+
+.preview-amap-basemap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.preview-amap-basemap img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+.amap-container:has(> .preview-amap-basemap) > .amap-maps {
+  background: transparent;
+}
+.amap-container[data-map-style="business"] > .preview-amap-basemap {
+  filter: invert(.87) hue-rotate(180deg) saturate(.6);
+}
+.amap-container[data-preview-layer="satellite"] > .preview-amap-basemap {
+  visibility: hidden;
+}

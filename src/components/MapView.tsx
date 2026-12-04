@@ -1,3 +1,5 @@
+import "./MapView.css";
+import { mountPreviewBaseMap } from "../lib/previewBaseMap";
 import { isPublicPreview, readPublicMapKey } from "../lib/publicPreview";
 import { mapPadding, onMapResize, useMapCameraIntent } from "../experience/mapCamera";
 import "leaflet/dist/leaflet.css"; // 备用地图样式
@@ -654,6 +656,7 @@ export function MapView({
         amapRef.current = AMap;
         const { city, mapStyle } = mapOptions.current;
         const map = new AMap.Map(containerRef.current, {
+          ...(isPublicPreview && { layers: [], rotateEnable: false }),
           zoom: city.zoom,
           zooms: [2, 18],
           center: [city.lng, city.lat],
@@ -663,6 +666,7 @@ export function MapView({
           features: ["bg", "point", "road", "building"],
         });
         mapRef.current = map;
+        const removeBaseMap = isPublicPreview ? mountPreviewBaseMap(map) : undefined;
 
         // ── 触控板手势：捏合/缩放/平移 ──
         // AMap 原生 scrollWheel 缩放卡顿 → 自行实现：RAF 批处理 + 缩放 lerp 动画
@@ -707,6 +711,7 @@ export function MapView({
           .addEventListener("wheel", onWheel, { passive: false });
 
         map.__wheelCleanup = () => {
+          removeBaseMap?.();
           map.getContainer()?.removeEventListener("wheel", onWheel);
           if (rafId) {
             cancelAnimationFrame(rafId);
@@ -1047,6 +1052,7 @@ export function MapView({
     if (!mapRef.current || !amapRef.current) return;
     const AMap = amapRef.current;
     const map = mapRef.current;
+    if (isPublicPreview) map.getContainer().dataset.previewLayer = mapMode;
     if (mapMode === "satellite" && !satelliteLayerRef.current) {
       satelliteLayerRef.current = new AMap.TileLayer.Satellite();
       map.add(satelliteLayerRef.current);
@@ -1061,7 +1067,7 @@ export function MapView({
     const map = mapRef.current;
     if (!map) return;
     const applyStyle = () => {
-      map.setMapStyle(mapStyle);
+      if (!isPublicPreview) map.setMapStyle(mapStyle);
       map.getContainer?.().setAttribute("data-map-style", mode);
     };
     applyStyle();
