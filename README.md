@@ -52,3 +52,7 @@ npm start
 ## 许可证
 
 本项目采用 [MIT 许可证](LICENSE)。第三方代码与数据的来源及许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+### 作品集公开预览
+
+`npm run build:public` 生成 `dist-public/`，从独立的 `release/wayline-preview` 分支手动上传 Cloudflare Pages。公开构建固定使用合成日程、示例路线和本地模拟解析，底图为 OpenStreetMap。上传目录只包含静态文件及访问策略。不要把普通 `dist/`、服务端或本地环境配置部署到预览项目。

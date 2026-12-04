@@ -188,7 +188,7 @@ function FallbackLeafletMap({
           key={route.id}
           positions={route.points.map(roadToLeaflet)}
           pathOptions={{ color: routeColor(route.late, route.id === todayFocus, mode === "business"),
-            weight: route.id === todayFocus ? 5 : 3, opacity: todayFocus && route.id !== todayFocus ? 0.32 : 0.92, className: "today-map-route" }}
+            weight: route.id === todayFocus ? 5 : 3, opacity: todayFocus && route.id !== todayFocus ? 0.32 : 0.92, dashArray: isPublicPreview ? "6 7" : undefined, className: "today-map-route" }}
         />
       ))}
       <FallbackTodayFocus route={todayRoutes?.find(route => route.id === todayFocus)} />
@@ -1287,7 +1287,7 @@ export function MapView({
         </div>
       )}
 
-      {demo && <div className="map-error-note" role="status">{isPublicPreview ? "示例路线 · 非实时导航" : "示意地图 · 示例路线"}</div>}
+      {demo && !isPublicPreview && <div className="map-error-note" role="status">示意地图 · 示例路线</div>}
       {/* 高德加载失败提示 */}
       {mapError && !demo && (
         <div className="map-error-note" role="status">

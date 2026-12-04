@@ -847,3 +847,24 @@
   from { opacity: .72; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
+
+/* Public portfolio disclosure and basemap attribution. */
+.public-preview-label {
+  position: absolute;
+  z-index: 12;
+  top: 24px;
+  right: 90px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill, 24px);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  pointer-events: none;
+}
+@media (min-width: 701px) and (max-width: 1050px) {
+  .public-preview-label { top: 82px; }
+}
+@media (max-width: 700px) {
+  .public-preview-label { top: auto; right: 12px; bottom: calc(var(--v2-bottom, 52px) + 5px); }
+  [data-public-preview] .leaflet-bottom.leaflet-right { top: 108px; bottom: auto; }
+}

@@ -40,7 +40,7 @@ import { pairDeparture, useTodayLegs, type LegResult } from "./lib/useTodayLegs"
 import { BusinessTripsPanel } from "./components/BusinessTripsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { groupBusinessTrips, readBusinessTripSettings, tripPlaces, writeBusinessTripSettings, type BusinessTripSettings } from "./lib/businessTrips";
-import { DEMO_USER, DEMO_HOME, createDemoMailbox, demoDay, demoLegResults, enterDemo, exitDemo, readDemoMode, resetDemo } from "./lib/demoWorkspace";
+import { DEMO_USER, DEMO_HOME, createDemoMailbox, demoDay, demoLegResults, enterDemo, exitDemo, readDemoMode, resetDemo, seedDemoWorkspace } from "./lib/demoWorkspace";
 import { eventDay } from "./lib/tripDay";
 import { buildTripActions, type TripAction } from "./lib/actionItems";
 import { deleteAccount } from "./lib/account";
@@ -221,7 +221,8 @@ export default function App() {
     const active = readDemoMode();
     const now = isPublicPreview ? previewClock : Date.now();
     // 刷新后重新锚定演示日期，避免继续显示上次进入时的相对日程。
-    if (active) resetDemo(now);
+    if (active && !isPublicPreview) resetDemo(now);
+    if (isPublicPreview && !readCalendarEntries(DEMO_USER.id).length) seedDemoWorkspace(now);
     return { active, now };
   });
   const [demoActive, setDemoActive] = useState(demoBoot.active);
@@ -1587,12 +1588,12 @@ export default function App() {
     allCities,
   ]);
 
-  const demoBannerNode = demoActive ? (
+  const demoBannerNode = demoActive && !isPublicPreview ? (
     <div className="demo-banner" role="status">
-      <span><strong>{isPublicPreview ? "公开交互原型" : "演示工作区"}</strong> {isPublicPreview ? "合成数据 · 路线估算 · 本地模拟解析" : "使用示例安排和路线。"}</span>
+      <span><strong>演示工作区</strong> 使用示例安排和路线。</span>
       <div className="demo-banner-actions">
         <button type="button" onClick={() => enterDemoWorkspace(true)}>重置演示</button>
-        {!isPublicPreview && <button type="button" onClick={leaveDemoWorkspace}>退出演示</button>}
+        <button type="button" onClick={leaveDemoWorkspace}>退出演示</button>
       </div>
     </div>
   ) : null;
@@ -1744,6 +1745,7 @@ export default function App() {
       ref={workspaceRef}
       
       data-workspace={unifiedWorkspace ? surface.kind : undefined}
+      data-public-preview={isPublicPreview || undefined}
       className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${spatialTrip ? "spatial-workspace trip-detail-workspace" : ""} ${searchWorkspace ? "v2-search spatial-workspace search-map-workspace" : ""} ${mapCompact ? "compact-map" : ""} ${spatialToday ? "spatial-workspace today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${selectedPlace && !activeOverlay ? "has-detail" : ""} ${selectedPlace && !activeOverlay && !detailOrigin ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
     >
       <button
@@ -1762,6 +1764,7 @@ export default function App() {
       <div className="workspace-rail-surface" aria-hidden="true" />
       <OfflineNotice />
       {demoBannerNode && !compactLayout && demoBannerNode}
+      {isPublicPreview && <div className="public-preview-label" role="status">公开原型 · 合成行程与路线</div>}
       {unifiedWorkspace ? <WorkspaceHeader current={surface.area} onArea={goToArea}
         onSearch={() => searchWorkspace ? showPlaces() : openSearchView()} searching={searchWorkspace}
         onAdd={() => openScheduleAt("compose")} asking={copilotOpen} assistantRef={mobileAssistant}
