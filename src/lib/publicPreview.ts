@@ -18,3 +18,6 @@ export function readPublicMapKey() {
     });
   return publicMapKey;
 }
+
+export const isTimeAwarePreview = isPublicPreview && typeof location !== "undefined" &&
+  new URLSearchParams(location.search).get("case") === "time-aware";

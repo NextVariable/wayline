@@ -212,12 +212,14 @@ export function createToolRunner({ context, services = {}, now = Date.now }) {
           (!args.fromEventId || args.fromEventId === start.id) && (!args.toEventId || args.toEventId === end.id);
       });
       if (matches.length>1) throw new ToolError("ambiguous_departure", "这两个地点有多段安排，请选择具体日程");
-      const departure=plannedDeparture(matches[0]?.departure);
+      const pair = matches[0];
+      const departure=plannedDeparture(routeMode === "transit" ? pair?.transitDeparture ?? pair?.departure : pair?.departure);
+      const roadDeparture=args.mode === "selfDrive" ? pair?.selfDriveDeparture : pair?.taxiDeparture;
       if (routeMode === "transit" && !departure)
         throw new ToolError("departure_required", "公交查询需要已确认的计划出发时间，请先确认对应日程");
       const route = await services.route({
         mode: routeMode, places: [from,to],
-        ...(routeMode === "transit" ? { departure } : { plannedAt:departure }),
+        ...(routeMode === "transit" ? { departure } : { plannedAt:departure, ...(roadDeparture && {roadDeparture}) }),
       });
       if (route?.source !== "amap" || !Number.isFinite(route.duration) || route.duration < 0 ||
           !Number.isFinite(route.observedAt))
@@ -231,7 +233,10 @@ export function createToolRunner({ context, services = {}, now = Date.now }) {
         observedAt: new Date(route.observedAt).toISOString(),
         departure,
         reference: !departure || Date.parse(departure)>Math.min(now,route.observedAt) || routeMode==="driving",
-        note: routeMode==="transit" ? "方案总耗时已含方案内步行、等车和换乘"
+        ...(route.prediction && {prediction:route.prediction}),
+        note: route.timing === "forecast-road" ? "高德指定时段路况预测，未加等车或取车停车预留"
+          : route.timing === "historical-reference" ? "事后公交查询参考，无法复原当天路况"
+          : routeMode==="transit" ? "方案总耗时已含方案内步行、等车和换乘"
           : routeMode==="driving" ? "查询时的高德驾车参考，未加等车或取车停车预留" : "高德步行预计耗时",
       };
     },

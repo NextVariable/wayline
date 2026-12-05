@@ -41,7 +41,7 @@ const port = Number(process.env.PORT ?? 8787);
 
 const tiandituToken = process.env.TIANDITU_TOKEN ?? process.env.VITE_TIANDITU_TOKEN;
 const publicResearchCache = await openResearchCache(process.env.RESEARCH_DATA_DIR || '.wayline-private/research',{limit:200});
-const travelServices = cacheTravelServices({...createTravelServices({ tiandituToken, amapKey: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || "", minRequestIntervalMs:500 }), findFlights:createFlightSupplier(), searchPublic:createPublicSearch({keyless:true}), publicSearchConfigured:true},{persistent:publicResearchCache});
+const travelServices = cacheTravelServices({...createTravelServices({ tiandituToken, amapKey: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || "", amapEtdKey: process.env.AMAP_ETD_WEB_SERVICE_KEY || "", minRequestIntervalMs:500 }), findFlights:createFlightSupplier(), searchPublic:createPublicSearch({keyless:true}), publicSearchConfigured:true},{persistent:publicResearchCache});
 travelServices.researchPublic = ({notes,places,publicEvents,purpose='venue'}) => {
   const key=JSON.stringify({notes,publicEvents,purpose,searchConfigured:travelServices.publicSearchConfigured,places:places.map(p=>({name:p.name,city:p.city}))});
   const readPage=url=>publicResearchCache.lookup(JSON.stringify({page:url,format:2}),async()=>({html:await readPublicPage(url),observedAt:Date.now()}),{kind:'publicPage'});

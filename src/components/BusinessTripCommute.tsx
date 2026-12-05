@@ -34,11 +34,11 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   const segment = selection && trip.segments.find(segment => segment.kind === "commute" && segment.id === selection.id);
   const pair = segment?.kind === "commute" ? segment.pair : undefined;
   const {legs,loading} = useTodayLegs({
-    pairs: pair && !owner.startsWith("demo:") ? [pair] : [], owner, retryCount:retry,
+    pairs: pair && !owner.startsWith("demo:") ? [pair] : [], owner, retryCount:retry, accessOverrides,
     choices:pair && selection ? {[pair.id]:selection.mode} : {}, compare:pair?.id,
   });
   const demo = owner.startsWith("demo:");
-  const demonstration = useMemo(() => pair && demo ? demoLegResults([pair],freshness.now)[pair.id] : undefined, [pair,demo,freshness.now]);
+  const demonstration = useMemo(() => pair && demo ? demoLegResults([pair],freshness.now,retry > 0)[pair.id] : undefined, [pair,demo,freshness.now,retry]);
   const values = pair ? demonstration ?? legs[pair.id] : undefined;
   const result = selection && (values?.[selection.mode] ?? values?.[routeProviderMode(selection.mode)]);
   const safety = pair ? bufferOverrides[placePairKey(pair)] : undefined;
@@ -80,6 +80,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
           source={current && currentResult ? sourceLabel(currentResult, current.mode) : undefined}
           observedAt={currentResult?.observedAt}
           plannedAt={pairDeparture(pair)}
+          route={currentResult} destination={pair.to.event.title}
           bufferOverride={pair ? bufferOverrides[placePairKey(pair)] : undefined}
           options={(["walking","transit","driving","selfDrive"] as const).map(mode => ({
             mode,

@@ -1,4 +1,5 @@
-import { isPublicPreview, previewClock } from "./lib/publicPreview";
+import { TIME_AWARE_CLOCK } from "./lib/timeAwareCase";
+import { isPublicPreview, isTimeAwarePreview, previewClock } from "./lib/publicPreview";
 import { classifyLocation } from "./lib/calendarPlaces";
 import { isDesktopShowcase, isShowcase } from "./lib/spatialMedia";
 import { DateNavigator } from "./experience/DateNavigator";
@@ -36,7 +37,7 @@ import { OFFLINE_AI_STATUS, fetchAiStatus, type AiProposal, type AiStatus } from
 import { buildCopilotContext, copilotCommute, type CopilotCommuteInput } from "./lib/aiContext";
 import { OfflineNotice } from "./components/OfflineNotice";
 import { continuesOnDay, outsideMainlandStop, localDateKey, placePairKey, routeProviderMode, type TodayLegPair, type TravelMode } from "./lib/todayMap";
-import { pairDeparture, useTodayLegs, type LegResult } from "./lib/useTodayLegs";
+import { legQueryTimes, pairDeparture, useTodayLegs, type LegResult } from "./lib/useTodayLegs";
 import { BusinessTripsPanel } from "./components/BusinessTripsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { groupBusinessTrips, readBusinessTripSettings, tripPlaces, writeBusinessTripSettings, type BusinessTripSettings } from "./lib/businessTrips";
@@ -219,7 +220,7 @@ export default function App() {
   const [showLocalSpace, setShowLocalSpace] = useState(false);
   const [demoBoot] = useState(() => {
     const active = readDemoMode();
-    const now = isPublicPreview ? previewClock : Date.now();
+    const now = isTimeAwarePreview ? TIME_AWARE_CLOCK : isPublicPreview ? previewClock : Date.now();
     // 刷新后重新锚定演示日期，避免继续显示上次进入时的相对日程。
     if (active && !isPublicPreview) resetDemo(now);
     if (isPublicPreview) ensurePublicDemoWorkspace(now);
@@ -702,10 +703,10 @@ export default function App() {
   const [searchView, setSearchView] = useState(false);
   const todayVisible = !activeOverlay && !tripActive && !searchView;
   const { legs: liveTodayLegs, loading: todayLoading } = useTodayLegs({
-    pairs: todayVisible && !demoActive ? pairs : [], choices, owner: activeUser.id, retryCount: retryTodayRoutes, compare: compareLeg,
+    pairs: todayVisible && !demoActive ? pairs : [], choices, owner: activeUser.id, retryCount: retryTodayRoutes, compare: compareLeg, accessOverrides:roadAccessMinutes,
   });
-  const demoTodayLegs = useMemo(() => demoActive && todayVisible ? demoLegResults(pairs, demoNow) : {},
-    [demoActive, todayVisible, pairs, demoNow]);
+  const demoTodayLegs = useMemo(() => demoActive && todayVisible ? demoLegResults(pairs, demoNow, retryTodayRoutes > 0) : {},
+    [demoActive, todayVisible, pairs, demoNow, retryTodayRoutes]);
   const todayLegResults = demoActive ? demoTodayLegs : liveTodayLegs;
   const freshness = useMemo(() => {
     // 演示工作区使用合成数据，不声称连接了真实 Google/Gmail。
@@ -861,6 +862,9 @@ export default function App() {
       })),
       routePairs: [...new Map([...pairs,...tripPairs].map(pair => [pair.id,pair])).values()].map(pair => ({
         fromEventId:pair.from.event.id, toEventId:pair.to.event.id, departure:pairDeparture(pair),
+        transitDeparture:legQueryTimes(pair,"transit").departure,
+        taxiDeparture:legQueryTimes(pair,"driving",roadAccessMinutes.driving).roadDeparture,
+        selfDriveDeparture:legQueryTimes(pair,"selfDrive").roadDeparture,
       })),
       commutes: [
         ...(activeOverlay === "business-trips" && tripCommuteAssessment &&
@@ -879,7 +883,7 @@ export default function App() {
         eventCount: trip.days.reduce((count, day) => count + day.events.length, 0),
       })),
     });
-  }, [activeUser.id, businessTrips, city.name, clockNow, demoActive, demoNow, effectiveTodayKey, displayedDay,
+  }, [activeUser.id, businessTrips, city.name, clockNow, roadAccessMinutes, demoActive, demoNow, effectiveTodayKey, displayedDay,
     activeOverlay, selectedPlan, todayActions, todaySegments, userPlaces, workspaceEvents, pairs, selectedModel, tripCommuteAssessment]);
   useEffect(() => {
     if (demoActive) return;
@@ -1447,7 +1451,7 @@ export default function App() {
     addToast("已返回账号空间，可以查看账号的日程和订单。", "info");
   };
   const enterDemoWorkspace = (fresh = false) => {
-    const now = isPublicPreview ? previewClock : Date.now();
+    const now = isTimeAwarePreview ? TIME_AWARE_CLOCK : isPublicPreview ? previewClock : Date.now();
     if (fresh) resetDemo(now); else enterDemo(now);
     if (fresh && isPublicPreview) { window.location.reload(); return; }
     setDemoNow(now);
@@ -1764,7 +1768,7 @@ export default function App() {
       <div className="workspace-rail-surface" aria-hidden="true" />
       <OfflineNotice />
       {demoBannerNode && !compactLayout && demoBannerNode}
-      {isPublicPreview && <div className="public-preview-label" role="status">公开原型 · 合成行程与路线</div>}
+      {isPublicPreview && <div className="public-preview-label" role="status">{isTimeAwarePreview ? "12.5–12.6 行程回放 · 模拟与估算路线" : "公开原型 · 合成行程与路线"}</div>}
       {unifiedWorkspace ? <WorkspaceHeader current={surface.area} onArea={goToArea}
         onSearch={() => searchWorkspace ? showPlaces() : openSearchView()} searching={searchWorkspace}
         onAdd={() => openScheduleAt("compose")} asking={copilotOpen} assistantRef={mobileAssistant}

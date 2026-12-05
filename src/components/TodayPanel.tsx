@@ -204,6 +204,7 @@ function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onFocu
       source={result ? sourceLabel(result, mode) : undefined}
       observedAt={result?.observedAt}
       plannedAt={pairDeparture(pair)}
+      route={result} destination={pair.to.event.title}
       options={todayModes.map(value => ({
         mode: value,
         accessMinutes: value === "driving" || value === "selfDrive" ? segment.accessOverrides?.[value] : 0,

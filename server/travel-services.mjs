@@ -1,3 +1,4 @@
+import { createRoadForecast } from './amap-etd.mjs';
 import { chinaDeparture, plannedDeparture, routeAccess, routeEndpoint } from '../shared/route-input.mjs';
 import { createJourneySuppliers } from './journey-suppliers.mjs';
 const accessPoint = value => {
@@ -10,7 +11,7 @@ const accessOf = poi => routeAccess({poiId:poi.id,citycode:poi.citycode,
   vehicle:accessPoint(poi.navi_location)});
 
 /** Provider-backed lookup; errors never include credential-bearing request URLs. */
-export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', amapKey = '', minRequestIntervalMs = 0 } = {}) {
+export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', amapKey = '', amapEtdKey = '', minRequestIntervalMs = 0 } = {}) {
   let nextRequestAt=0;
   const get = async (url, timeout = 10000, interval = minRequestIntervalMs) => {
     if(interval>0) {
@@ -25,6 +26,7 @@ export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', am
   const coordinate = (lat, lng) => {
     if (![lat, lng].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('定位坐标无效');
   };
+  const roadForecast = createRoadForecast(get, amapEtdKey);
   const services = {
     async searchPlaces({ keyword, city, count, types, cityLimit = false, includeDistrict = false, requestIntervalMs }) {
       if (!amapKey) throw new Error('地点查询暂不可用');
@@ -103,7 +105,7 @@ export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', am
       return { city: city.replace(/市$/, ''), address: raw.result.formatted_address || '', lat, lng,
         source: 'tianditu', observedAt: Date.now() };
     },
-    async route({ places, mode = 'driving', departure, plannedAt }) {
+    async route({ places, mode = 'driving', departure, plannedAt, roadDeparture }) {
       if (!['driving', 'walking', 'transit'].includes(mode)) throw new Error('不支持此交通方式');
       if (departure && mode !== 'transit') throw new Error('此道路接口不支持未来出发时间，不能作为未来路况保证');
       if (!Array.isArray(places) || places.length < 2 || places.length > 12) throw new Error('请选择2至12个地点');
@@ -112,6 +114,13 @@ export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', am
       const observedAt=Date.now();
       if (!amapKey) throw new Error('真实路线服务未配置');
       if(mode==='transit' && (places.length!==2 || !planned)) throw new Error('公交查询需要两个地点和明确的出发时间');
+      if (mode === 'driving' && places.length === 2 && roadDeparture) {
+        const [from,to] = places;
+        const forecast = await roadForecast({...from,...routeEndpoint(from,mode,'from')},
+          {...to,...routeEndpoint(to,mode,'to')}, plannedDeparture(roadDeparture), observedAt);
+        if (forecast) return {mode,source:'amap',timing:'forecast-road',observedAt,plannedDeparture:planned,
+          prediction:forecast.prediction,legs:[forecast.leg],duration:forecast.leg.duration,distance:forecast.leg.distance};
+      }
       const legs = await Promise.all(places.slice(1).map(async (_, offset) => {
         const i = offset + 1;
         let a = {...places[i-1],...routeEndpoint(places[i-1],mode,'from')};
@@ -129,13 +138,13 @@ export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', am
           [a,b]=await Promise.all([resolveCity(a),resolveCity(b)]);
         }
         const params = new URLSearchParams({ key: amapKey, origin: `${a.lng.toFixed(6)},${a.lat.toFixed(6)}`, destination: `${b.lng.toFixed(6)},${b.lat.toFixed(6)}`, show_fields: 'cost,polyline', output: 'JSON' });
-        if (a.poiId) params.set(mode === 'transit' ? 'originpoi' : 'origin_id',a.poiId);
-        if (b.poiId) params.set(mode === 'transit' ? 'destinationpoi' : 'destination_id',b.poiId);
+        if (a.poiId && (mode !== 'transit' || b.poiId)) params.set(mode === 'transit' ? 'originpoi' : 'origin_id',a.poiId);
+        if (b.poiId && (mode !== 'transit' || a.poiId)) params.set(mode === 'transit' ? 'destinationpoi' : 'destination_id',b.poiId);
         if (mode === 'driving') params.set('strategy','32');
         if(mode==='transit') {
           if(![a.citycode,b.citycode].every(c=>typeof c==='string' && /^\d{3,4}$/.test(c))) throw new Error('公交查询需要供应商城市编码');
           const {date,time}=chinaDeparture(planned);
-          params.set('city1',a.citycode);params.set('city2',b.citycode);params.set('date',date);params.set('time',time);params.set('strategy','0');
+          params.set('city1',a.citycode);params.set('city2',b.citycode);params.set('date',date);params.set('time',time.replace(':','-'));params.set('strategy','0');
         }
         let raw;
         try { raw = await get('https://restapi.amap.com/v5/direction/' + (mode==='transit'?'transit/integrated':mode) + '?' + params); }
@@ -169,7 +178,7 @@ export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', am
           cost:mode==='transit' && fare!==null?{amount:fare,currency:'CNY',basis:'per_person'}:null };
       }));
       return { mode, source: 'amap', observedAt, plannedDeparture:planned,
-        timing:mode === 'transit' ? 'scheduled-transit' : mode === 'driving' ? 'query-time-road' : 'walking', legs,
+        timing:mode === 'transit' ? (Date.parse(planned) < observedAt - 60000 ? 'historical-reference' : 'scheduled-transit') : mode === 'driving' ? 'query-time-road' : 'walking', legs,
         distance: legs.reduce((sum, leg) => sum + leg.distance, 0), duration: legs.reduce((sum, leg) => sum + leg.duration, 0) };
     },
   };

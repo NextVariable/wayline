@@ -22,6 +22,7 @@ export interface LegAssessment {
   bufferPending: boolean;
   bufferOverridden: boolean;
   remainingMinutes: number | null;
+  estimatedArrival?: string;
   /** 最迟建议出发时间（ISO）。留出路线耗时与额外缓冲。 */
   latestDeparture: string | null;
   shortBy: number;
@@ -114,19 +115,36 @@ export function legRouteState(pair: TodayLegPair, route: RouteEvidence | undefin
   const queriedBeforeDeparture = isFutureLeg(pair, route.observedAt);
   const maxAge = routeValidityMs(mode, future);
   if (now - route.observedAt > maxAge) return "stale";
-  if ((route.source === "estimate" || route.source === "synthetic")) return "reference";
+  if ((route.timing === "query-time-road" && Date.parse(pair.to.event.start) < now) || route.refreshFailed || route.timing === "historical-reference" || route.timing === "forecast-road" ||
+      route.source === "estimate" || route.source === "synthetic") return "reference";
   return future || queriedBeforeDeparture ? "reference" : "fresh";
 }
 
 export function sourceLabel(route: RouteEvidence | undefined, mode: TravelMode) {
   if (!route || route.source === "estimate") return "估算";
   if (route.source === "synthetic") return "演示路线";
+  if (route.timing === "forecast-road") return "高德 · 指定时段路况预测";
+  if (route.timing === "historical-reference") return "高德 · 事后查询参考";
+  if (route.timing === "scheduled-transit") return "高德 · 按计划时段查询公交";
   if (routeProviderMode(mode) === "driving") return "高德驾车 · 查询时参考";
   return "高德";
 }
 
 export type RoadAccessMode = Extract<TravelMode, "driving" | "selfDrive">;
 export const ROAD_ACCESS_DEFAULTS: Record<RoadAccessMode, number> = { driving: 8, selfDrive: 10 };
+export function roadDepartureTime(departure: string | undefined, mode: TravelMode, accessOverride?: number, stationExitMinutes = 0) {
+  if (!departure || !roadAccessMode(mode)) return;
+  const minutes = mode === "driving" ? accessOverride ?? ROAD_ACCESS_DEFAULTS.driving : 0;
+  // The self-drive reserve includes both parking and collection, so it cannot be treated as all pre-driving.
+  return new Date(Date.parse(departure) + (minutes + stationExitMinutes) * MINUTE).toISOString();
+}
+
+export function stationExitMinutes(pair: TodayLegPair) {
+  if (hubOf(pair.to.place)) return 0;
+  const from = hubOf(pair.from.place);
+  return from === "rail" ? HUB_BUFFERS.railArrival : from === "airport" ? HUB_BUFFERS.airportArrival : 0;
+}
+
 export const roadAccessLabel = (mode: RoadAccessMode) => mode === "driving" ? "等车预留" : "取车与停车预留";
 export function roadAccessMode(mode: TravelMode): mode is RoadAccessMode {
   return mode === "driving" || mode === "selfDrive";
@@ -161,6 +179,10 @@ export function assessLeg(input: {
   const confirmedAccess = typeof configured === "number" && Number.isFinite(configured) && configured >= 0 && configured <= 120;
   const accessMinutes = roadAccess ? (confirmedAccess ? Math.round(configured) : ROAD_ACCESS_DEFAULTS[mode]) : 0;
   const accessEstimated = roadAccess && !confirmedAccess;
+  const planned = Date.parse(pair.departure ?? pair.from.event.end);
+  const target = Date.parse(pair.to.event.start);
+  const leavingNow = now > planned && now < target;
+  const leave = leavingNow ? now : planned;
   const available = Number.isFinite(pair.gapMinutes) ? Math.floor(pair.gapMinutes) : null;
   const routeState = legRouteState(pair, route, mode, now);
   const future = isFutureLeg(pair, now);
@@ -204,20 +226,22 @@ export function assessLeg(input: {
     return unknown("stale", "路线参考已过期，刷新后再判断");
   }
   const minutes = routeMinutes ?? 0;
-  const remaining = available - minutes - accessMinutes - buffer.minutes;
+  const elapsedTime = leavingNow ? Math.ceil((now - planned) / MINUTE) : 0;
+  const remaining = available - elapsedTime - minutes - accessMinutes - buffer.minutes;
+  const estimatedArrival = Number.isFinite(leave) ? new Date(leave + (minutes + accessMinutes) * MINUTE).toISOString() : undefined;
   const latestDeparture = new Date(Date.parse(pair.to.event.start) - (minutes + accessMinutes + buffer.minutes) * MINUTE).toISOString();
   const estimateOnly = route?.source === "estimate";
   // 未来日期与估算路线只给参考语义：即使按参考值算不过来，也不输出确定的风险结论。
   // 车站/机场预留采用 PRD 建议值而非供应商规则，未确认前保持待确认。
   if (buffer.pending) {
     return {
-      ...base, status: "pending", remainingMinutes: remaining, latestDeparture: null, shortBy: 0,
+      ...base, estimatedArrival, status: "pending", remainingMinutes: remaining, latestDeparture: null, shortBy: 0,
       advice: `车站/机场预留按建议值 ${buffer.minutes} 分钟，确认后再判断`,
     };
   }
   if (reference) {
     return {
-      ...base, status: "reference", remainingMinutes: remaining, latestDeparture,
+      ...base, estimatedArrival, status: "reference", remainingMinutes: remaining, latestDeparture,
       shortBy: remaining < 0 ? -remaining : 0,
       advice: estimateOnly
         ? `估算${remaining < 0 ? `可能不足 ${-remaining} 分钟` : `约余 ${remaining} 分钟`}，需查询实时路线复核`
@@ -230,24 +254,42 @@ export function assessLeg(input: {
     const shortBy = -remaining;
     const departure = legClock(latestDeparture);
     return {
-      ...base, status: "insufficient",
+      ...base, estimatedArrival, status: "insufficient",
       remainingMinutes: remaining, latestDeparture, shortBy,
       advice: `按${sourceLabel(route, mode)} ${minutes} 分钟，留出 ${buffer.minutes} 分钟缓冲后仍差 ${shortBy} 分钟；最迟 ${departure} 出发，或改用更快方式`,
     };
   }
   if (remaining < TIGHT_REMAINING_MINUTES) {
     return {
-      ...base, status: "tight", remainingMinutes: remaining, latestDeparture, shortBy: 0,
+      ...base, estimatedArrival, status: "tight", remainingMinutes: remaining, latestDeparture, shortBy: 0,
       advice: `剩余 ${remaining} 分钟，最迟 ${legClock(latestDeparture)} 出发`,
     };
   }
   return {
-    ...base, status: "sufficient", remainingMinutes: remaining, latestDeparture, shortBy: 0,
+    ...base, estimatedArrival, status: "sufficient", remainingMinutes: remaining, latestDeparture, shortBy: 0,
     advice: `预计提前 ${remaining} 分钟到达`,
   };
 }
 
 /** 只建议当天、临近最迟出发窗口的路段。时间不足的风险另由状态直接展示，不等待窗口。 */
+export function trafficChange(route: RouteEvidence | undefined, plan: LegAssessment | undefined, destination?: string) {
+  if (!route || !plan || route.refreshFailed || plan.routeMinutes === null || route.previousMinutes === undefined) return "";
+  const delta = plan.routeMinutes - route.previousMinutes;
+  const remaining = plan.remainingMinutes;
+  const crossedThreshold = remaining !== null && [0, TIGHT_REMAINING_MINUTES].some(
+    limit => (remaining < limit) !== (remaining + delta < limit),
+  );
+  if (Math.abs(delta) < 5 && !crossedThreshold) return "";
+  const latest = plan.latestDeparture;
+  const previous = latest ? new Date(Date.parse(latest) + delta * MINUTE).toISOString() : null;
+  return [
+    `道路耗时 ${route.previousMinutes} → ${plan.routeMinutes} 分钟`,
+    previous && latest ? `建议出发 ${legClock(previous)} → ${legClock(latest)}` : "",
+    remaining == null ? "" : `${destination ? destination + " · " : ""}${remaining < 0 ? "可能差" : "约余"} ${Math.abs(remaining)} 分钟`,
+    remaining !== null && remaining < TIGHT_REMAINING_MINUTES ? "可比较交通方式或调整前一项安排" : "",
+  ].filter(Boolean).join(" · ");
+}
+
 export function departureReminder(plan: LegAssessment, pair: TodayLegPair, now: number) {
   if (!plan.latestDeparture || plan.reference) return "";
   if (["overlap", "pending", "stale"].includes(plan.status)) return "";

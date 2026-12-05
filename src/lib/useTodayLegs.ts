@@ -6,7 +6,7 @@ import type { Place, RouteEvidence } from "./tripDomain";
 import { normalizeRouteEvidence } from "./plannerEvidence";
 import { routeProviderMode, type TodayLegPair, type TravelMode } from "./todayMap";
 import { plannedDeparture, routeAccess, routeMinutes } from "../../shared/route-input.mjs";
-import { ROUTE_TTLS, assessLeg } from "./smartRoutes";
+import { ROUTE_TTLS, assessLeg, roadAccessMode, roadDepartureTime, stationExitMinutes, type RoadAccessMode } from "./smartRoutes";
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 export type LegResult = RouteEvidence;
@@ -41,12 +41,23 @@ function syntheticMinutes(places: [Place, Place], mode: TravelMode, departure?: 
  * One leg, one mode. Public transport needs a departure time, so it leaves when the previous event ends.
  * A failure of any kind is null: the leg stays "not looked up" and is never shown as late.
  */
-type LookupOptions = {fetchImpl?:FetchLike; signal?:AbortSignal};
+type LookupOptions = {fetchImpl?:FetchLike; signal?:AbortSignal; roadDeparture?:string; accessOverride?:number};
+
+export function legQueryTimes(pair: TodayLegPair, mode: TravelMode, accessOverride?: number) {
+  const departure = pairDeparture(pair);
+  const stationMinutes = stationExitMinutes(pair);
+  const scheduled = mode === "transit" && departure && stationMinutes
+    ? new Date(Date.parse(departure) + stationMinutes * 60000).toISOString() : departure;
+  return { departure: scheduled, roadDeparture:roadDepartureTime(departure,mode,accessOverride,stationMinutes) };
+}
 
 export function fetchLeg(pair: TodayLegPair, mode: TravelMode, options?:LookupOptions) {
-  const departure = pairDeparture(pair);
+  const {departure,roadDeparture} = legQueryTimes(pair,mode,options?.accessOverride);
   if (mode === "transit" && !departure) return Promise.resolve(null);
-  return fetchRoute([pair.from.place,pair.to.place],mode,departure,options);
+  const future = Date.parse(pairDeparture(pair) ?? "") > Date.now();
+  return fetchRoute([pair.from.place,pair.to.place],mode,departure,{...options,roadDeparture:future ? roadDeparture : undefined})
+    .then(result => result?.timing === "query-time-road" && Date.parse(pair.to.event.start) < Date.now()
+      ? {...result,timing:"historical-reference" as const} : result);
 }
 
 export function pairDeparture(pair: TodayLegPair) {
@@ -54,7 +65,7 @@ export function pairDeparture(pair: TodayLegPair) {
 }
 
 export async function fetchRoute(places:[Place,Place], mode:TravelMode, departure?:string,
-  {fetchImpl=fetch,signal}:LookupOptions = {}):Promise<LegResult|null> {
+  {fetchImpl=fetch,signal,roadDeparture}:LookupOptions = {}):Promise<LegResult|null> {
   if (readDemoMode()) return demoRoute(places[0], places[1], mode);
   const synthetic = syntheticMinutes(places, mode, departure);
   if (synthetic !== undefined && Number.isFinite(synthetic) && synthetic >= 0) {
@@ -68,7 +79,7 @@ export async function fetchRoute(places:[Place,Place], mode:TravelMode, departur
       method: "POST", headers: { "Content-Type": "application/json" }, signal,
       body: JSON.stringify({
         places: places.map(({ id, name, lat, lng, routeAccess: access }) => ({ id, name, lat, lng, routeAccess: routeAccess(access) })),
-        mode: routeProviderMode(mode), ...(mode === "transit" ? { departure } : { plannedAt: departure }),
+        mode: routeProviderMode(mode), ...(mode === "transit" ? { departure } : { plannedAt: departure, roadDeparture }),
       }),
     });
     if (!response.ok) return null;
@@ -76,7 +87,7 @@ export async function fetchRoute(places:[Place,Place], mode:TravelMode, departur
     if (evidence?.mode !== routeProviderMode(mode) || evidence.legs.length !== 1) return null;
     const [leg] = evidence.legs;
     if (leg.points.length < 2 || (leg.distance > 0 && leg.duration === 0)) return null;
-    return { mode, minutes: routeMinutes(leg.duration), source: "amap", points: leg.points, observedAt: evidence.observedAt };
+    return { mode, minutes: routeMinutes(leg.duration), source: "amap", points: leg.points, observedAt: evidence.observedAt, timing: evidence.timing, prediction: evidence.prediction };
   } catch {
     return null;
   }
@@ -86,6 +97,7 @@ interface RunInput {
   pairs: TodayLegPair[];
   choices: Record<string, TravelMode>;
   force?: boolean;
+  accessOverrides?: Partial<Record<RoadAccessMode, number>>;
   /** 用户展开的路段：按需补查其余模式，用于比较，不为整天的每段都发请求。 */
   compare?: string | null;
   onLeg: (pairId: string, mode: TravelMode, leg: LegResult | null) => void;
@@ -109,28 +121,38 @@ export function createTodayLegsRunner({ fetchImpl = fetch }: { fetchImpl?: Fetch
     finally { running -= 1; waiting.shift()?.(); }
   };
   const cancel = () => { active?.abort(); active = null; };
-  const key = (pair: TodayLegPair, mode: TravelMode) => JSON.stringify([
+  const key = (pair: TodayLegPair, mode: TravelMode, accessOverride?: number) => JSON.stringify([
     ...[pair.from.place, pair.to.place].map(p => [p.id, p.city, p.lat, p.lng, routeAccess(p.routeAccess)]),
-    routeProviderMode(mode), mode === "transit" ? pairDeparture(pair) : null,
+    routeProviderMode(mode), mode === "transit" ? pairDeparture(pair)
+      : Date.parse(pairDeparture(pair) ?? "") > Date.now()
+        ? roadDepartureTime(pairDeparture(pair),mode,accessOverride,stationExitMinutes(pair)) : null,
   ]);
   return {
     cancel,
-    async run({ pairs, choices, compare, onLeg, force }: RunInput) {
+    async run({ pairs, choices, compare, onLeg, force, accessOverrides }: RunInput) {
       cancel();
       const controller = new AbortController();
       active = controller;
       const live = () => active === controller && !controller.signal.aborted;
       const look = async (pair: TodayLegPair, mode: TravelMode) => {
-        const entry = done.get(key(pair, mode));
-        const ttl = ROUTE_TTLS[mode];
+        const accessOverride = roadAccessMode(mode) ? accessOverrides?.[mode] : undefined;
+        const routeKey = key(pair, mode, accessOverride);
+        const entry = done.get(routeKey);
+        const ttl = entry?.leg.prediction ? 15 * 60000 : ROUTE_TTLS[mode];
         const cached = !force && entry && Date.now() - (entry.leg.observedAt ?? entry.fetchedAt) < Math.min(entry.ttl, ttl) ? entry.leg : undefined;
-        const leg = cached ? (cached.mode === mode ? cached : { ...cached, mode }) : await limited(() => fetchLeg(pair, mode, { fetchImpl, signal: controller.signal }));
+        let leg = cached ? (cached.mode === mode ? cached : { ...cached, mode }) : await limited(() => live() ? fetchLeg(pair, mode, { fetchImpl, signal: controller.signal, accessOverride }) : Promise.resolve(null));
         if (!live()) return null;
         if (leg) {
-          if (!cached) done.set(key(pair, mode), {leg,fetchedAt:Date.now(),ttl});
+          if (!cached) {
+            const prior = entry?.leg;
+            if (prior && prior.timing === leg.timing && prior.prediction?.departure === leg.prediction?.departure &&
+                leg.source === "amap" && routeProviderMode(mode) === "driving" && leg.observedAt !== prior.observedAt)
+              leg = {...leg, previousMinutes:prior.minutes};
+            done.set(routeKey, {leg,fetchedAt:Date.now(),ttl});
+          }
           if (done.size > 96) done.delete(done.keys().next().value!);
         }
-        onLeg(pair.id, mode, leg);
+        onLeg(pair.id, mode, leg ?? (entry ? {...entry.leg,mode,refreshFailed:true,previousMinutes:undefined} : null));
         return leg;
       };
       await Promise.all(pairs.filter(pair => !pair.sameSpot).map(async pair => {
@@ -150,8 +172,8 @@ export function createTodayLegsRunner({ fetchImpl = fetch }: { fetchImpl?: Fetch
 }
 
 /** Looks up the day's legs as the events or the chosen modes change; results from an older day or choice never land. */
-export function useTodayLegs({ pairs, choices, owner, retryCount, compare }: {
-  pairs: TodayLegPair[]; choices: Record<string, TravelMode>; owner: string; retryCount: number; compare?: string | null;
+export function useTodayLegs({ pairs, choices, owner, retryCount, compare, accessOverrides }: {
+  pairs: TodayLegPair[]; choices: Record<string, TravelMode>; owner: string; retryCount: number; compare?: string | null; accessOverrides?: Partial<Record<RoadAccessMode, number>>;
 }) {
   const [networkRevision, setNetworkRevision] = useState({count:0, nearOnly:false});
   const previousNetworkRevision = useRef(0);
@@ -159,14 +181,14 @@ export function useTodayLegs({ pairs, choices, owner, retryCount, compare }: {
   const requestedRetry = useRef(retryCount);
   const runner = useRef<{ owner: string; lookup: ReturnType<typeof createTodayLegsRunner> } | null>(null);
   const [result, setResult] = useState<{ signature: string; legs: Legs; pending: boolean }>();
-  const signature = JSON.stringify([owner, pairs.map(p => [
+  const signature = JSON.stringify([owner, accessOverrides, pairs.map(p => [
     p.id, ...[p.from.place, p.to.place].map(place => [place.id, place.city, place.lat, place.lng, routeAccess(place.routeAccess)]),
     pairDeparture(p), p.to.event.start, p.sameSpot, p.defaultMode,
   ])]);
   const chosenModes = JSON.stringify(choices);
   const hasRoutes = pairs.some(pair => !pair.sameSpot);
-  const input = useRef({ pairs, choices, compare });
-  input.current = { pairs, choices, compare };
+  const input = useRef({ pairs, choices, compare, accessOverrides });
+  input.current = { pairs, choices, compare, accessOverrides };
   useEffect(() => {
     if (!hasRoutes) return;
     const refresh = () => setNetworkRevision(value => ({count:value.count + 1, nearOnly:false}));

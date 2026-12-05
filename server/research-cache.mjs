@@ -1,3 +1,4 @@
+import { forecastSlot } from "./amap-etd.mjs";
 import { chinaDeparture, routeEndpoint } from "../shared/route-input.mjs";
 
 /** Bounded, short-lived provider evidence. Failures are never cached. */
@@ -25,13 +26,14 @@ export function cacheTravelServices(services, { now = Date.now, ttl = 600000, li
       const mode=input.mode || 'driving';
       if (!Array.isArray(input.places) || input.places.some(place => !place)) return services.route(input);
       // Keep the original timing metadata request-specific, while sharing the same road calculation.
-      const requestedSlot=mode === 'transit' ? chinaDeparture(input.departure) : null;
+      const forecast = mode === 'driving' ? forecastSlot(input.roadDeparture, now()) : undefined;
+      const requestedSlot=mode === 'transit' ? chinaDeparture(input.departure) : forecast;
       if (mode === 'transit' && !requestedSlot) return services.route(input);
       const lifetime=Math.min(ttl, mode === 'driving' ? 300000 : mode === 'transit' ? 900000 : 86400000);
-      return cached('route-v5', [mode,requestedSlot,input.places.map((place,index,places) => [
+      return cached('route-time-v2', [mode,requestedSlot,input.places.map((place,index,places) => [
         place.name, index > 0 ? routeEndpoint(place,mode,'to') : null,
         index < places.length-1 ? routeEndpoint(place,mode,'from') : null,
-      ])], () => services.route({...input,plannedAt:undefined}), lifetime);
+      ])], () => services.route({...input, roadDeparture: forecast ? new Date(forecast).toISOString() : undefined, plannedAt:undefined}), lifetime);
     }}:{}),
     ...(services.findHotels ? { findHotels: input => cached('hotels', [input.place.name, input.place.lat, input.place.lng,input.keywords||null], () => services.findHotels(input)) } : {}),
     ...(services.findStations ? {findStations:input=>cached('stations',[input.city],()=>services.findStations(input))}:{}),

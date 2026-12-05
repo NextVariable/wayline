@@ -115,10 +115,13 @@ export interface PlannerResult {
   plans: TravelPlan[];
   decision?: TripDecision;
   departureWindows?: DepartureWindow[];
-  routeEvidence?: {scope?:"joint";mode?: "driving" | "walking" | "transit"; source: string; observedAt: number; legs: {from:string;to:string;duration:number;distance:number;points:{latitude:number;longitude:number}[];
+  routeEvidence?: {scope?:"joint";mode?: "driving" | "walking" | "transit"; source: string; observedAt: number; timing?:RouteTiming; prediction?:RoadPrediction; legs: {from:string;to:string;duration:number;distance:number;points:{latitude:number;longitude:number}[];
     /** Timeline node ids the leg connects (joint plans only), used to highlight it from the timeline. */
     fromNode?:string;toNode?:string}[]};
 }
+
+export type RouteTiming = "forecast-road" | "query-time-road" | "scheduled-transit" | "historical-reference" | "walking";
+export type RoadPrediction = { departure: string; sampleRange?: { min: number; max: number; count: number; until: string } };
 
 export interface DepartureWindow {
   from:string; to:string; latestDeparture:string; bufferMinutes:number; travelSeconds:number; caveat:string;

@@ -1,5 +1,5 @@
 import type { CalendarEntry } from "./calendarEvents";
-import type { Place } from "../types/place";
+import type { Place, RoadPrediction, RouteTiming } from "../types/place";
 import type { BusinessTrip } from "./businessTrips";
 import type { TripBooking, TravelGap, StayNight } from "./businessOrders";
 import type { LegOption, TodayLegPair } from "./todayMap";
@@ -17,6 +17,10 @@ export interface SourceProvenance {
 export type RouteEvidence = LegOption & {
   points: { latitude:number; longitude:number }[];
   observedAt?: number;
+  timing?: RouteTiming;
+  prediction?: RoadPrediction;
+  previousMinutes?: number;
+  refreshFailed?: boolean;
 };
 export interface TravelConstraint {
   eventId: string;
