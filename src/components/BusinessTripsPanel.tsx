@@ -114,9 +114,9 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           const leg = commuteRows?.get(event.id);
           return <Fragment key={`event:${event.id}`}><TimelineRow className="is-stop" title={event.title}
             time={<time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>}
-            detail={event.place?.name !== event.title ? <small>{event.place?.name}</small> : undefined}
+            detail={!event.place ? <small>地点待确认</small> : event.place.name !== event.title ? <small>{event.place.name}</small> : undefined}
             marker={mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
-            selection={{ id:event.id, scope:"trip", selected:selectedEventIds?.includes(event.id) ?? false, action:() => onEvent(event.id) }}>
+            selection={event.place ? { id:event.id, scope:"trip", selected:selectedEventIds?.includes(event.id) ?? false, action:() => onEvent(event.id) } : undefined}>
             {eventActions.get(event.id)?.map(action =>
               <button key={action.id} className="trip-inline-risk text-action" type="button" onClick={() => handleRisk(action)}>
                 {action.title} · {action.nextStep.label}

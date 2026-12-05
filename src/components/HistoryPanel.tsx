@@ -85,10 +85,10 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
                   return (
                     <TimelineRow key={`event:${event.id}`} className="is-stop" title={event.title}
                       time={<time dateTime={event.start}>{timeLabel.format(new Date(event.start))}</time>}
-                      detail={<>{event.place?.name !== event.title && <small>{event.place?.name}</small>}
+                      detail={<>{!event.place ? <small>地点待确认</small> : event.place.name !== event.title && <small>{event.place.name}</small>}
                         {event.google?.deletedAt && <small className="trip-order-state" data-state="cancelled">来源已删除 · 仅保留历史</small>}</>}
                       marker={mapIndices[event.id] != null && <span className="business-trip-index" aria-label={`地图点位 ${mapIndices[event.id]}`}>{mapIndices[event.id]}</span>}
-                      selection={{ id:event.id, scope:"trip", selected:selectedEventIds?.includes(event.id) ?? false, action:() => onEvent(event.id) }} />
+                      selection={event.place ? { id:event.id, scope:"trip", selected:selectedEventIds?.includes(event.id) ?? false, action:() => onEvent(event.id) } : undefined} />
 
                   );
                 })}

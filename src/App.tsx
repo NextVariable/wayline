@@ -911,7 +911,7 @@ export default function App() {
     });
   };
   const businessRevision = selectedBusinessTrip ? JSON.stringify(selectedBusinessTrip.days.map(day =>
-    day.events.map(event => [event.id,event.start,event.end,event.place.lat,event.place.lng]))) : "";
+    day.events.map(event => [event.id,event.start,event.end,event.place?.lat,event.place?.lng]))) : "";
   const stayRevision = JSON.stringify([businessRevision, selectedPlan?.nights, bookingLocations]);
   const [stayArea, setStayArea] = useState<{ revision: string; place: Place } | null>(null);
   const activeStayArea = activeOverlay === "business-trips" && stayArea?.revision === stayRevision ? stayArea?.place : undefined;

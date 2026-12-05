@@ -136,11 +136,11 @@ export function BusinessTripConnections({ trip, legs, nights, places, onPlace, o
     })}
     {nights.map(night => {
       const events = trip.days.filter(day => day.date === night.date || day.date > night.date).slice(0,2)
-        .flatMap(day => day.events).filter(event => cityKey(event.place.city) === night.city);
+        .flatMap(day => day.events.flatMap(({ place }) => place && cityKey(place.city) === night.city ? [place] : []));
       const nearbyStations = legs.flatMap(leg => leg.orders).flatMap(order => [order.from, order.to])
         .filter((point): point is OrderPoint => !!point?.city && cityKey(point.city) === night.city)
         .map(point => point.place ?? places[bookingPlaceKey(point)]).filter((place): place is Place => !!place);
-      const candidates = [...events.map(event => event.place), ...nearbyStations];
+      const candidates = [...events, ...nearbyStations];
       const anchors = candidates.filter((place, index) => candidates.findIndex(item => item.lat === place.lat && item.lng === place.lng) === index).slice(0,3);
       return <section key={night.date} data-trip-segment={`stay:${night.date}:${night.city}`} className="business-trip-day">
         <header><h3>{date(night.date)} · {night.city}</h3><small>{night.orders.some(order => !order.state || order.state === "confirmed") ? "已有住宿安排" : night.orders.length ? "住宿待核对" : "住宿未定"}</small></header>

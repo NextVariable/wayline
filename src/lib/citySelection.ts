@@ -1,3 +1,4 @@
+import { cityCatalog } from "../data/cities";
 import { readDemoMode } from "./demoScope";
 import type { City } from "../types/place";
 
@@ -33,6 +34,13 @@ export function cityKey(name: string) {
     Object.keys(aliases).find((known) => trimmed.startsWith(known)) ??
     trimmed.replace(/市$/, "")
   );
+}
+export function calendarAddressCity(location: string): City | undefined {
+  const address = location.trim().replace(/^中国\s*/, "").replace(/^[\u4e00-\u9fff]{2,8}?(?:省|自治区)\s*/, "");
+  // Only a leading city is an address scope; city names inside a venue name
+  // (for example 南京路) must not silently redirect the query.
+  return cityCatalog.find(candidate => address.startsWith(candidate.name + "市"))
+    ?? cityCatalog.find(candidate => address.startsWith(candidate.name) && !address.startsWith(candidate.name + "路"));
 }
 export function cityMatches(city: City, query: string) {
   // Identity normalization accepts saved address-like names. Search must not:
