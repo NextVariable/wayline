@@ -1,6 +1,9 @@
+import { TIME_AWARE_CLOCK } from "./timeAwareCase";
+
 /** Separate build for the public, static portfolio deployment. */
 export const isPublicPreview = import.meta.env.MODE === "public-preview";
-export const previewClock = Date.parse("2026-12-04T09:10:00+08:00");
+/** Every visitor replays the same 12/5–12/6 case, so the demo clock is fixed. */
+export const previewClock = TIME_AWARE_CLOCK;
 
 let publicMapKey: Promise<string> | undefined;
 
@@ -18,6 +21,3 @@ export function readPublicMapKey() {
     });
   return publicMapKey;
 }
-
-export const isTimeAwarePreview = isPublicPreview && typeof location !== "undefined" &&
-  new URLSearchParams(location.search).get("case") === "time-aware";

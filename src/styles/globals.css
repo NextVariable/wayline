@@ -319,7 +319,7 @@ input[type="checkbox"] {
 .map-boundary-content {
   position: absolute;
   inset: 0;
-  /* Keep Leaflet's internal pane z-index below the workspace controls. */
+  /* Keep the map's internal panes below the workspace controls. */
   z-index: 0;
 }
 .guide-drop-targets { position:sticky; top:0; z-index:3; padding:12px; margin:0 0 8px; max-height:210px; overflow:auto; border:1px solid var(--border-light); border-radius:12px; background:var(--control-material, #fff); box-shadow:0 4px 16px #00000010; }
@@ -1717,6 +1717,39 @@ input[type="checkbox"] {
   font-size: var(--font-secondary);
 }
 
+/* 高德是唯一地图供应商：加载失败时明确说明，不换用其他底图。 */
+.map-unavailable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--map-canvas, #eef1f4);
+  color: var(--text-secondary);
+  text-align: center;
+}
+.map-unavailable strong {
+  color: var(--text-primary);
+  font-size: var(--font-body);
+}
+.map-unavailable p {
+  margin: 0;
+  font-size: var(--font-secondary);
+}
+.map-unavailable button {
+  margin-top: 4px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: var(--control-material, #fff);
+  color: var(--text-primary);
+  font-size: var(--font-secondary);
+}
+
 .map-recovery {
   display: flex;
   flex-direction: column;
@@ -1747,8 +1780,7 @@ input[type="checkbox"] {
   font-size: var(--font-secondary);
   color: #8c9eb5;
 }
-.amap-container,
-.leaflet-container {
+.amap-container {
   background: var(--map-canvas);
 }
 .amap-logo {
@@ -4143,14 +4175,17 @@ select:not([multiple]):not([size]) {
 .trip-risk-list .text-action { min-height:44px; justify-self:start; text-align:start; }
 .trip-transfer-lookup .text-action { min-height:44px; }
 
-/* RC.4 Demo Workspace banner */
+/* RC.4 Demo Workspace banner：靠右停靠，避开左侧顶栏与右侧地图控件。 */
 .demo-banner {
-  position: fixed; z-index: 45; left: 50%; transform: translateX(-50%);
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px;
-  max-width: min(720px, calc(100vw - 24px)); padding: 8px 12px;
+  position: fixed; z-index: 45; right: 90px; left: auto; transform: none;
+  top: calc(env(safe-area-inset-top, 0px) + 24px);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px;
+  max-width: min(520px, calc(100vw - 120px)); padding: 8px 12px;
   background: var(--brand-tint); border: 1px solid var(--border-light); border-radius: 10px;
   box-shadow: 0 6px 24px rgb(0 0 0 / 12%); color: var(--text-primary); font-size: var(--font-secondary);
+}
+@media (min-width: 701px) and (max-width: 1050px) {
+  .demo-banner { top: calc(env(safe-area-inset-top, 0px) + 82px); }
 }
 .demo-banner strong { margin-inline-end: 4px; }
 .demo-banner-actions { display: flex; gap: 6px; }

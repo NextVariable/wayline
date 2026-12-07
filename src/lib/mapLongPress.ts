@@ -16,7 +16,7 @@ export function installMapLongPress(container: HTMLElement, onHold: (point: {
         pointers.add(e.pointerId);
         cancel();
         const target = e.target as Element;
-        if (e.button !== 0 || pointers.size !== 1 || target.closest?.('button,a,input,textarea,.amap-marker,.leaflet-marker-icon'))
+        if (e.button !== 0 || pointers.size !== 1 || target.closest?.('button,a,input,textarea,.amap-marker'))
             return;
         start = { x: e.clientX, y: e.clientY, id: e.pointerId };
         timer = setTimeout(() => { if (!start)

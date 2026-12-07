@@ -2,20 +2,9 @@ import "./MapView.css";
 import { mountPreviewBaseMap } from "../lib/previewBaseMap";
 import { isPublicPreview, readPublicMapKey } from "../lib/publicPreview";
 import { mapPadding, onMapResize, useMapCameraIntent } from "../experience/mapCamera";
-import "leaflet/dist/leaflet.css"; // 备用地图样式
 
 import AMapLoader from "@amap/amap-jsapi-loader";
-import L from "leaflet";
 import { Loader2 } from "lucide-react";
-import {
-  MapContainer,
-  Circle,
-  CircleMarker,
-  Marker as LeafletMarker,
-  Polyline,
-  TileLayer,
-  useMap,
-} from "react-leaflet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChinaMiniMap, type MapViewport } from './ChinaMiniMap';
 import { installMapLongPress } from '../lib/mapLongPress';
@@ -39,498 +28,10 @@ interface TodayRouteLine {
 const routeColor = (late: boolean, focused: boolean, dark: boolean) =>
   late ? (dark ? "#ff788a" : "#c82d46") : focused ? (dark ? "#82b6ff" : "#155bd0") : "#527390";
 
-const roadToLeaflet = (point: {latitude:number;longitude:number}): [number, number] => {
-  const [lng, lat] = gcjToWgs(point.longitude, point.latitude);
-  return [lat, lng];
-};
-
 interface FootprintMap {
   points: TrackPoint[];
   focusKey: string;
   label: string;
-}
-
-const worldBounds: [[number, number], [number, number]] = [
-  [-85, -180],
-  [85, 180],
-];
-// ── Leaflet 降级组件（高德加载失败时使用）────────────────────────
-
-function placeInWgs(place: Place): Place {
-  const [lng,lat] = gcjToWgs(place.lng,place.lat);
-  return {...place,lat,lng};
-}
-
-function makeFallbackIcon(
-  place: Place,
-  selected: boolean,
-  mode: "young" | "business",
-  routeIndex: number,
-) {
-  return L.divIcon({
-    html: renderPlacePinHTML(place, selected, mode, routeIndex),
-    className: "whereto-pin-shell",
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-  });
-}
-
-function FallbackLeafletMap({
-  city,
-  places,
-  selectedPlace,
-  onSelectPlace,
-  mode,
-  mapMode,
-  focusNonce,
-  zoomCommand,
-  onZoomStateChange,
-  onRotationChange,
-  routePlaces,
-  routeOverview,
-  routeFitCommand,
-  footprint,
-  myPosition,
-  locationFocus,
-  scopeCities,
-  roadPoints,
-  focusedLeg,
-  todayRoutes,
-  todayFocus,
-  stayArea,
-  onViewport,
-  onMapReady,
-  demo = false,
-}: {
-  city: City;
-  places: Place[];
-  selectedPlace?: Place | null;
-  onSelectPlace: (p: Place) => void;
-  mode: "young" | "business";
-  mapMode: MapMode;
-  focusNonce: number;
-  zoomCommand: number;
-  onZoomStateChange?: (state: MapZoomState) => void;
-  onRotationChange?: (rotation: number) => void;
-  routePlaces: Place[];
-  roadPoints?: {latitude:number;longitude:number}[][];
-  focusedLeg?: number;
-  todayRoutes?: TodayRouteLine[];
-  todayFocus?: string | null;
-  stayArea?: Place;
-  onViewport:(viewport:MapViewport)=>void;
-  onMapReady:(map:L.Map)=>void;
-  demo?: boolean;
-  routeOverview: boolean;
-  routeFitCommand: number;
-  footprint?: FootprintMap;
-  myPosition?: CurrentPosition | null;
-  locationFocus: number;
-  scopeCities?: City[];
-}) {
-  useEffect(() => { onRotationChange?.(0); }, [onRotationChange]);
-  const initialCenter = useMemo(
-    () => [city.lat, city.lng] as [number, number],
-    [city.lat, city.lng],
-  );
-
-  const fallbackTileUrl =
-    mapMode === "satellite"
-      ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-      : mode === "business"
-        ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
-
-  const fallbackAttr =
-    mapMode === "satellite"
-      ? "Esri World Imagery"
-      : mode === "business"
-        ? "&copy; OpenStreetMap &copy; CARTO"
-        : "&copy; OpenStreetMap &copy; CARTO";
-
-  return (
-    <MapContainer
-      center={initialCenter}
-      zoom={city.zoom}
-      minZoom={2}
-      maxZoom={18}
-      zoomSnap={0.1}
-      zoomDelta={1}
-      maxBounds={worldBounds}
-      maxBoundsViscosity={1}
-      preferCanvas
-      zoomControl={false}
-      scrollWheelZoom
-      className={demo ? "h-full w-full demo-map-grid" : "h-full w-full"}
-    >
-      <FallbackMapBridge onViewport={onViewport} onReady={onMapReady}/>
-      <FallbackFlyTo
-        city={city}
-        selectedPlace={selectedPlace}
-        focusNonce={focusNonce}
-      />
-      <FallbackOverviewFit
-        places={places}
-        selected={!!selectedPlace}
-        hasRoute={routePlaces.length > 0}
-        overview={routeOverview}
-      />
-      <FallbackRouteFit
-        places={routePlaces}
-        roadPoints={roadPoints}
-        overview={routeOverview}
-        selected={!!selectedPlace}
-        command={routeFitCommand}
-      />
-      {stayArea && <Circle center={[stayArea.lat, stayArea.lng]} radius={850} pathOptions={{ color:"#367cc7", fillOpacity:0.12, weight:2 }} />}
-      {todayRoutes?.map(route => (
-        <Polyline
-          key={route.id}
-          positions={route.points.map(roadToLeaflet)}
-          pathOptions={{ color: routeColor(route.late, route.id === todayFocus, mode === "business"),
-            weight: route.id === todayFocus ? 5 : 3, opacity: todayFocus && route.id !== todayFocus ? 0.32 : 0.92, className: "today-map-route" }}
-        />
-      ))}
-      <FallbackTodayFocus route={todayRoutes?.find(route => route.id === todayFocus)} />
-      {!todayRoutes && (routePlaces.length > 1 || !!roadPoints?.length) && (
-        <Polyline
-          positions={roadPoints?.length ? roadPoints.map(leg => leg.map(point => {const [lng,lat] = gcjToWgs(point.longitude,point.latitude); return [lat,lng] as [number,number];})) : routePlaces.map((p) => [p.lat, p.lng] as [number, number])}
-          pathOptions={{
-            color: "#527390",
-            weight: 2,
-            dashArray: roadPoints?.length ? undefined : "6 8",
-     opacity: focusedLeg === undefined ? 0.8 : 0.3,
-          }}
-        />
-      )}
-      {focusedLeg !== undefined && roadPoints?.[focusedLeg] && (
- <Polyline
-   positions={roadPoints[focusedLeg].map(point => {const [lng,lat] = gcjToWgs(point.longitude,point.latitude); return [lat,lng] as [number,number];})}
-          pathOptions={{ color: mode === "business" ? "#82b6ff" : "#155bd0", weight: 5, opacity: 1 }}
- />
-      )}
-      <FallbackZoomCommand value={zoomCommand} onZoomStateChange={onZoomStateChange} />
-      {footprint && <FallbackFootprint footprint={footprint} />}
-      <FallbackCurrentPosition position={myPosition} focus={locationFocus} />
-      {!selectedPlace && !!scopeCities?.length && <FallbackCityScopeFit cities={scopeCities} focusNonce={focusNonce} />}
-      {!demo && <TileLayer
-        key={`fallback-${mapMode}-${mode}`}
-        attribution={fallbackAttr}
-        url={fallbackTileUrl}
-        noWrap
-        updateWhenIdle={false}
-        updateWhenZooming
-        keepBuffer={24}
-        updateInterval={80}
-      />}
-      {places.map((place) => (
-        <LeafletMarker
-          key={`${place.type}-${place.id}`}
-          title={place.name}
-          alt={place.name}
-          position={[place.lat, place.lng]}
-          icon={makeFallbackIcon(
-            place,
-            selectedPlace?.id === place.id,
-            mode,
-            routePlaces.findIndex((p) => p.id === place.id),
-          )}
-          eventHandlers={{ click: () => onSelectPlace(place) }}
-        />
-      ))}
-    </MapContainer>
-  );
-}
-
-function FallbackTodayFocus({ route }: { route?: TodayRouteLine }) {
-  const map = useMap();
-  const points = route?.points;
-  useEffect(() => {
-    if (!points?.length) return;
-    const padding = mapPadding(false);
-    map.fitBounds(points.map(roadToLeaflet), {
-      paddingTopLeft: [padding.left, padding.top], paddingBottomRight: [padding.right, padding.bottom], maxZoom: 17,
-    });
-  }, [map, points]);
-  return null;
-}
-
-function FallbackMapBridge({onViewport,onReady}:{onViewport:(v:MapViewport)=>void;onReady:(map:L.Map)=>void}){
- const map=useMap();
- useEffect(()=>{
-  onReady(map);
-  const report=()=>{const c=map.getCenter(),b=map.getBounds();onViewport({center:{lat:c.lat,lng:c.lng},bounds:{north:b.getNorth(),south:b.getSouth(),east:b.getEast(),west:b.getWest()}});};
-  report();map.on('moveend zoomend',report);
-  const stop=installMapLongPress(map.getContainer(),p=>{const r=map.getContainer().getBoundingClientRect();map.flyTo(map.containerPointToLatLng([p.x-r.left,p.y-r.top]),Math.max(10,Math.min(18,map.getZoom()+2)),{duration:.5});});
-  return ()=>{map.off('moveend zoomend',report);stop();};
- },[map,onViewport,onReady]);return null;
-}
-
-function FallbackFootprint({ footprint }: { footprint: FootprintMap }) {
-  const map = useMap();
-  const pointsRef = useRef(footprint.points);
-  pointsRef.current = footprint.points;
-  useEffect(() => {
-    const fit = () => {
-      const points = pointsRef.current;
-      if (!points.length) return;
-      const padding = mapPadding(true);
-      map.fitBounds(
-        points.map((p) => [p.lat, p.lng] as [number, number]),
-        {
-          animate: false,
-          maxZoom: 16,
-          paddingTopLeft: [padding.left, padding.top],
-          paddingBottomRight: [padding.right, padding.bottom],
-        },
-      );
-    };
-    fit();
-    return onMapResize(fit, map);
-  }, [map, footprint.focusKey]);
-  const last = footprint.points.at(-1);
-  return (
-    <>
-      {trackSegments(footprint.points)
-        .filter((segment) => segment.length > 1)
-        .map((segment, index) => (
-          <Polyline
-            key={index}
-            positions={segment.map((p) => [p.lat, p.lng])}
-            pathOptions={{ color: "#155bd0", weight: 4, opacity: 0.9 }}
-          />
-        ))}
-      {trackSegments(footprint.points).filter(segment => segment.length === 1).map((segment, index) => <CircleMarker key={`visit-${index}`} center={[segment[0].lat, segment[0].lng]} radius={5} pathOptions={{color:"white",weight:2,fillColor:"#155bd0",fillOpacity:1}} />)}
-      {last && (
-        <>
-          {last.accuracy > 0 && (
-            <Circle
-              center={[last.lat, last.lng]}
-              radius={last.accuracy}
-              pathOptions={{ color: "#155bd0", weight: 1, fillOpacity: 0.08 }}
-            />
-          )}
-          <CircleMarker
-            center={[last.lat, last.lng]}
-            radius={7}
-            pathOptions={{
-              color: "white",
-              weight: 3,
-              fillColor: "#155bd0",
-              fillOpacity: 1,
-            }}
-          />
-        </>
-      )}
-    </>
-  );
-}
-function FallbackCurrentPosition({
-  position,
-  focus,
-}: {
-  position?: CurrentPosition | null;
-  focus: number;
-}) {
-  const map = useMap();
-  const positionRef = useRef(position);
-  positionRef.current = position;
-  useEffect(() => {
-    if (!focus) return;
-    const fit = () => {
-      const p = positionRef.current;
-      if (!p) return;
-      const padding = mapPadding(true);
-      map.fitBounds(
-        L.circle([p.lat, p.lng], {
-          radius: Math.max(20, p.accuracy),
-        }).getBounds(),
-        {
-          animate: false,
-          maxZoom: 16,
-          paddingTopLeft: [padding.left, padding.top],
-          paddingBottomRight: [padding.right, padding.bottom],
-        },
-      );
-    };
-    fit();
-    return onMapResize(fit, map);
-  }, [map, focus]);
-  return position ? (
-    <>
-      <Circle
-        center={[position.lat, position.lng]}
-        radius={position.accuracy}
-        pathOptions={{ color: "#155bd0", weight: 1, fillOpacity: 0.08 }}
-      />
-      <CircleMarker
-        center={[position.lat, position.lng]}
-        radius={7}
-        pathOptions={{
-          color: "white",
-          weight: 3,
-          fillColor: "#155bd0",
-          fillOpacity: 1,
-        }}
-      />
-    </>
-  ) : null;
-}
-
-// ── Leaflet 降级辅助组件 ──────────────────────────────────────────
-
-function FallbackCityScopeFit({ cities, focusNonce }: { cities: City[]; focusNonce: number }) {
-  const map = useMap();
-  const key = JSON.stringify(cities.map(city => [city.lat, city.lng]));
-  useEffect(() => {
-    const points: L.LatLngTuple[] = JSON.parse(key);
-    if (points.length < 2) return;
-    const fit = () => {
-      const padding = mapPadding(true);
-      map.fitBounds(points, {
-        animate: false, maxZoom: 12,
-        paddingTopLeft: [padding.left, padding.top], paddingBottomRight: [padding.right, padding.bottom],
-      });
-    };
-    fit();
-    return onMapResize(fit, map);
-  }, [map, key, focusNonce]);
-  return null;
-}
-
-function FallbackFlyTo({
-  city,
-  selectedPlace,
-  focusNonce,
-}: {
-  city: City;
-  selectedPlace?: Place | null;
-  focusNonce: number;
-}) {
-  const map = useMap();
-  const previous = useRef<{ nonce: number; city: string } | null>(null);
-  const { id: selectedId, lat: selectedLat, lng: selectedLng } = selectedPlace ?? {};
-  useEffect(() => {
-    const refocusCity =
-      !previous.current ||
-      previous.current.nonce !== focusNonce ||
-      previous.current.city !== city.name;
-    previous.current = { nonce: focusNonce, city: city.name };
-    if (selectedId && selectedLat !== undefined && selectedLng !== undefined) {
-      const fit = () => {
-        const padding = mapPadding(true);
-        map.fitBounds([[selectedLat, selectedLng]], {
-          animate: false,
-          paddingTopLeft: [padding.left, padding.top],
-          paddingBottomRight: [padding.right, padding.bottom],
-          maxZoom: 15,
-        });
-      };
-      fit();
-      return onMapResize(fit, map);
-    } else if (refocusCity)
-      map.setView([city.lat, city.lng], city.zoom, { animate: false });
-  }, [city.name, city.lat, city.lng, city.zoom, selectedId, selectedLat, selectedLng, focusNonce, map]);
-  return null;
-}
-
-function FallbackRouteFit({
-  places,
-  overview,
-  selected,
-  roadPoints,
-  command,
-}: {
-  places: Place[];
-  overview: boolean;
-  selected: boolean;
-  roadPoints?:{latitude:number;longitude:number}[][];
-  command: number;
-}) {
-  const map = useMap();
-  const geometryKey=JSON.stringify([places.map(p=>[p.lat,p.lng]),roadPoints]);
-  useEffect(() => {
-    const [points, roads]: [L.LatLngTuple[], typeof roadPoints] = JSON.parse(geometryKey);
-    const fit = () => {
-      if (selected || points.length === 0) return;
-      const padding = mapPadding(overview);
-      map.fitBounds(
-        roads?.length ? roads.flatMap(leg => leg.map(roadToLeaflet)) : points,
-        {
-          paddingTopLeft: [padding.left, padding.top],
-          paddingBottomRight: [padding.right, padding.bottom],
-          maxZoom: 14,
-        },
-      );
-    };
-    fit();
-    return onMapResize(fit, map);
-  }, [geometryKey, map, overview, selected, command]);
-  return null;
-}
-
-function FallbackOverviewFit({
-  places,
-  selected,
-  hasRoute,
-  overview,
-}: {
-  places: Place[];
-  selected: boolean;
-  hasRoute: boolean;
-  overview: boolean;
-}) {
-  const map = useMap();
-  const last = useRef("");
-  const key = JSON.stringify(places.map((p) => [p.lat, p.lng]));
-  useEffect(() => {
-    const points: L.LatLngTuple[] = JSON.parse(key);
-    if (selected || hasRoute || !points.length) return;
-    const fit = () => {
-      const padding = mapPadding(overview);
-      map.fitBounds(
-        points,
-        {
-          animate: false,
-          paddingTopLeft: [padding.left, padding.top],
-          paddingBottomRight: [padding.right, padding.bottom],
-          maxZoom: 14,
-        },
-      );
-    };
-    if (last.current !== `${key}:${overview}`) {
-      last.current = `${key}:${overview}`;
-      fit();
-    }
-    return onMapResize(fit, map);
-  }, [key, selected, hasRoute, overview, map]);
-  return null;
-}
-
-function FallbackZoomCommand({ value, onZoomStateChange }: { value: number; onZoomStateChange?: (state: MapZoomState) => void }) {
-  const map = useMap();
-  const previous = useRef(value);
-  const target = useRef<number|null>(null);
-  const issuing = useRef(false);
-  useEffect(() => {
-    let last:MapZoomState|undefined;
-    const report = () => {
-      const state=zoomAvailability(map.getZoom(),2,18);
-      if(!last || state.canZoomIn!==last.canZoomIn || state.canZoomOut!==last.canZoomOut){last=state;onZoomStateChange?.(state);}
-      if(target.current!==null && Math.abs(map.getZoom()-target.current)<.001)target.current=null;
-    };
-    const interrupt=()=>{if(!issuing.current)target.current=null;};
-    report();map.on("zoomend",report);map.on("movestart",interrupt);
-    return ()=>{map.off("zoomend",report);map.off("movestart",interrupt);};
-  },[map,onZoomStateChange]);
-  useEffect(()=>{
-    const delta=value-previous.current;previous.current=value;if(!delta)return;
-    target.current=Math.max(2,Math.min(18,(target.current??map.getZoom())+delta));
-    issuing.current=true;
-    map.flyTo(map.getCenter(),target.current,{duration:.3,animate:!window.matchMedia("(prefers-reduced-motion: reduce)").matches});
-    issuing.current=false;
-  },[map,value]);
-  return null;
 }
 
 // ── 主组件：高德地图（+ 降级）────────────────────────────────────
@@ -603,12 +104,10 @@ export function MapView({
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState(false);
   const [viewport,setViewport]=useState<MapViewport>({center:{lat:city.lat,lng:city.lng}});
-  const fallbackRef=useRef<L.Map|null>(null);
-  const fallbackReady=useCallback((map:L.Map)=>{fallbackRef.current=map;},[]);
+  const [mapRetry, setMapRetry] = useState(0);
   const jumpTo=useCallback((lat:number,lng:number)=>{
     const map=mapRef.current;
     if(map){map.__smoothZoom?.stop();map.setZoomAndCenter(10,wgsToGcj(lng,lat));}
-    else fallbackRef.current?.flyTo([lat,lng],10,{duration:.5});
   },[]);
   useEffect(()=>{
     const map=mapRef.current;if(!map||!mapReady)return;
@@ -627,7 +126,7 @@ export function MapView({
   const onSelectPlaceRef = useRef(onSelectPlace);
   onSelectPlaceRef.current = onSelectPlace;
 
-  const amapKey = demo ? "" : (import.meta.env.VITE_AMAP_KEY as string) || "";
+  const amapKey = (import.meta.env.VITE_AMAP_KEY as string) || "";
   const mapStyle =
     mode === "business" ? "amap://styles/dark" : "amap://styles/normal";
 
@@ -637,6 +136,7 @@ export function MapView({
   // 1) 初始化高德地图
   useEffect(() => {
     setMapReady(false);
+    setMapError(false);
     if (!isPublicPreview && !amapKey) {
       setMapError(true);
       return;
@@ -740,7 +240,7 @@ export function MapView({
       markers.clear();
       overviewFit.current = "";
     };
-  }, [amapKey]);
+  }, [amapKey, mapRetry]);
 
   // 2) 同步 places → AMap markers（增量 diff：只增删变化的，不动没变的）
   useEffect(() => {
@@ -1247,43 +747,12 @@ export function MapView({
   },[mapReady,cameraKey,cameraMemory]);
   return (
     <>
-      {/* 高德地图容器 */}
+      {/* 高德地图容器：高德是唯一地图供应商，加载失败时不换用其他底图。 */}
       {!mapError && (
         <div ref={containerRef} className="amap-container h-full w-full" />
       )}
 
-      {/* 降级 Leaflet 地图 */}
-      {!isPublicPreview && mapError && (
-        <FallbackLeafletMap
-          city={city}
-          demo={demo}
-          places={places.map(placeInWgs)}
-          selectedPlace={selectedPlace ? placeInWgs(selectedPlace) : null}
-          onSelectPlace={place => { const original = places.find(p => p.id === place.id); if (original) onSelectPlace(original); }}
-          mode={mode}
-          mapMode={mapMode}
-          focusNonce={focusNonce}
-          zoomCommand={zoomCommand}
-          onZoomStateChange={onZoomStateChange}
-          onRotationChange={onRotationChange}
-          routePlaces={routePlaces.map(placeInWgs)}
-          roadPoints={roadPoints}
-   focusedLeg={focusedLeg}
-          todayRoutes={todayRoutes}
-          todayFocus={todayFocus}
-          stayArea={stayArea ? placeInWgs(stayArea) : undefined}
-          routeOverview={routeOverview}
-          routeFitCommand={routeFitCommand}
-          footprint={footprint}
-          myPosition={myPosition}
-          locationFocus={locationFocus}
-          scopeCities={scopeCities}
-          onViewport={setViewport}
-          onMapReady={fallbackReady}
-        />
-      )}
-
-      {showMiniMap&&!demo&&(mapReady||mapError)&&<ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={mapReady&&!mapError?amapRef.current ?? undefined:undefined} appearance={mode}/>}
+      {showMiniMap && !demo && mapReady && amapRef.current && <ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={amapRef.current} appearance={mode}/>}
 
       {/* 加载中 */}
       {!mapReady && !mapError && (
@@ -1292,12 +761,11 @@ export function MapView({
         </div>
       )}
 
-      {demo && !isPublicPreview && <div className="map-error-note" role="status">示意地图 · 示例路线</div>}
-      {isPublicPreview && mapError && <div className="map-error-note" role="status">高德地图暂不可用，仍可查看行程</div>}
-      {/* 高德加载失败提示 */}
-      {mapError && !demo && (
-        <div className="map-error-note" role="status">
-          已切换至备用地图
+      {mapError && (
+        <div className="map-unavailable" role="alert">
+          <strong>高德地图暂不可用</strong>
+          <p>行程、时间线与订单仍可正常查看。</p>
+          <button type="button" onClick={() => setMapRetry(value => value + 1)}>重新加载地图</button>
         </div>
       )}
     </>

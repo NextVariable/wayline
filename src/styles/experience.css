@@ -819,6 +819,12 @@
   border-radius: var(--radius-control);
 }
 .unified-workspace.search-map-workspace .places-search-toolbar [data-field] { min-height: 44px; }
+
+/* 手机端底部导航是顶栏的 fixed 子元素：backdrop-filter 会让它以顶栏为包含块，
+   整条导航因此压在顶栏上并挡住搜索与设置。手机端顶栏改为不透明材质。 */
+@media (max-width: 700px) {
+  .workspace > .workspace-header { backdrop-filter: none !important; }
+}
 .unified-workspace.search-map-workspace > .place-detail {
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);

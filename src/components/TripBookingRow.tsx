@@ -1,4 +1,3 @@
-import { isTimeAwarePreview } from "../lib/publicPreview";
 import { TimelineRow } from "../experience/TimelineRow";
 import type { TripBooking } from "../lib/businessOrders";
 import type { BusinessTrip } from "../lib/businessTrips";
@@ -10,7 +9,7 @@ const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2
 export function TripBookingRow({ order, now = Date.now() }: { order: Extract<Trip["timeline"][number], { kind: "booking" }>["booking"]; now?: number }) {
   const state = order.refunded && order.state === "cancelled" ? "已退款" : order.state === "cancelled" ? "收到取消通知" : order.state === "changed" ? "收到改签通知" :
     order.state === "review" ? "待核对" : !!order.end && Date.parse(order.end) < now ? "时段已过" : order.source === "日历" ? "日历安排" : "已订";
-  const source = isTimeAwarePreview ? "示例订单" : order.provenance?.some(item => item.source === "gmail") && order.provenance.some(item => item.source !== "gmail")
+  const source = order.id.startsWith("demo-") ? "示例订单" : order.provenance?.some(item => item.source === "gmail") && order.provenance.some(item => item.source !== "gmail")
     ? "日历 / Gmail" : order.source;
   return (
     <TimelineRow className="is-booking trip-order-row" state={order.state ?? "confirmed"}

@@ -1,5 +1,4 @@
-import { TIME_AWARE_CLOCK } from "./lib/timeAwareCase";
-import { isPublicPreview, isTimeAwarePreview, previewClock } from "./lib/publicPreview";
+import { isPublicPreview } from "./lib/publicPreview";
 import { classifyLocation } from "./lib/calendarPlaces";
 import { isDesktopShowcase, isShowcase } from "./lib/spatialMedia";
 import { DateNavigator } from "./experience/DateNavigator";
@@ -41,7 +40,7 @@ import { legQueryTimes, pairDeparture, useTodayLegs, type LegResult } from "./li
 import { BusinessTripsPanel } from "./components/BusinessTripsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { groupBusinessTrips, readBusinessTripSettings, tripPlaces, writeBusinessTripSettings, type BusinessTripSettings } from "./lib/businessTrips";
-import { DEMO_USER, DEMO_HOME, createDemoMailbox, demoDay, demoLegResults, enterDemo, exitDemo, readDemoMode, resetDemo, ensurePublicDemoWorkspace } from "./lib/demoWorkspace";
+import { DEMO_USER, DEMO_HOME, DEMO_NOW, createDemoMailbox, demoDay, demoLegResults, enterDemo, exitDemo, readDemoMode, resetDemo, ensurePublicDemoWorkspace } from "./lib/demoWorkspace";
 import { eventDay } from "./lib/tripDay";
 import { buildTripActions, type TripAction } from "./lib/actionItems";
 import { deleteAccount } from "./lib/account";
@@ -220,11 +219,10 @@ export default function App() {
   const [showLocalSpace, setShowLocalSpace] = useState(false);
   const [demoBoot] = useState(() => {
     const active = readDemoMode();
-    const now = isTimeAwarePreview ? TIME_AWARE_CLOCK : isPublicPreview ? previewClock : Date.now();
-    // 刷新后重新锚定演示日期，避免继续显示上次进入时的相对日程。
-    if (active && !isPublicPreview) resetDemo(now);
-    if (isPublicPreview) ensurePublicDemoWorkspace(now);
-    return { active, now };
+    // 演示时钟固定在 12/5 08:10，任何时候打开都回放同一段行程。
+    if (active && !isPublicPreview) resetDemo();
+    if (isPublicPreview) ensurePublicDemoWorkspace();
+    return { active, now: DEMO_NOW };
   });
   const [demoActive, setDemoActive] = useState(demoBoot.active);
   const [demoNow, setDemoNow] = useState(demoBoot.now);
@@ -1451,10 +1449,9 @@ export default function App() {
     addToast("已返回账号空间，可以查看账号的日程和订单。", "info");
   };
   const enterDemoWorkspace = (fresh = false) => {
-    const now = isTimeAwarePreview ? TIME_AWARE_CLOCK : isPublicPreview ? previewClock : Date.now();
-    if (fresh) resetDemo(now); else enterDemo(now);
+    if (fresh) resetDemo(); else enterDemo();
     if (fresh && isPublicPreview) { window.location.reload(); return; }
-    setDemoNow(now);
+    setDemoNow(DEMO_NOW);
     setDemoActive(true);
     setShowLocalSpace(false);
     setBusinessSelection(null);
@@ -1768,7 +1765,7 @@ export default function App() {
       <div className="workspace-rail-surface" aria-hidden="true" />
       <OfflineNotice />
       {demoBannerNode && !compactLayout && demoBannerNode}
-      {isPublicPreview && <div className="public-preview-label" role="status">{isTimeAwarePreview ? "12.5–12.6 行程回放 · 模拟与估算路线" : "公开原型 · 合成行程与路线"}</div>}
+      {isPublicPreview && <div className="public-preview-label" role="status">12.5–12.6 行程回放 · 模拟与估算路线</div>}
       {unifiedWorkspace ? <WorkspaceHeader current={surface.area} onArea={goToArea}
         onSearch={() => searchWorkspace ? showPlaces() : openSearchView()} searching={searchWorkspace}
         onAdd={() => openScheduleAt("compose")} asking={copilotOpen} assistantRef={mobileAssistant}

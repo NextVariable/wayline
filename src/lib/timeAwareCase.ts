@@ -13,6 +13,12 @@ export const TIME_AWARE_PLACES = {
   hongqiao:["上海虹桥站","上海",31.193964,121.320081,"申贵路1500号","transport"],
 } as const;
 
+/** The two days before the trip, so History has a finished itinerary to show. */
+export const TIME_AWARE_PAST_EVENTS = [
+  ["past-site", "2026-12-01", "14:00", "15:30", "west", "西岸展前踏勘"],
+  ["past-brief", "2026-12-02", "10:00", "11:00", "hku", "港大经管赛前对接"],
+] as const;
+
 export const TIME_AWARE_EVENTS = [
   ["campus-out",0,"06:15","06:30","campus","从西浦出发"],
   ["sip-depart",0,"07:36","07:36","sip","G7209 苏州园区站 → 上海站"],
