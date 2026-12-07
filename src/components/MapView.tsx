@@ -113,6 +113,7 @@ export function MapView({
     const map=mapRef.current;if(!map||!mapReady)return;
     const report=()=>{
       const c=map.getCenter(),b=map.getBounds(),sw=b.getSouthWest(),ne=b.getNorthEast();
+      map.getContainer().dataset.mapScale = map.getZoom() < 11 ? "overview" : "local";
       const [lng,lat]=gcjToWgs(c.lng,c.lat),[west,south]=gcjToWgs(sw.lng,sw.lat),[east,north]=gcjToWgs(ne.lng,ne.lat);
       setViewport({center:{lat,lng},bounds:{west,south,east,north}});
     };

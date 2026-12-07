@@ -20,3 +20,11 @@
 .amap-container[data-preview-layer="satellite"] > .preview-amap-basemap {
   visibility: hidden;
 }
+
+/* Keep numbered pins interactive while city-scale labels would overlap. */
+.amap-container[data-map-scale="overview"] .whereto-pin:not(.is-selected) .pin-label {
+  visibility: hidden;
+}
+.amap-container[data-map-scale="overview"] .map-marker-button:focus-visible .pin-label {
+  visibility: visible;
+}

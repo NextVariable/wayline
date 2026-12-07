@@ -45,7 +45,8 @@ export function mountPreviewBaseMap(map: AMapInstance) {
     const height = host.clientHeight;
     if (!Number.isFinite(zoom) || !width || !height) return;
 
-    const integerZoom = Math.floor(zoom);
+    // The nearest tile level avoids nearly doubling baked-in text between zoom levels.
+    const integerZoom = Math.round(zoom);
     const tileCount = 2 ** integerZoom;
     const pixels = TILE_SIZE * 2 ** (zoom - integerZoom);
     const { lng, lat } = map.getCenter();
