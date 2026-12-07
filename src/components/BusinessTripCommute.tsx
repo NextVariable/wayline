@@ -6,13 +6,15 @@ import { placePairKey, routeProviderMode, type TodayLegPair, type TravelMode } f
 import { routeMapLink } from "../lib/navigationLinks";
 import { roadAccessMode, sourceLabel, type RoadAccessMode } from "../lib/smartRoutes";
 import { copilotCommute, type CopilotCommuteInput } from "../lib/aiContext";
-import { demoLegResults } from "../lib/demoWorkspace";
+import { demoLegResults, isDemoCongestionLeg } from "../lib/demoWorkspace";
 import { RouteLeg } from "./RouteLeg";
 
 export type CommuteChoice = { id:string; mode:TravelMode };
 
-export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment, renderRows }: {
+export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment, renderRows, demoCongestion = false, onDemoCongestion }: {
   trip: Trip;
+  demoCongestion?: boolean;
+  onDemoCongestion?: () => void;
   renderRows: (rows: ReadonlyMap<string, ReactNode>) => ReactNode;
   freshness:Freshness;
   owner:string;
@@ -38,7 +40,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
     choices:pair && selection ? {[pair.id]:selection.mode} : {}, compare:pair?.id,
   });
   const demo = owner.startsWith("demo:");
-  const demonstration = useMemo(() => pair && demo ? demoLegResults([pair],freshness.now,retry > 0)[pair.id] : undefined, [pair,demo,freshness.now,retry]);
+  const demonstration = useMemo(() => pair && demo ? demoLegResults([pair],freshness.now,demoCongestion)[pair.id] : undefined, [pair,demo,freshness.now,demoCongestion]);
   const values = pair ? demonstration ?? legs[pair.id] : undefined;
   const result = selection && (values?.[selection.mode] ?? values?.[routeProviderMode(selection.mode)]);
   const safety = pair ? bufferOverrides[placePairKey(pair)] : undefined;
@@ -91,7 +93,11 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
           accessOverride={current && roadAccessMode(current.mode) ? accessOverrides?.[current.mode] : undefined}
           onBufferChange={onBufferChange && (minutes => onBufferChange(pair,minutes))}
           onAccessChange={onAccessChange}
-          onRetry={() => { setSelection({ id: pair.id, mode: current?.mode ?? pair.defaultMode }); setRetry(value => value+1); }}
+          simulateTraffic={demo && current?.mode === "driving" && isDemoCongestionLeg(pair)}
+          onRetry={() => {
+            if (demo && current?.mode === "driving" && isDemoCongestionLeg(pair)) onDemoCongestion?.();
+            else { setSelection({ id: pair.id, mode: current?.mode ?? pair.defaultMode }); setRetry(value => value+1); }
+          }}
           onToggle={open => {
             if (open && !current) setSelection({id:pair.id,mode:pair.defaultMode});
             if (!open && current) { setSelection(undefined); onRoute(null); }

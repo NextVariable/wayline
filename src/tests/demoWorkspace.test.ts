@@ -42,7 +42,8 @@ it("keeps demo data in a dedicated owner and never touches another space", () =>
   expect(readDemoMode()).toBe(true);
   expect(localStorage.getItem("whatto.userPlaces.guest")).toContain("real-place");
   expect(localStorage.getItem(calendarKey("guest"))).toContain("real-event");
-  expect(localStorage.getItem(`whatto.userPlaces.${DEMO_OWNER}`)).toBeNull();
+  expect(JSON.parse(localStorage.getItem(`whatto.userPlaces.${DEMO_OWNER}`) ?? "[]").map((place: {name:string}) => place.name))
+    .toEqual(["港大经管学院上海中心","西岸国际会展中心","城际上海虹桥中心酒店"]);
   expect(JSON.parse(localStorage.getItem(calendarKey(DEMO_OWNER)) ?? "[]")).toHaveLength(16);
   expect(localStorage.getItem(`wayline.businessTrips.${DEMO_OWNER}`)).toContain("苏州");
   localStorage.setItem(`whereto:city-view:${DEMO_OWNER}`, JSON.stringify({city: "苏州"}));

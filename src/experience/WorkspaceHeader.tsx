@@ -1,6 +1,5 @@
 import type { ReactNode, Ref } from "react";
 import { CalendarDays, History, MessageCircle, Plus, Search, Settings2, BriefcaseBusiness } from "lucide-react";
-import { ActionMenu } from "../components/ActionMenu";
 import { Control } from "./Controls";
 import type { MainArea } from "./navigation";
 
@@ -25,7 +24,8 @@ interface HeaderProps {
   onSearch: () => void;
   onAdd: () => void;
   onAsk: () => void;
-  settings: { label: string; onSelect: () => void }[];
+  onSettings: () => void;
+  settingsOpen: boolean;
   searching: boolean;
   asking: boolean;
   loading: boolean;
@@ -33,7 +33,7 @@ interface HeaderProps {
   children?: ReactNode;
 }
 
-export function WorkspaceHeader({ current, onArea, onSearch, onAdd, onAsk, settings, searching, asking, loading, assistantRef, children }: HeaderProps) {
+export function WorkspaceHeader({ current, onArea, onSearch, onAdd, onAsk, onSettings, settingsOpen, searching, asking, loading, assistantRef, children }: HeaderProps) {
   return <header className="workspace-header experience-header">
     {loading && <span className="workspace-loading-indicator" role="status"><span className="sr-only">正在打开页面</span></span>}
     <Wordmark onHome={() => onArea("today")} />
@@ -49,7 +49,7 @@ export function WorkspaceHeader({ current, onArea, onSearch, onAdd, onAsk, setti
       <Control tone="icon" className="workspace-search-entry" aria-label="搜索与收藏" aria-pressed={searching} onClick={onSearch}><Search size={18} aria-hidden="true" /></Control>
       <Control tone="accent" className="workspace-add" aria-label="添加安排" onClick={onAdd}><Plus size={18} aria-hidden="true" /><span>添加安排</span></Control>
       <Control ref={assistantRef} tone="icon" className="workspace-assistant-entry" aria-label="问 Wayline" aria-expanded={asking} onClick={onAsk}><MessageCircle size={18} aria-hidden="true" /></Control>
-      <ActionMenu label="账号与设置" className="workspace-settings" actions={settings}><Settings2 size={18} aria-hidden="true" /></ActionMenu>
+      <Control tone="icon" className="workspace-settings" aria-label="设置" aria-expanded={settingsOpen} onClick={onSettings}><Settings2 size={18} aria-hidden="true" /></Control>
     </div>
   </header>;
 }

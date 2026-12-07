@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
+    branches: [main, 'feat/uiux-v2', 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -46,7 +46,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Verify the public static build
-        if: github.ref == 'refs/heads/release/wayline-preview'
+        if: github.ref_name == 'release/wayline-preview' || github.ref_name == 'feat/uiux-v2'
         run: |
           npm run build:public
           node --test deploy/cloudflare-preview/amap-edge.test.mjs

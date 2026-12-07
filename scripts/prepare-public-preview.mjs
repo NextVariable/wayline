@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 const root = new URL("../dist-public/", import.meta.url);
@@ -16,6 +17,12 @@ async function check(directory, prefix = "") {
 }
 await copyFile(new URL("../public/favicon.svg", import.meta.url), new URL("favicon.svg", root));
 await check(root.pathname);
+
+const revision = execFileSync("git", ["rev-parse", "--verify", "HEAD"], {cwd:new URL("../", import.meta.url),encoding:"utf8"}).trim();
+if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error("Invalid Git revision");
+const index = new URL("index.html", root);
+const html = await readFile(index, "utf8");
+await writeFile(index, html.replace("</head>", `<meta name="wayline-revision" content="${revision}"></head>`));
 
 await writeFile(new URL("404.html", root), '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>页面未找到 · Wayline</title><p>页面未找到。<a href="/">返回 Wayline 公开演示</a></p></html>');
 const amapVectorTileOrigins = [1, 2, 3, 4, 5].map(shard => `https://jsapi-data${shard}.amap.com`).join(" ");

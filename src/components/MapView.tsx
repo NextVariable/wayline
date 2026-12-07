@@ -130,6 +130,7 @@ export function MapView({
   const mapStyle =
     mode === "business" ? "amap://styles/dark" : "amap://styles/normal";
 
+  const appliedStyle = useRef("");
   const mapOptions = useRef({ city, mapStyle });
   mapOptions.current = { city, mapStyle };
 
@@ -142,6 +143,7 @@ export function MapView({
       return;
     }
     const markers = markersMapRef.current;
+    let instance: AMapInstance | null = null;
     let cancelled = false;
     let expired = false;
     const loadTimeout = window.setTimeout(() => {
@@ -165,7 +167,9 @@ export function MapView({
           mapStyle,
           features: ["bg", "point", "road", "building"],
         });
+        instance = map;
         mapRef.current = map;
+        appliedStyle.current = mapStyle;
         const removeBaseMap = isPublicPreview ? mountPreviewBaseMap(map) : undefined;
 
         // ── 触控板手势：捏合/缩放/平移 ──
@@ -230,11 +234,12 @@ export function MapView({
     return () => {
       window.clearTimeout(loadTimeout);
       cancelled = true;
-      if (mapRef.current) {
-        mapRef.current.__wheelCleanup?.();
-        mapRef.current.destroy();
-      }
+      instance?.__wheelCleanup?.();
       mapRef.current = null;
+      amapRef.current = null;
+      // Let that instance's other React effects remove overlays and listeners first.
+      const retired = instance;
+      if (retired) queueMicrotask(() => retired.destroy());
       satelliteLayerRef.current = null;
       routeLineRef.current = null;
       markers.clear();
@@ -425,7 +430,7 @@ export function MapView({
         path, strokeColor: routeColor(!!todayRoutes?.[index].late, focused, mode === "business"),
         strokeWeight: focused ? 4.5 : 3, lineJoin:"round", lineCap:"round",
         isOutline: focused, outlineColor: mode === "business" ? "#233445" : "#ffffff",
-        borderWeight:1, strokeStyle: !isPublicPreview && (todayRoutes || roadPoints?.length) ? "solid" : "dashed",
+        borderWeight:1, strokeStyle: !demo && !isPublicPreview && (todayRoutes || roadPoints?.length) ? "solid" : "dashed",
         strokeOpacity:opacity, zIndex:focused ? 95 : 90,
       });
       return [{line, opacity}];
@@ -443,7 +448,7 @@ export function MapView({
     }
     reveal(start);
     return () => cancelAnimationFrame(frame);
-  }, [routePlaces, roadPoints, todayRoutes, todayFocus, mapReady, focusedLeg, mode]);
+  }, [routePlaces, roadPoints, todayRoutes, todayFocus, mapReady, focusedLeg, mode, demo]);
 
   // Frame the focused leg so the timeline and the map point at the same segment.
   useEffect(() => {
@@ -566,17 +571,11 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const applyStyle = () => {
-      if (!isPublicPreview) map.setMapStyle(mapStyle);
-      map.getContainer?.().setAttribute("data-map-style", mode);
-    };
-    applyStyle();
-    map.on?.("complete", applyStyle);
-    const timer = window.setTimeout(applyStyle, 300);
-    return () => {
-      window.clearTimeout(timer);
-      map.off?.("complete", applyStyle);
-    };
+    if (!isPublicPreview && appliedStyle.current !== mapStyle) {
+      appliedStyle.current = mapStyle;
+      map.setMapStyle(mapStyle);
+    }
+    map.getContainer().dataset.mapStyle = mode;
   }, [mapStyle, mode, mapReady]);
 
   // ── MiniMap 跳转 ──
@@ -742,6 +741,7 @@ export function MapView({
       cameraMemory.set(cameraKey,{lng,lat,zoom:map.getZoom()});
       if (cameraMemory.size > 60) cameraMemory.delete(cameraMemory.keys().next().value!);
     };
+    remember();
     map.on("moveend",remember); map.on("zoomend",remember);
     return () => { map.off("moveend",remember); map.off("zoomend",remember); };
   },[mapReady,cameraKey,cameraMemory]);

@@ -151,7 +151,28 @@
 .unified-workspace .workspace-panel > .panel-heading h1 { font-size: 23px; margin: 0; }
 .unified-workspace .history-panel .field-help { margin: 16px 0 0; }
 .unified-workspace > .place-detail { z-index: 75; background: var(--work-surface) !important; }
-.unified-workspace .demo-banner { z-index: 50; }
+.unified-workspace .demo-banner {
+  z-index: 50;
+  color: var(--text-primary);
+  background: var(--work-surface);
+  border-color: var(--border-light);
+}
+.settings-sections nav { display: grid; margin-block: 10px 22px; }
+.settings-sections nav button {
+  display: grid;
+  gap: 4px;
+  padding: 12px 4px;
+  min-height: 56px;
+  color: var(--text-primary);
+  text-align: start;
+  border-bottom: 1px solid var(--border-light);
+}
+.settings-sections nav button:hover { background: var(--work-focus); }
+.settings-sections summary { min-height: 44px; align-content: center; cursor: pointer; }
+.settings-sections p, .settings-sections small, .collection-summary { color: var(--text-secondary); }
+.collection-summary { margin: 8px 0 16px; font-size: var(--font-secondary); }
+.collection-summary span { margin-inline: 4px; }
+.settings-back { margin-bottom: 12px; min-height: 44px; }
 .unified-workspace .copilot-panel.is-embedded {
   position: absolute;
   inset: auto auto 0 0;
@@ -339,6 +360,10 @@
 .workspace-v2 .workspace-main-actions > button { min-height: 44px; }
 .workspace-v2 .workspace-main-actions .workspace-settings { color: var(--text-secondary); }
 .workspace-v2 .places-search-toolbar[hidden] { display: none; }
+.workspace-v2:is(.v2-search,.search-in-place) > .places-search-toolbar,
+.workspace-v2:is(.v2-search,.search-in-place) .places-search-toolbar:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+.workspace-v2 .places-search-toolbar .place-search { flex: 1; min-width: 0; }
+.workspace-v2 .search-dismiss { flex: 0 0 44px; min-height: 44px; }
 .workspace-v2.v2-search .places-search-toolbar { padding-top: 22px; }
 .workspace-v2 .v2-map-city {
   position: absolute;
@@ -373,6 +398,7 @@
 }
 .theme-business .v2-date-input input { color-scheme: dark; }
 .workspace-v2.v2-content, .workspace-v2.v2-task { background: var(--work-surface); }
+.workspace-v2 > .workspace-map[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
 .workspace-v2:is(.v2-content,.v2-task) > .workspace-panel {
   inset: var(--workbar) 0 var(--v2-bottom) !important;
   width: 100% !important;
@@ -394,7 +420,7 @@
   font-weight: 620;
   letter-spacing: -.035em;
 }
-.workspace-v2.v2-task > .account-panel > .panel-heading { justify-content: space-between; }
+.workspace-v2.v2-task > .account-panel > .panel-heading { justify-content: flex-start; }
 .workspace-v2.v2-content .business-trip-list { margin-block: 20px 28px; }
 .workspace-v2.v2-content .business-trip-list .business-trip-row {
   display: grid;
@@ -412,6 +438,17 @@
 .workspace-v2.v2-content .business-trip-row:hover { background: var(--work-focus); }
 .workspace-v2.v2-content .business-trip-row strong { font-size: 18px; font-weight: 600; }
 .workspace-v2.v2-content .business-trip-row > svg { grid-column: 4; }
+.trip-list-agenda {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  padding: 8px 0 3px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.trip-list-agenda > span { display: flex; align-items: baseline; gap: 12px; }
+.trip-list-agenda time { color: var(--text-secondary); flex: none; font-variant-numeric: tabular-nums; }
+.trip-list-agenda time + span { min-width: 0; overflow-wrap: anywhere; }
 .v2-trip-coverage { display: flex; gap: 4px 12px; flex-wrap: wrap; }
 .v2-trip-status { color: var(--text-secondary); font-size: 12px; }
 .v2-create-actions {
@@ -883,9 +920,64 @@
 .today-workspace .featured-commute > span,
 .today-workspace .featured-commute > small {
   display: block;
-}
-.today-workspace .featured-commute > small {
   margin-top: 2px;
   font-size: var(--font-secondary);
   font-weight: 500;
+}
+
+/* 搜索原位：打开搜索时只替换当前面板内容，行程、历史与地图镜头保持不变。 */
+.unified-workspace.search-in-place > :is(.business-trips-panel,.history-panel) { display: none; }
+.unified-workspace.search-in-place > .workspace-sidebar { display: flex; flex-direction: column; }
+.unified-workspace.search-in-place > .workspace-sidebar .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.workspace-v2.v2-content.search-in-place > .workspace-sidebar {
+  inset: var(--workbar) 0 var(--v2-bottom) !important;
+  width: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  box-sizing: border-box;
+  padding: clamp(24px, 5vh, 58px) max(var(--v2-gutter), calc((100% - 960px) / 2)) 60px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--work-surface) !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+@media (max-width: 700px) {
+  .workspace-v2.v2-content.search-in-place > .workspace-sidebar { padding: 22px 18px 36px; }
+}
+.unified-workspace.search-in-place > .place-detail {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--elevation);
+}
+@media (min-width: 701px) {
+  .unified-workspace.search-in-place.has-place-detail > .workspace-sidebar { z-index: 90; }
+  .unified-workspace.search-in-place > .place-detail {
+    top: calc(var(--today-edge) + 133px);
+    left: var(--today-edge);
+    width: var(--today-width);
+    max-height: calc(100dvh - 185px);
+  }
+}
+@media (max-width: 700px) {
+  .unified-workspace.search-in-place.has-place-detail > .workspace-sidebar { visibility: hidden; }
+  .unified-workspace.search-in-place > .place-detail { inset: auto 0 var(--v2-bottom); width: 100%; }
+}
+/* 行程/历史列表是内容型工作区：搜索与地点详情沿用同一列，不引入新的浮层。 */
+.workspace-v2.v2-content.search-in-place.has-place-detail > .workspace-sidebar { display: none; }
+.workspace-v2.v2-content.search-in-place > .place-detail {
+  inset: var(--workbar) 0 var(--v2-bottom) !important;
+  width: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  box-sizing: border-box;
+  padding: clamp(24px, 5vh, 58px) max(var(--v2-gutter), calc((100% - 960px) / 2)) 60px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--work-surface) !important;
+  box-shadow: none !important;
+  overflow: auto;
+}
+@media (max-width: 700px) {
+  .workspace-v2.v2-content.search-in-place > .place-detail { padding: 22px 18px 36px; }
 }

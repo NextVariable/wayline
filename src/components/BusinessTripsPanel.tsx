@@ -171,25 +171,33 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           onClearHome={() => onHome("")}
         />}
         {home && !trips.length && <p className="field-help">暂无有明确地点的外地日程。</p>}
+        {unified && trips.length > 0 && <p className="collection-summary">共 {trips.length} 趟出行 <span>·</span> 查看交通、住宿和途中安排</p>}
         <ul className="business-trip-list">{trips.map(trip => {
           const plan = plans?.get(trip.id);
           const orders = [...new Map([...(plan?.legs ?? []), ...(plan?.nights ?? [])]
             .flatMap(part => part.orders)
             .filter(order => order.state !== "cancelled" && order.state !== "changed" && order.state !== "review")
             .map(order => [order.id, order])).values()];
+          const preview = trip.days.flatMap(day => day.events.slice(0, 1)).slice(0, 3);
           const transport = orders.filter(order => order.kind !== "stay").length;
           const stays = orders.length - transport;
           const pending = (plan?.legs ?? []).some(leg => !leg.orders.some(order => orders.includes(order))) ||
             (plan?.nights ?? []).some(night => !night.orders.some(order => orders.includes(order)));
           return <li key={trip.id}>
             <button type="button" className="business-trip-row" onClick={() => onTrip(trip.id)}>
-              <span className="v2-trip-destination"><strong>{trip.cities.join(" → ")}</strong><small>{rangeLabel(trip)}</small></span>
+              <span className="v2-trip-destination"><strong>{trip.cities.join(" → ")}</strong><small>{rangeLabel(trip)} · {trip.days.reduce((total,day) => total + day.events.length,0)} 项安排</small></span>
               {plans && <span className="v2-trip-coverage">
                 <small>{transport ? `交通 ${transport} 条已记录` : "暂无交通记录"}</small>
                 {((plan?.nights.length ?? 0) > 0 || stays > 0) && <small>{stays ? `住宿 ${stays} 条已记录` : "住宿待核对"}</small>}
               </span>}
               {pending && <span className="v2-trip-status">{plan?.legs[0] && !hasOrder(plan.legs[0]) ? "去程待核对" : plan?.nights.some(night=>!hasOrder(night)) ? "住宿待核对" : "交通衔接待核对"}</span>}
               <ChevronRight size={16} aria-hidden="true" />
+              {unified && preview.length > 0 && <span className="trip-list-agenda">
+                {preview.map(event => <span key={event.id}>
+                  <time dateTime={event.start}>{dateLabel(localDateKey(event.start))} {timeLabel.format(new Date(event.start))}</time>
+                  <span>{event.title}</span>
+                </span>)}
+              </span>}
             </button>
           </li>;
         })}</ul>

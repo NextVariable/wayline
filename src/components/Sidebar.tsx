@@ -53,7 +53,6 @@ const filters: UserFilter[] = [
   { kind: "status", value: "all", label: "全部地点" },
   { kind: "category", value: "business", label: "商务办公" },
   { kind: "category", value: "transport", label: "交通枢纽" },
-  { kind: "status", value: "visited", label: "已到访" },
 ];
 
 const categoryIcons = {
@@ -82,6 +81,7 @@ type Props = {
   overviewRequest: number;
   onFilterChange: (filter: UserFilter) => void;
   userPlaces: Place[];
+  contextPlaces?: Place[];
   visitedPlaces: Place[];
   onSelectPlace: (place: Place) => void;
   isOpen: boolean;
@@ -104,6 +104,8 @@ type Props = {
   onOpenHistory?: () => void;
   onHome?: () => void;
   onOpenSearch: () => void;
+  onCloseSearch?: () => void;
+  onSearchShortcut?: () => void;
   onNavigatePanel: (update: () => void, direction?: "forward" | "back") => void;
   openingEntry?: string | null;
 };
@@ -129,8 +131,8 @@ export function Sidebar(props: Props) {
   }, [props.overviewRequest]);
   const input = useRef<HTMLInputElement>(null);
   const suggestionsId = useId();
-  const openSearch = useRef(props.onOpenSearch);
-  openSearch.current = props.onOpenSearch;
+  const openSearch = useRef(props.onSearchShortcut ?? props.onOpenSearch);
+  openSearch.current = props.onSearchShortcut ?? props.onOpenSearch;
   const search = useRef(props.onSearchPlaces);
   search.current = props.onSearchPlaces;
   const cachedSuggestions = useRef(props.getCachedSuggestions);
@@ -206,12 +208,15 @@ export function Sidebar(props: Props) {
   const localMatches = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     if (!keyword) return [];
-    return userPlaces.filter(
-      (p) =>
+    // 当前行程/当天已经出现的地点优先，避免搜索自己行程里的地点却一无所获。
+    const pool = [...(props.contextPlaces ?? []), ...userPlaces];
+    return pool.filter(
+      (p, index, rows) =>
+        rows.findIndex((other) => samePlace(other, p)) === index &&
         `${p.name} ${p.address}`.toLowerCase().includes(keyword),
     );
-  }, [query, userPlaces]);
-  const scoped = getCitiesGuidePlaces(userPlaces, selectedCities);
+  }, [query, userPlaces, props.contextPlaces]);
+  const scoped = props.workspaceSearch ? userPlaces : getCitiesGuidePlaces(userPlaces, selectedCities);
   const showingVisited = activeFilter.kind === "status" && activeFilter.value === "visited";
   const displayed =
     activeFilter.kind === "category"
@@ -320,10 +325,11 @@ export function Sidebar(props: Props) {
         if (scrollArea.current) scrollPositions.current.set(scrollKey, scrollArea.current.scrollTop);
       }}
       onKeyDown={(event) => {
-                if (event.key === "Escape" && !query && !props.detailOpen && !guideHome) {
-          event.preventDefault(); event.stopPropagation();
-          showHome();
-        }
+        if (event.key !== "Escape" || query || props.detailOpen) return;
+        event.preventDefault(); event.stopPropagation();
+        // 搜索是叠加层：Esc 先收起搜索，回到原任务。
+        if (props.onCloseSearch) props.onCloseSearch();
+        else if (!guideHome) showHome();
       }}
     >
       {props.todayGrip}
@@ -361,7 +367,9 @@ export function Sidebar(props: Props) {
               if (event.nativeEvent.isComposing) return;
               if (event.key === "Escape") {
                 event.stopPropagation();
-                if (query) setQuery("");
+                if (props.detailOpen) props.onOpenSearch();
+                else if (query) setQuery("");
+                else if (props.onCloseSearch) props.onCloseSearch();
                 else input.current?.blur();
               } else if (event.key === "Enter" && exactCity) {
                 event.preventDefault(); chooseSearchCity(exactCity);
@@ -392,10 +400,9 @@ export function Sidebar(props: Props) {
             >
               <X size={15} />
             </button>
-          ) : (
-            <kbd title="按 / 或 ⌘K 搜索">/</kbd>
-          )}
+          ) : null}
         </div>
+        {props.onCloseSearch && <button type="button" className="search-dismiss icon-button" aria-label="关闭搜索" onClick={props.onCloseSearch}><X size={18} aria-hidden="true" /></button>}
  {props.onOpenWorkspace && <AccountEntry status={props.accountStatus ?? "unavailable"} email={props.accountEmail} onOpen={props.onOpenWorkspace} />}
       </div>
       

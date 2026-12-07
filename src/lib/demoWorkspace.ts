@@ -71,6 +71,18 @@ export function demoCalendarEntries(): CalendarEntry[] {
   return rows.sort((a, b) => a.start.localeCompare(b.start));
 }
 
+export function demoSavedPlaces(): Place[] {
+  return (["hku", "west", "hotel"] as const).map(key => {
+    const [name, city, lat, lng, address, category] = TIME_AWARE_PLACES[key];
+    return {...place(`demo-saved-${key}`, name, city, lat, lng, address, category),type:"user",source:"saved",isSaved:true};
+  });
+}
+
+function seedDemoPlaces() {
+  const key = `whatto.userPlaces.${DEMO_OWNER}`;
+  if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(demoSavedPlaces()));
+}
+
 export const demoBusinessSettings: BusinessTripSettings = { home: DEMO_HOME, boundaries: {} };
 
 export function createDemoMailbox(now = DEMO_NOW): Mailbox {
@@ -89,13 +101,15 @@ export function createDemoMailbox(now = DEMO_NOW): Mailbox {
   };
 }
 
+export const isDemoCongestionLeg = (pair: TodayLegPair) => pair.from.event.id === "demo-expo" && pair.to.event.id === "demo-visit";
+
 /** Demo routes are estimates and cannot confirm that someone will be late. */
 export function demoLegResults(pairs: TodayLegPair[], now = DEMO_NOW, congestion = false): Record<string, Partial<Record<TravelMode, LegResult>>> {
   return Object.fromEntries(pairs.map(pair => [pair.id, Object.fromEntries(
     [...ALL_MODES, "selfDrive" as const].map(mode => {
       const route = demoRoute(pair.from.place, pair.to.place, mode, now, pair.sameSpot);
       // The one leg the case replays: 西岸 → 张江 grows from 28 to 40 minutes in the simulated peak.
-      if (pair.from.event.id === "demo-expo" && pair.to.event.id === "demo-visit" && mode === "driving")
+      if (isDemoCongestionLeg(pair) && mode === "driving")
         return [mode, { ...route, source: "synthetic", minutes: congestion ? 40 : 28, previousMinutes: congestion ? 28 : undefined }];
       return [mode, route];
     }),
@@ -115,11 +129,12 @@ export function seedDemoWorkspace() {
   const events = demoCalendarEntries();
   localStorage.setItem(calendarKey(DEMO_OWNER), JSON.stringify(events));
   writeBusinessTripSettings(DEMO_OWNER, demoBusinessSettings);
-  try { localStorage.removeItem(`whatto.userPlaces.${DEMO_OWNER}`); } catch { /* ignore */ }
+  seedDemoPlaces();
   return events;
 }
 
-export function ensurePublicDemoWorkspace() {
+export function ensureDemoWorkspace() {
+  seedDemoPlaces();
   const current = readCalendarEntries(DEMO_OWNER);
   if (current.some(event => event.id === "demo-competition")) return;
   const retained = current.filter(event => !event.id.startsWith("demo-"));
@@ -128,7 +143,7 @@ export function ensurePublicDemoWorkspace() {
 }
 
 export function enterDemo() {
-  seedDemoWorkspace();
+  ensureDemoWorkspace();
   setDemoFlag(true);
 }
 

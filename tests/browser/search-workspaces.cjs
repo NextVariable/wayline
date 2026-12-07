@@ -1,0 +1,156 @@
+const {chromium} = require(process.env.WAYLINE_PLAYWRIGHT_MODULE || 'playwright');
+const assert = require('node:assert/strict');
+const { mkdir } = require('node:fs/promises');
+const origin = process.env.WAYLINE_BROWSER_URL || 'http://127.0.0.1:3000/';
+const screenshots = process.env.WAYLINE_SCREENSHOTS;
+const scheme = process.env.WAYLINE_COLOR_SCHEME || 'light';
+const viewports = (process.env.WAYLINE_VIEWPORTS || '1440x900,1280x800,390x844,375x812,360x780').split(',');
+
+(async () => {
+  if (screenshots) await mkdir(screenshots, {recursive:true});
+  const browser = await chromium.launch({channel:'chrome', args:['--no-proxy-server']});
+  try {
+    for (const size of viewports) {
+      const [width,height] = size.split('x').map(Number);
+      const page = await browser.newPage({viewport:{width,height},hasTouch:width<700,isMobile:width<700,reducedMotion:'reduce',timezoneId:'Asia/Shanghai'});
+      page.setDefaultTimeout(6500);
+      // Theme follows Beijing time. Fix Date without pausing timers or touching the host clock.
+      await page.clock.setFixedTime(new Date(scheme === 'dark' ? '2026-12-07T13:00:00Z' : '2026-12-07T04:00:00Z'));
+      const errors = [];
+      const redact = message => message.replace(/([?&](?:key|jscode)=)[\w-]+/gi,'$1[redacted]');
+      page.on('pageerror', error => errors.push(redact(error.message)));
+      page.on('console', message => {
+        if (message.type() === 'error' && /reading 'pn'|Uncaught TypeError/.test(message.text())) errors.push(redact(message.text()));
+      });
+      const unexpected = [];
+      await page.route('**/api/**', route => {
+        const {hostname,pathname} = new URL(route.request().url());
+        if (!['127.0.0.1','localhost'].includes(hostname)) return route.continue();
+        if (/deepseek|gmail\/sync|calendar\/google\/sync/.test(pathname)) unexpected.push(pathname);
+        return route.fulfill({status:404,body:'isolated browser test'});
+      });
+      const screen = name => screenshots && page.screenshot({path:`${screenshots}/${scheme}-${size}-${name}.png`,animations:'disabled'});
+      const button = (name) => page.getByRole('button',{name,exact:true});
+      const nav = (name) => page.getByRole('navigation',{name:'工作区'}).getByRole('button',{name,exact:true});
+      const openSearch = button('搜索与收藏');
+      const search = page.getByRole('combobox',{name:'搜索地点'});
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      await button('体验示例').click();
+      await page.locator('.amap-container canvas').first().waitFor({timeout:20000});
+      await page.evaluate(() => {window.originalMapHost=document.querySelector('.amap-container');});
+      const grip = page.locator('.today-workspace .today-sheet-grip');
+      if (width < 700) {
+        await page.locator(".today-workspace .workspace-sidebar[data-sheet=half]").waitFor();
+        await grip.press('End');
+        await page.locator('.today-workspace .workspace-sidebar[data-sheet="full"]').waitFor();
+        await grip.press('ArrowDown');
+        await page.locator('.today-workspace .workspace-sidebar[data-sheet="half"]').waitFor();
+      }
+      await screen('today');
+      assert.equal(await nav('今天').getAttribute('aria-current'),'page');
+      await page.evaluate(() => {
+        const proto = window.AMap.Map.prototype;
+        const pan = proto.panBy;
+        proto.panBy = function(...offset) {
+          window.qaMap = this;
+          window.qaPanSettled = false;
+          const settled = () => { this.off("moveend",settled); window.qaPanSettled = true; };
+          this.on("moveend",settled);
+          return pan.apply(this,offset);
+        };
+      });
+      await page.locator('.amap-container').dispatchEvent('wheel', {deltaX:72,deltaY:34});
+      await page.waitForFunction(() => window.qaPanSettled === true);
+      const camera = () => page.evaluate(() => {
+        const {lng,lat}=window.qaMap.getCenter();
+        return [lng,lat,window.qaMap.getZoom()].map(value => Number(value.toFixed(5)));
+      });
+      const originalCamera = await camera();
+      await page.keyboard.press('/');
+      await search.waitFor();
+      assert.deepEqual(await camera(),originalCamera,'opening search keeps the map framing');
+      await search.fill('西岸');
+      const result = page.locator('.workspace-sidebar').getByRole('option',{name:/西岸国际会展中心/}).first();
+      await result.click();
+      await page.getByRole('heading',{name:'西岸国际会展中心',exact:true}).waitFor();
+      await screen('place');
+      await button('返回搜索结果').click();
+      assert.equal(await search.inputValue(),'西岸');
+      await screen('search');
+      await search.press('Escape');
+      assert.equal(await search.inputValue(),'');
+      await search.press('Escape');
+      assert.equal(await nav('今天').getAttribute('aria-current'),'page');
+      assert.equal(await search.isVisible(),false);
+      await nav('行程').click();
+      await page.locator('.business-trip-list .business-trip-row').first().waitFor();
+      await screen('trips');
+      await openSearch.click();
+      assert.equal(await nav('行程').getAttribute('aria-current'),'page');
+      await button('关闭搜索').click();
+      await page.locator('.business-trip-list .business-trip-row').first().click();
+      await page.getByText('港大经管学院比赛',{exact:true}).first().waitFor();
+      await screen('trip');
+      const commute = page.locator('.trip-leg-row').filter({hasText:/西岸国际会展中心.*张江科学之门/});
+      await commute.locator('.leg-summary').click();
+      await commute.getByRole('button',{name:/^打车/}).click();
+      await commute.getByText('建议 16:34 前出发（参考）').waitFor();
+      await screen('commute');
+      await commute.getByRole('button',{name:'模拟拥堵',exact:true}).click();
+      await commute.getByText(/道路耗时 28 → 40 分钟.*16:34 → 16:22.*约余 7 分钟/).waitFor();
+      await screen('traffic-replay');
+      await openSearch.click();
+      await search.fill('张江');
+      await page.locator('.workspace-sidebar').getByRole('option',{name:/张江科学之门/}).first().click();
+      await page.getByRole('heading',{name:'张江科学之门',exact:true}).waitFor();
+      await page.goBack();
+      await search.waitFor();
+      assert.equal(await search.inputValue(),'张江');
+      await page.goForward();
+      await page.getByRole('heading',{name:'张江科学之门',exact:true}).waitFor();
+      await page.keyboard.press('Escape');
+      assert.equal(await search.inputValue(),'张江');
+      await button('关闭搜索').click();
+      await page.getByText('港大经管学院比赛',{exact:true}).first().waitFor();
+      await nav('历史').click();
+      await screen('history');
+      const historyItem=page.locator('.history-panel .business-trip-row').first();
+      await historyItem.click();
+      await screen('history-detail');
+      await openSearch.click();
+      assert.equal(await nav('历史').getAttribute('aria-current'),'page');
+      await button('关闭搜索').click();
+      await button('返回历史').waitFor();
+      await button('设置').click();
+      await page.getByRole('heading',{name:'设置',exact:true}).waitFor();
+      await screen('settings');
+      await button('信息来源 Google Calendar 和 Gmail 的授权与同步').click();
+      await page.getByRole('heading',{name:'信息来源',exact:true}).waitFor();
+      await screen('sources');
+      await button('返回设置').click();
+      await page.getByRole('heading',{name:'设置',exact:true}).waitFor();
+      await nav('今天').click();
+      await button('添加安排').click();
+      await page.getByRole('heading',{name:'添加安排',exact:true}).waitFor();
+      await screen('create');
+      await button('描述安排').click();
+      await page.getByLabel('直接描述你的安排').fill('12月6日14:00在长江商学院上海校区与团队讨论合作，15:00结束');
+      await button('解析安排').click();
+      await page.locator('.intake-preview').waitFor();
+      const preview = page.locator('.intake-preview');
+      await preview.getByRole('textbox',{name:'第 1 条安排名称'}).fill('团队合作确认');
+      await preview.locator('input[type=time]').nth(0).fill('14:00');
+      await preview.locator('input[type=time]').nth(1).fill('15:00');
+      await preview.locator('select').selectOption({label:'长江商学院上海校区 · 上海'});
+      await screen('intake');
+      await button('确认保存 1 条').click();
+      await page.getByText('团队合作确认',{exact:true}).first().waitFor();
+      await nav('今天').click();
+      assert.equal(await page.evaluate(()=>document.querySelector('.amap-container')===window.originalMapHost),true,'map host is preserved');
+      assert.deepEqual(unexpected,[]);
+      assert.deepEqual(errors,[]);
+      console.log(size,'passed');
+      await page.close();
+    }
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

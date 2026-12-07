@@ -9,7 +9,7 @@ const noop = () => {};
 function render(coordinateUrl: string, officialUrl: string) {
   return renderToStaticMarkup(<ToastProvider><PlaceCard
     place={{ ...initialUserPlaces[0], resourceEvidence: { provider: "官方地图", coordinateUrl, officialUrl } }}
-    onClose={noop} onMarkVisited={noop} returnLabel="返回地点"
+    onClose={noop} returnLabel="返回地点"
     onEdit={noop} onSave={noop} onViewSchedule={noop}
   /></ToastProvider>);
 }

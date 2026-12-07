@@ -2,7 +2,6 @@ import {
   ChevronLeft,
   Bookmark,
   Check,
-  CheckCircle2,
   Copy,
   ExternalLink,
   
@@ -23,7 +22,6 @@ type Props = {
   place: Place;
   onClose: () => void;
   
-  onMarkVisited: (place: Place) => void;
   onAddToRoute?: (place: Place) => void;
   inRoute?: boolean;
   returnLabel: string;
@@ -46,7 +44,6 @@ export function PlaceCard({
   place,
   onClose,
   
-  onMarkVisited,
   onAddToRoute,
   inRoute,
   returnLabel,
@@ -77,17 +74,6 @@ export function PlaceCard({
       onSelect: schedule || savedPlace ? onEdit : onSave,
     },
   ];
-  if (!schedule) {
-    
-    actions.push({
-      label:
-        (savedPlace ?? place).status === "visited"
-          ? "再次记录到访"
-          : "记录到访",
-      icon: <CheckCircle2 size={15} />,
-      onSelect: () => onMarkVisited(savedPlace ?? place),
-    });
-  }
   const map = placeMapLink(place);
   const rawNote = (
     schedule ? place.reason.split(" · ").slice(2).join(" · ") : place.reason

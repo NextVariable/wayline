@@ -18,7 +18,7 @@ import { usePanelFocus } from "../lib/usePanelFocus";
 import { deleteTrashEntry, emptyTrash, readTrash, restoreFromTrash, type TrashEntry } from "../lib/deletion";
 
 export function AuthPanel({
-  view = "combined", preferences,
+  view = "combined", preferences, settings,
   user,
   onLogin,
   open,
@@ -35,7 +35,8 @@ export function AuthPanel({
   onRestoreTrash,
   onDeleteAccount,
 }: {
-  view?: "account" | "backup" | "preferences" | "combined";
+  view?: "account" | "backup" | "preferences" | "settings" | "combined";
+  settings?: ReactNode;
   preferences?: ReactNode;
   accountStatus: AccountState["status"];
   accountEmail?: string;
@@ -88,7 +89,7 @@ export function AuthPanel({
   const backupPlaces = (pending?.records["whatto.userPlaces."] as Place[] | undefined) ?? [];
   const backupSchedules = backupPlaces.filter(isSchedule).length;
   const backupCalendar = (pending?.records["whatto.calendarEvents."] as unknown[] | undefined)?.length ?? 0;
-  const title = view === "backup" ? "数据与备份" : view === "preferences" ? "出行偏好" : view === "account" ? "账号与空间" : "资料与备份";
+  const title = view === "settings" ? "设置" : view === "backup" ? "数据与备份" : view === "preferences" ? "出行偏好" : view === "account" ? "账号与空间" : "资料与备份";
   const showAccount = view === "account" || view === "combined";
   const showBackup = view === "backup" || view === "combined";
   return (
@@ -98,6 +99,7 @@ export function AuthPanel({
       aria-label={title}
     >
       <SurfaceHeading title={title} back={{label:`关闭${title}`, action:onClose}} />
+      {settings}
       {view === "preferences" && <div className="account-section"><p className="field-help">常驻城市用于识别外地日程并归组出差。</p>{preferences}</div>}
       {showAccount && <><div className="account-section" aria-label="账号">
         {accountStatus === "signed-in" ? <>

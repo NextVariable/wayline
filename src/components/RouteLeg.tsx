@@ -30,6 +30,7 @@ export interface RouteLegProps {
   destination?: string;
   onChooseMode?: (mode: TravelMode) => void;
   onRetry?: () => void;
+  simulateTraffic?: boolean;
   onToggle?: (open: boolean) => void;
   onBufferChange?: (minutes: number | undefined) => void;
   navigation?: { href: string; label: string; target?: string } | null;
@@ -60,7 +61,7 @@ function riskLabel(status: Status, plan: LegAssessment): { text: string; tone?: 
  */
 export function RouteLeg({
   mode, minutes, plan, sameSpot, loading, failed, focused, inline = false, risk, options,
-  bufferOverride, accessOverride, onAccessChange, reminder, source, observedAt, plannedAt, route, destination, onChooseMode, onRetry, onToggle, onBufferChange, navigation, onNavigate, note,
+  bufferOverride, accessOverride, onAccessChange, reminder, source, observedAt, plannedAt, route, destination, onChooseMode, onRetry, simulateTraffic, onToggle, onBufferChange, navigation, onNavigate, note,
 }: RouteLegProps) {
   const [open, setOpen] = useState(Boolean(focused));
   useEffect(() => { if (focused) setOpen(true); }, [focused]);
@@ -157,7 +158,8 @@ export function RouteLeg({
             <p className="leg-advice" data-bad={plan.status === "insufficient"}>{plan.advice}</p>}
           {note}
           <div className="leg-actions">
-            {!failed && <button type="button" className="text-action" onClick={onRetry}>刷新路线</button>}
+            {!failed && simulateTraffic && <button type="button" className="text-action" aria-pressed={route?.previousMinutes != null} onClick={onRetry}>模拟拥堵</button>}
+            {!failed && !readDemoMode() && <button type="button" className="text-action" onClick={onRetry}>刷新路线</button>}
             {navigation && !readDemoMode() && <a className="leg-nav" href={navigation.href} target={navigation.target} rel="noopener noreferrer"
               onClick={onNavigate}><Navigation size={13} aria-hidden="true" />查看计划路线</a>}
           </div>

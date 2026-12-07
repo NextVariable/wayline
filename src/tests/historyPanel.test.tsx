@@ -22,7 +22,7 @@ it("lists past trips as plans, not as an actual footprint", () => {
   expect(markup).toContain("历史");
   expect(markup).toContain("上海 → 杭州");
   expect(markup).toContain("10月12日–10月13日");
-  expect(markup).toContain("不代表实际足迹");
+  expect(markup).toContain("历史仅保存计划");
   expect(markup).not.toContain("GPS");
 });
 

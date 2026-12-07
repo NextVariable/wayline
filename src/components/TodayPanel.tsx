@@ -3,9 +3,10 @@ import { outsideMainlandStop } from "../lib/todayMap";
 import { Fragment, type ReactNode } from "react";
 import type { TravelRisk } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
-import { readDemoMode } from "../lib/demoScope";
 import { destinationNavigation, routeMapLink } from "../lib/navigationLinks";
 import { modeName, type TodayLegPair, type TodayStop, type TravelMode } from "../lib/todayMap";
+import { readDemoMode } from "../lib/demoScope";
+import { isDemoCongestionLeg } from "../lib/demoWorkspace";
 import { pairDeparture, type LegResult } from "../lib/useTodayLegs";
 import { departureReminder, legClock, sourceLabel, type LegAssessment } from "../lib/smartRoutes";
 import type { RoadAccessMode } from "../lib/smartRoutes";
@@ -38,7 +39,7 @@ interface Props {
   onSelectStop: (stop: TodayStop) => void;
   onChooseMode: (pair: TodayLegPair, mode: TravelMode) => void;
   onFocus: (id: string) => void;
-  onRetry: () => void;
+  onRetry: (pair: TodayLegPair) => void;
   onOpenSchedule?: () => void;
   onNavigate?: (legId: string | null, eventId: string, leavesTab: boolean) => void;
   onCompare?: (id: string | null) => void;
@@ -211,7 +212,8 @@ function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onFocu
         minutes: (options[value] ?? (value === "selfDrive" ? options.driving : undefined))?.minutes,
       }))}
       onChooseMode={nextMode => onChooseMode(pair, nextMode)}
-      onRetry={onRetry}
+      onRetry={() => onRetry(pair)}
+      simulateTraffic={readDemoMode() && mode === "driving" && isDemoCongestionLeg(pair)}
       onNavigate={() => onNavigate?.(pair.id, pair.to.event.id, navigation?.target !== "_blank")}
       onBufferChange={minutes => onBufferChange?.(pair, minutes)}
       navigation={navigation}

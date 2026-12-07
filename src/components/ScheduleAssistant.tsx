@@ -1,4 +1,4 @@
-import { isPublicPreview, previewClock } from "../lib/publicPreview";
+import { previewClock } from "../lib/publicPreview";
 import { Field, SurfaceHeading } from "../experience/Controls";
 import type { GoogleCalendarState } from "../lib/useGoogleCalendar";
 import { CalendarImport } from "./CalendarImport";
@@ -221,7 +221,7 @@ export function ScheduleAssistant({
     if (!intakeText.trim() || intakeParsing) return;
     setIntakeParsing(true);
     setIntakeNotice("");
-    const now = isPublicPreview ? new Date(previewClock) : new Date();
+    const now = owner.startsWith("demo:") ? new Date(previewClock) : new Date();
     const model = resolveIntakeModel(owner);
     const { result, usedFallback } = await parseIntakeWithFallback(
       intakeText,
@@ -410,7 +410,7 @@ export function ScheduleAssistant({
     >
       <SurfaceHeading titleRef={heading}
         title={screen === "compose" ? editSchedule ? "编辑安排" : taskSurface ? "添加安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "信息来源" : screen === "intake" ? "智能录入" : "日程"}
-        back={{ label:taskSurface ? (screen === "intake" || screen === "import" ? "返回添加安排" : "关闭任务") : screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程", action:back }}>
+        back={{ label:taskSurface ? (screen === "intake" || screen === "import" ? "返回添加安排" : screen === "sources" ? backLabel : "关闭任务") : screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程", action:back }}>
         {screen === "agenda" && !taskSurface && <>
           {(googleCalendar || onCalendarChange || gmailAccount) && <button type="button" className="text-action" onClick={() => moveTo("sources")}>来源</button>}
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("intake"); }}>智能录入</button>
@@ -442,7 +442,7 @@ export function ScheduleAssistant({
       }} />}
       {screen === "intake" && <div className="intake-panel">
         <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
-        <p className="intake-sub">{isPublicPreview ? "本地规则模拟。确认识别结果后，可保存到本次演示。" : "确认识别结果后再保存到日程。"}</p>
+        <p className="intake-sub">{owner.startsWith("demo:") ? "本地规则模拟。确认识别结果后，可保存到本次演示。" : "确认识别结果后再保存到日程。"}</p>
         <textarea
           id="intake-text"
           rows={4}
@@ -512,14 +512,9 @@ export function ScheduleAssistant({
               </li>
             ))}
           </ul>
-          <p className="field-help">
-            将保存 {intakeReady.length} 条
-            {intakeItems.length - intakeReady.length > 0
-              ? `；${intakeItems.length - intakeReady.length} 条待确认草稿会保留在本机`
-              : ""}
-            。
-          </p>
-          <button
+          <p className="field-help">{intakeReady.length === 0 ? "补全待确认的信息后即可保存，也可以先存为草稿。"
+              : `可保存 ${intakeReady.length} 条安排${intakeItems.length > intakeReady.length ? "，其余保存在本机草稿" : ""}。`}</p>
+          {intakeReady.length > 0 && <button
             type="button"
             className="primary-action"
             onClick={saveIntake}
@@ -530,7 +525,7 @@ export function ScheduleAssistant({
             }
           >
             确认保存 {intakeReady.length} 条
-          </button>
+          </button>}
           {intakeReady.length === 0 && (
             <button type="button" className="text-action" onClick={saveDrafts}>
               保存 {intakeItems.length} 条待确认草稿
