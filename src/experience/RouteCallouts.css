@@ -1,0 +1,26 @@
+.route-annotations {position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.map-callout {
+  position:absolute;top:0;left:0;visibility:hidden;pointer-events:auto;
+  border:0;padding:0;min-height:44px;background:none;color:var(--ink);
+  font:500 13px/1 system-ui;font-variant-numeric:tabular-nums;
+  opacity:1;--callout:var(--surface);filter:drop-shadow(0 2px 3px #10264238);
+}
+.map-callout span {display:flex;align-items:center;gap:4px;white-space:nowrap;padding:8px 10px;border-radius:16px;background:var(--callout)}
+.map-callout b {font-size:16px;font-weight:630}
+.map-callout small {font-size:12px;margin-left:4px}
+.map-callout[aria-pressed=true] {opacity:1;pointer-events:none;color:white;--callout:#112238;cursor:default}
+.map-callout[aria-pressed=true] span {box-shadow:0 0 0 1.5px white;padding:11px 14px}
+.map-callout[aria-pressed=true] b {font-size:21px}
+.map-callout::after {content:"";position:absolute;bottom:1px;left:calc(50% - 5px);width:10px;height:10px;transform:rotate(45deg);background:var(--callout)}
+.map-callout[data-side=below]::after{top:1px;bottom:auto}
+.map-callout:not(:disabled):is(:hover,:focus-visible){--callout:var(--selection);cursor:pointer}
+.atlas-key[data-attached=true] {font-size:12px;border-radius:12px;padding:6px 10px}
+@media(max-width:700px){
+ .map-callout small{font-size:11px;margin-left:0}
+ .map-callout[aria-pressed=true] span{padding:10px}
+ .map-callout[aria-pressed=true] b{font-size:18px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .map-callout span {animation:route-arrive .26s var(--ease-out)}
+ @keyframes route-arrive {from {opacity:.1;transform:translateY(4px) scale(.93)}}
+}

@@ -299,10 +299,10 @@ export default function App() {
     try { return sessionStorage.getItem(legFocusKey); } catch { return null; }
   }, [legFocusKey]);
   const requestedLegFocus = legFocus?.owner === activeUser.id ? legFocus.id : restoredLegFocus;
-  const rememberLegFocus = (id: string | null) => {
+  const rememberLegFocus = useCallback((id: string | null) => {
     setLegFocus({owner:activeUser.id, id});
     try { if (id) sessionStorage.setItem(legFocusKey, id); else sessionStorage.removeItem(legFocusKey); } catch { /* keep the in-page focus */ }
-  };
+  },[activeUser.id,legFocusKey]);
   const [retryTodayRoutes, setRetryTodayRoutes] = useState(0);
   const [demoCongestion, setDemoCongestion] = useState(false);
   // Phrases the user pinned to a place ("公司" → 国贸大厦). Pulled cloud data reloads the page, so reading here stays current.
@@ -776,8 +776,11 @@ export default function App() {
   }), [todayConflicts, todayTripRisks, todaySegments, workspaceEvents, clockNow]);
   const showTodayOnMap = todayVisible && calendarLayer && todayStops.length > 0;
   const todayRoutes = useMemo(() => showTodayOnMap ? todaySegments.flatMap(({ pair, result, plan, mode }) =>
-    result && (plan.routeState === "fresh" || plan.routeState === "reference") ? [presentRoute(pair,result,mode,plan.status === "insufficient" || plan.status === "overlap",demoActive)] : []
-  ) : undefined, [showTodayOnMap, todaySegments, demoActive]);
+    result && (plan.routeState === "fresh" || plan.routeState === "reference") ? [{...presentRoute(pair,result,mode,plan.status === "insufficient" || plan.status === "overlap",demoActive),
+      completed:Date.parse(pair.to.event.end)<freshness.now,
+      selectOption:(index:number)=>{setTodayVariant({owner:activeUser.id,id:pair.id,mode,index});rememberLegFocus(pair.id);setCompareLeg(pair.id);}
+    }] : []
+  ) : undefined, [showTodayOnMap, todaySegments, demoActive,freshness.now,activeUser.id,rememberLegFocus]);
   const selectedTodayStop = todayVisible && todayPin?.owner === activeUser.id
     ? todayStops.find(stop => stop.event.id === todayPin.event) : undefined;
   const todayPlaces = useMemo(() => showTodayOnMap ? todayStops
@@ -968,8 +971,14 @@ export default function App() {
   })),[selectedBusinessTrip,demoTransfers]);
   const transferPins = useMemo(()=>demoTransfers.flatMap(e=>e.place ?? []),[demoTransfers]);
   const businessMapPlaces = useMemo(() => {
-    return [...businessPlaces, ...bookingMapPlaces, ...transferPins].filter((place, index, all) => all.findIndex(other => samePlace(place, other)) === index);
-  }, [businessPlaces, bookingMapPlaces, transferPins]);
+    const pins=[...businessPlaces, ...bookingMapPlaces, ...transferPins].filter((place, index, all) => all.findIndex(other => samePlace(place, other)) === index);
+    const stops=storyDays?.flatMap(day=>day.events.flatMap(event=>event.place??[]))??[];
+    const rank=(pin:Place)=>{
+      const index=stops.findIndex(stop=>samePlace(pin,stop));
+      return index<0 ? Infinity : index;
+    };
+    return pins.sort((a,b)=>rank(a)-rank(b));
+  }, [businessPlaces, bookingMapPlaces, transferPins,storyDays]);
   const tripVisiblePlaces = useMemo(() => {
     if (!selectedBusinessTrip) return [];
     const withinTrip = (place: Place) => selectedBusinessTrip.cities.some(city => cityKey(city) === cityKey(place.city));
@@ -1758,6 +1767,8 @@ export default function App() {
   const nextCity=lead?.place?.city;
   const localOverview=spatialToday && !!nextCity && dayCities.size>1 && manualScopeDay!==dayScope &&
     wideDay!==dayScope && !selectedTodayStop && !focusedTodayLeg && todayPlaces.some(p=>p.city===nextCity);
+  const automaticLeg=spatialToday && !selectedTodayStop && !selectedPlace && manualScopeDay!==dayScope && wideDay!==dayScope
+    ? todayRoutes?.find(r=>r.id.split(">")[1]===lead?.id && !r.intercity && r.segments?.length)?.id : undefined;
   const cameraPlace = searchOpen && searchResult ? searchResult : selectedPlace;
   const mapVisiblePlaces = useMemo(() => {
 
@@ -1975,7 +1986,7 @@ export default function App() {
 
         {unifiedWorkspace && activeOverlay !== "history" && (!todayVisible || activeOverlay) && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
           onClick={() => setMapCompact(value => !value)}>{mapCompact ? "展开地图" : "收起地图"}</button>}
-        {unifiedWorkspace && !mapCompact && todayVisible && !searchOpen && (localOverview || focusedTodayLeg || selectedTodayStop) && <button type="button" className="workspace-route-overview"
+        {unifiedWorkspace && !mapCompact && todayVisible && !searchOpen && (automaticLeg || localOverview || focusedTodayLeg || selectedTodayStop) && <button type="button" className="workspace-route-overview"
           onClick={() => {setWideDay(dayScope);setTodayPin(null);rememberLegFocus(null);setCompareLeg(null);}}>查看全天路线</button>}
         {spatialTrip && !searchOpen && !activeBusinessRoad && <JourneyPreview key={businessRevision} moments={chapters} begin={()=>{savedSelection.current=selectedPlace;}}
           focus={(place,id)=>{setBusinessRoad(null);setPreviewLeg(tripPairs.find(pair=>pair.to.event.id===id)?.id??null);selectBusinessPlace(place);}}
@@ -2004,7 +2015,7 @@ export default function App() {
               pendingMode={showingBusinessTrip && resumedCommute?.tripId===mappedTrip?.id && resumedCommute?.owner===activeUser.id ? resumedCommute.choice.mode:undefined}
               historyView={!!showingHistoryTrip}
               cameraKey={JSON.stringify([tripDate,previewLeg,activeBusinessRoad?.travelMode,activeBusinessRoad?.choice,activeUser.id,activeOverlay,displayedDay,mappedTrip?.id,cityScope,city.name,selectedCityNames,
-                cameraPlace?.id,selectedTodayStop?.event.id,focusedTodayLeg,activeBusinessRoad?.id])}
+                cameraPlace?.id,selectedTodayStop?.event.id,focusedTodayLeg??automaticLeg,activeBusinessRoad?.id])}
               demo={demoActive}
               showMiniMap={!unifiedWorkspace || miniMapOpen}
               city={city}
@@ -2021,7 +2032,7 @@ export default function App() {
               routePlaces={showingBusinessTrip ? dayPins : showingHistoryTrip ? historyPlaces : activeOverlay === "history" ? historyMapPlaces : todayPlaces}
               todayRoutes={showingBusinessTrip ? tripLines : showingHistoryTrip ? historyLines : todayRoutes}
               stayArea={activeStayArea}
-              todayFocus={showingBusinessTrip ? previewLeg ?? activeBusinessRoad?.id : showingHistoryTrip ? null : focusedTodayLeg}
+              todayFocus={showingBusinessTrip ? previewLeg ?? activeBusinessRoad?.id : showingHistoryTrip ? null : focusedTodayLeg??automaticLeg}
               routeOverview={!!activeOverlay || !!selectedPlace}
               routeFitCommand={showingBusinessTrip ? businessOverviewCommand : showingHistoryTrip ? historyOverviewCommand : 0}
               scopeCities={!tripActive && !showingBusinessTrip && !showingHistoryTrip && !showTodayOnMap && !footprintActive && cityScope === "selected"
@@ -2341,7 +2352,7 @@ export default function App() {
         trips={businessTrips}
         selected={selectedBusinessTrip}
         selectedEventIds={selectedPlace?.calendarEventIds}
-        mapIndices={Object.fromEntries(businessPlaces.flatMap((place, index) =>
+        mapIndices={Object.fromEntries(dayPins.flatMap((place, index) =>
           (place.calendarEventIds ?? []).map(id => [id, index + 1])))}
         onHome={changeHome}
         plans={bookingPlan}

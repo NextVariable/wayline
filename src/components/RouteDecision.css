@@ -92,17 +92,26 @@
 .route-leg .leg-detail .leg-modes [aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--blue);}
 .leg-state[data-tone=reference]:has(+.decision-chevron) {font-size:12px;}
 
+.unified-workspace .timeline-item.is-leg:has(.leg-summary[aria-expanded=true]) .tl-body {grid-column:1/-1;margin:0}
+.unified-workspace .timeline-item.is-leg:has(.leg-summary[aria-expanded=true]) > :is(.tl-rail,.tl-time){display:none}
+.unified-workspace .trip-leg-row:has(.leg-summary[aria-expanded=true]) > .trip-leg-route{display:none}
+.unified-workspace .route-leg .leg-detail{border:0;padding:0;gap:6px;}
+.unified-workspace .route-leg .leg-detail .route-reading{padding:4px 0 6px;gap:3px;font-size:13px;}
+.unified-workspace .route-leg .leg-summary[aria-expanded=true] .leg-primary{font-size:15px;font-weight:550;color:var(--ink)}
 .route-variants {
-  display:flex;
+  display:grid;
   margin: 10px 0;
   gap: 4px;
   font-variant-numeric: tabular-nums;
 }
 .route-variants button {
   display:grid;
-  gap:2px;
-  flex:1;
-  padding: 8px 2px;
+  gap:6px;
+  grid-template-columns:auto 1fr auto auto;
+  align-items:center;
+  min-height:44px;
+  text-align:left;
+  padding:6px 9px;
   color:inherit;
   border-radius:12px;
   line-height:1.5;
@@ -113,8 +122,40 @@
   color:var(--brand);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 42%,transparent);
 }
-.route-variants b {font-size:14px;font-weight:550}
-.route-variants small {font-size:12px}
+.route-variants button::before {content:"";width:12px;height:12px;border-radius:50%;border:1px solid currentColor;}
+.route-variants button[aria-pressed=true]::before{background:currentColor;box-shadow:inset 0 0 0 3px var(--surface)}
+.route-variants b {font-size:12px;font-weight:450}
+.route-variants small {font-size:13px;font-weight:570}
+.unified-workspace .route-reading strong {display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.route-reading strong time{font-size:22px;font-weight:600;color:var(--ink);letter-spacing:-.04em}
+.unified-workspace .leg-detail .leg-modes [aria-pressed=true]{background:var(--selection);color:var(--brand);box-shadow:none}
+.unified-workspace .leg-detail .leg-modes [aria-pressed=true] small{color:inherit}
+.unified-workspace .featured-commute .commute-depart time{font-size:23px;letter-spacing:-.04em;color:var(--ink)}
+.unified-workspace .featured-commute .commute-head {align-items:baseline}
+.unified-workspace .today-timeline .is-featured-stop .tl-time time{font-size:16px;color:var(--brand);letter-spacing:-.03em}
+.unified-workspace .today-timeline .is-featured-stop .tl-rail::after{background:var(--brand);border-color:var(--surface);width:10px;height:10px;box-shadow:0 0 0 4px var(--selection)}
+.unified-workspace .is-featured-stop .featured-commute.text-action{display:flex;flex-direction:column;align-items:stretch;gap:5px;text-align:start;margin:4px 0;padding:9px 8px;border-radius:12px;background:var(--canvas)}
+.unified-workspace .is-featured-stop .featured-commute .commute-head{justify-content:space-between;align-items:center}
+.unified-workspace .is-featured-stop .featured-commute .commute-facts{font-size:13px;line-height:1.5;color:var(--ink)}
+.unified-workspace .is-featured-stop .featured-commute .commute-toggle {font-weight:500}
+.unified-workspace .featured-commute[aria-expanded=true] .commute-toggle svg {transform:rotate(180deg)}
+@media(prefers-reduced-motion:no-preference){
+ .commute-toggle svg {transition:transform var(--motion-panel) var(--ease-out)}
+ .decision-times time,.decision-times b,.leg-primary,.commute-facts {animation:decision-in .2s var(--ease-out)}
+ @keyframes decision-in{from{opacity:.55;transform:translateY(3px)}}
+}
+
+.unified-workspace .route-reading strong small{font-size:12px;font-weight:450;color:var(--muted)}
+@media(max-width:700px){
+ .unified-workspace .route-reading strong time{font-size:18px}
+ .unified-workspace .route-leg .leg-detail{gap:2px}
+ .unified-workspace .route-leg .leg-detail .route-reading{padding:0;gap:0}
+ .unified-workspace .route-variants{margin:4px 0;gap:0}
+ .unified-workspace .leg-detail .leg-modes [data-control]{padding:4px 0}
+ .unified-workspace .route-reading strong {justify-content:space-between}
+ .unified-workspace .leg-detail .leg-modes [data-control] > span {display:flex;align-items:center;font-size:12px}
+}
+
 
 .today-workspace .featured-commute .commute-origin {font-size:13px;color:var(--muted);}
 .route-variants button {transition:background-color var(--work-motion),color var(--work-motion);}

@@ -77,7 +77,7 @@
 .map-marker-button[data-state="past"] { --pin: #607184; }
 .map-marker-button[data-state="start"] { --pin: #102640; }
 .map-marker-button:is([data-state="selected"], [data-state="next"], [data-state="end"]) {
-  --pin: #095ce0;
+  --pin: #124fdb;
   --rim: white;
 }
 .atlas-glyph, .atlas-index, .atlas-caption, .atlas-alert {
@@ -133,9 +133,9 @@
   white-space: nowrap;
   background: var(--paper);
   color: var(--ink);
-  font: 550 12px/17px system-ui,sans-serif;
+  font: 550 13px/18px system-ui,sans-serif;
 }
-.map-marker-button[data-state="selected"] .atlas-caption { color: white; background: var(--pin); }
+.map-marker-button:is([data-state="selected"],[data-state="end"]) .atlas-caption { color: white; background: var(--pin); }
 .map-marker-button[data-side="left"] .atlas-caption { right: 43px; left: auto; }
 .map-marker-button:is([data-side="above"], [data-side="below"]) .atlas-caption {
   left: 22px;
@@ -160,7 +160,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 9px;
-  background: var(--surface-overlay,#fff);
+  background: var(--surface,#fff);
   color: var(--text-primary);
   font-size: 11px;
   border-radius: 9px;

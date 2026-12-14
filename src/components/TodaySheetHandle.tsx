@@ -63,7 +63,7 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
     const current = panel.getBoundingClientRect().height;
     if (immediate || Math.abs(current - end) < .5 || matchMedia("(prefers-reduced-motion: reduce)").matches) { apply(end); finish(); return; }
     animation.current = animate(current, end, {
-      type: "spring", stiffness: 470, damping: 41, mass: .87,
+      type: "spring", stiffness: 510, damping: 42, mass: .86,
       velocity: Math.sign(end - current) === Math.sign(velocity) ? Math.min(1.5, Math.max(-1.5, velocity)) * 1000 : 0,
       restSpeed: 8, restDelta: .45, onUpdate: apply, onComplete: finish,
     });
@@ -71,6 +71,8 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
 
   const begin = useCallback((panel: HTMLElement, id: number, y: number, time: number): Drag => {
     animation.current?.stop();
+    cancelAnimationFrame(frame.current);
+    frame.current=0;
     return { id, y, lastY: y, time, height: panel.getBoundingClientRect().height, velocity: 0, moved: false, sizes: sheetDetents(panel, hasSummary) };
   }, [hasSummary]);
   const move = useCallback((d: Drag, y: number, time: number) => {

@@ -1,43 +1,43 @@
-import type { AMapInstance,AMapSdk } from "../lib/amapTypes";
-import type { MapStroke } from "../lib/spatialMap";
+import type {AMapInstance} from "../lib/amapTypes";
+import type {createRouteScene, MapStroke} from "../lib/spatialMap";
 
-// A short moving accent above the complete route. Sample only original vertices,
-// with independent spans on each side of a transfer or a geometry break.
-export function traceSelection(map:AMapInstance,sdk:AMapSdk,strokes:MapStroke[]){
+// Unveil the actual spans in travel order. Never draw across a transfer.
+export function traceSelection(map:AMapInstance,scene:ReturnType<typeof createRouteScene>,strokes:MapStroke[]){
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
-  const spans=strokes.filter(s=>s.focus==="active" && !s.traffic && s.kind!=="relation");
-  const count=spans.reduce((n,s)=>n+s.path.length-1,0);
-  if(count<4)return;
-  const line=new sdk.Polyline({path:spans[0].path.slice(0,2),strokeColor:"#fff",strokeWeight:2,
-    strokeOpacity:.88,lineCap:"round",lineJoin:"round",bubble:true,zIndex:95});
-  map.add([line]);
+  let total=0;
+  const spans=strokes.filter(s=>s.focus==="active"&&!s.traffic&&s.kind!=="relation"&&s.path.length>1).map(s=>{
+    const ends=s.path.map(([x,y],i)=>{
+      if(i)total+=Math.hypot((x-s.path[i-1][0])*Math.cos(y*Math.PI/180),y-s.path[i-1][1]);
+      return total;
+    });
+    return {s,line:scene.line(s.id),ends,n:s.path.length};
+  });
+  if(!total)return;
   const container=map.getContainer();
-  let frame=0,done=false,last=-1;
+  let frame=0;
   function cancel(){
-    if(done)return;
-    done=true;
     cancelAnimationFrame(frame);
     container.removeEventListener("pointerdown",cancel,true);
     container.removeEventListener("wheel",cancel,true);
-    map.remove([line]);
+    for(const {s,line,n} of spans)if(n<s.path.length && line && scene.line(s.id)===line)line.setPath(s.path);
   }
-  container.addEventListener("pointerdown",cancel,true);
-  container.addEventListener("wheel",cancel,{capture:true,passive:true});
   const start=performance.now();
   function advance(now:number){
-    const n=Math.floor(count*Math.max(0,now-start)/680);
-    if(n>=count)return cancel();
-    if(n!==last){
-      last=n;
-      let end=n+1;
-      for(const {path} of spans){
-        if(end>=path.length){end-=path.length-1;continue;}
-        line.setPath(path.slice(Math.max(0,end-Math.ceil(count*.09)),end+1));
-        break;
-      }
+    const progress=Math.max(0,(now-start)/420);
+    if(progress>=1)return cancel();
+    const limit=total*(1-(1-progress)**2);
+    for(const span of spans){
+      if(!span.line||scene.line(span.s.id)!==span.line)continue;
+      const i=span.ends.findIndex(x=>x>limit);
+      const count=i<0?span.ends.length:Math.max(2,i);
+      if(count===span.n)continue;
+      span.n=count;
+      span.line.setPath(span.s.path.slice(0,count));
     }
     frame=requestAnimationFrame(advance);
   }
+  container.addEventListener("pointerdown",cancel,true);
+  container.addEventListener("wheel",cancel,{capture:true,passive:true});
   frame=requestAnimationFrame(advance);
   return cancel;
 }

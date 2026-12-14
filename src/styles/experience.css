@@ -1,30 +1,30 @@
 /* One work area and one map. The spatial showcase keeps its own layout. */
 .unified-workspace {
   color-scheme: light;
-  --ink: #15202c;
-  --muted: #4b5b6a;
-  --blue: #005dcd;
+  --ink: #191c22;
+  --muted: #565963;
+  --blue: #144fce;
   --canvas: #f6f7f9;
   --surface: #fff;
   --line: #dfe5ee;
-  --selection: #e4efff;
+  --selection: #e9efff;
   --danger: #b34c0a;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
-  --radius-control: 11px;
-  --radius-surface: 21px;
+  --radius-control: 13px;
+  --radius-surface: 24px;
   --elevation: 0 1px 4px #162e4c1a, 0 12px 36px -9px #10254138;
-  --material: color-mix(in srgb, var(--surface) 97%, transparent);
+  --material: color-mix(in srgb, var(--surface) 98%, transparent);
   --brand-fill: #065fcf;
   --brand-tint: var(--selection);
   --surface-subtle: var(--canvas);
   --m3-danger: var(--danger);
   --ease-out: cubic-bezier(.2, .75, .25, 1);
   --motion-quick: 140ms;
-  --motion-panel: 190ms;
+  --motion-panel: 215ms;
   --workbar: 62px;
   --workrail: clamp(340px, 30vw, 432px);
   --workpanel-top: var(--workbar);
@@ -48,12 +48,12 @@
 .unified-workspace.theme-business {
   color-scheme: dark;
   --ink: #f2f6fc;
-  --muted: #afbdd0;
+  --muted: #bec1ca;
   --blue: #8bc1ff;
-  --canvas: #131518;
-  --surface: #19212b;
-  --line: #324050;
-  --selection: #213c5c;
+  --canvas: #141417;
+  --surface: #222328;
+  --line: #3c3d43;
+  --selection: #253657;
   --danger: #ffabb2;
   --elevation: 0 1px 4px #050c1840, 0 10px 28px #040c1840;
 }
@@ -124,7 +124,12 @@
 .unified-workspace > :is(.workspace-rail-surface,.workspace-collapse-toggle),
 .unified-workspace > .workspace-sidebar > .sheet-handle { display: none; }
 .unified-workspace > .workspace-map { inset: var(--workbar) 0 0 var(--workrail); }
-.unified-workspace > .workspace-map .map-controls { top: 16px; right: 16px; }
+.unified-workspace > .workspace-map .map-controls { top: var(--today-edge,16px); right: var(--today-edge,16px); }
+.unified-workspace .map-control-group:not(.map-compass-group){border-radius:17px;background:var(--material);box-shadow:0 2px 9px #09173020;overflow:hidden}
+.unified-workspace .map-control-group button:focus-visible{outline-offset:-3px}
+.unified-workspace .map-control-group button:active{color:var(--brand);background:var(--selection)}
+.unified-workspace .map-control-group svg{stroke-width:1.8}
+
 .unified-workspace:not(.spatial-workspace):not(.v2-content):not(.v2-task) > :is(.workspace-sidebar,.workspace-panel) {
   /* Older mode-specific rules size each floating window; one rail now owns this space. */
   inset: var(--workpanel-top) auto var(--assistant-space) 0 !important;
@@ -442,7 +447,7 @@
 }
 .workspace-v2:is(.v2-content,.v2-task) > .workspace-panel > .panel-heading h1 {
   font-size: clamp(22px, 1.85vw, 27px);
-  font-weight: 620;
+  font-weight: 590;
   letter-spacing: -.035em;
 }
 .workspace-v2.v2-task > .account-panel > .panel-heading { justify-content: flex-start; }
@@ -573,7 +578,7 @@
 /* Today and active trip details share the floating map layout. */
 .spatial-workspace.workspace-v2 {
   --today-edge: clamp(16px, 1.7vw, 28px);
-  --today-width: clamp(352px, 29vw, 398px);
+  --today-width: clamp(376px, 30vw, 410px);
 }
 .workspace-v2.spatial-workspace > .workspace-map {
   inset: 0; width: auto; height: auto; bottom: 0;
@@ -763,6 +768,15 @@
 }
 @media(max-width:700px) {
  .workspace-v2.spatial-workspace > .workspace-header {width:auto;}
+}
+@media(min-width:900px){
+ .workspace-v2.spatial-workspace > .workspace-header {width:var(--today-width);justify-content:space-between;gap:4px;border-radius:22px;}
+ .spatial-workspace .workspace-main-actions {position:absolute;left:calc(100vw - var(--today-edge) - 370px);top:0;display:flex;align-items:center;padding:4px 8px;background:var(--material);box-shadow:var(--elevation);border-radius:22px;}
+ .workspace-v2.spatial-workspace .workspace-nav button {min-width:0;padding-inline:8px;font-size:14px;gap:5px}
+ .workspace-v2.spatial-workspace .workspace-nav button[aria-current] {background:var(--selection);border-radius:15px}
+ .workspace-v2.spatial-workspace .workspace-nav button[aria-current]::after {display:none}
+ .workspace-v2.spatial-workspace .workspace-main-actions button {flex-shrink:0}
+
  .workspace-v2 .experience-header .workspace-main-actions {gap:0;}
  .workspace-v2 .experience-header .wordmark {font-size:16px;}
  .workspace-v2.spatial-workspace .v2-map-city .global-city-trigger {max-width:130px;font-size:13px;gap:4px;padding-inline:9px;}
@@ -789,7 +803,7 @@
   text-align: start;
   text-wrap: balance;
   color: var(--ink);
-  font-weight: 620;
+  font-weight: 590;
   letter-spacing: -.035em;
   line-height: 1.17;
   margin: 0;
@@ -803,6 +817,11 @@
 }
 .unified-workspace .experience-heading-actions [data-control] { padding-inline: 8px; color: var(--blue); }
 .unified-workspace .experience-back { margin-inline-start: -10px; }
+.unified-workspace :is(.place-detail,.places-search-toolbar,.schedule-compose,.intake-panel,.settings-sections,.schedule-sources,.account-panel,.schedule-assistant-panel) :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  border-radius:var(--radius-control);border:1px solid var(--line);background:var(--canvas);color:var(--ink);caret-color:var(--brand);
+}
+.unified-workspace :is(.settings-sections,.schedule-sources,.place-detail,.schedule-compose,.account-panel,.schedule-assistant-panel) :is(h2,h3){font-weight:560;letter-spacing:-.02em;color:var(--ink)}
+.unified-workspace :is(.v2-trip-coverage,.history-filters,.settings-sections,.schedule-sources,.place-detail) {font-variant-numeric:tabular-nums}
 .unified-workspace .experience-message {
   display: grid;
   gap: var(--space-2);
@@ -861,15 +880,15 @@
 }
 .unified-workspace .leg-modes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 2px;
 }
-.unified-workspace .leg-modes [data-control] { text-align: start; padding-inline: 9px; }
-.unified-workspace .leg-modes [data-control] > span { display: flex; align-items: center; gap: 6px; }
+.unified-workspace .leg-modes [data-control] { text-align:center; padding:6px 0;min-width:0;display:grid;justify-items:center;font-size:12px;line-height:1.35 }
+.unified-workspace .leg-modes [data-control] > span { display:grid;justify-items:center;gap:3px;white-space:nowrap }
 .unified-workspace .leg-modes [data-control] > small {
   display: block;
   color: var(--muted);
-  padding-inline-start: 21px;
+  padding-inline-start:0;
   margin-block-start: 2px;
   font-variant-numeric: tabular-nums;
 }

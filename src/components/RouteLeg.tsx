@@ -3,7 +3,7 @@ import "./RouteDecision.css";
 import { ChevronDown, CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
 import { Control } from "../experience/Controls";
 import { readDemoMode } from "../lib/demoScope";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import type { RouteEvidence, TravelRisk } from "../lib/tripDomain";
 import { modeName, type TravelMode } from "../lib/todayMap";
 import { legClock, trafficChange, ROAD_ACCESS_DEFAULTS, roadAccessLabel, roadAccessMode, type RoadAccessMode, type LegAssessment } from "../lib/smartRoutes";
@@ -76,10 +76,18 @@ export function RouteLeg({
     : failed ? "路线暂不可用"
     : minutes != null && Number.isFinite(minutes) ? `${modeName(mode)}约 ${plan?.doorToDoorMinutes ?? (Math.ceil(minutes) + (plan?.accessMinutes ?? 0))} 分钟${plan?.accessMinutes ? "（含" + roadAccessLabel(mode as RoadAccessMode) + "）" : ""}`
     : onChooseMode ? "比较交通方式" : "未查询";
+  const container=useRef<HTMLDivElement>(null);
   const toggle = () => {
     const next = !open;
     setOpen(next);
     onToggle?.(next);
+    if(next)requestAnimationFrame(()=>{
+      const row=container.current;
+      const list=row?.closest(".trip-panel-scroll,.sidebar-scroll");
+      if(!row || !list || !row.querySelector(".leg-detail"))return;
+      const shift=row.getBoundingClientRect().top-list.getBoundingClientRect().top-5;
+      if(shift>24)list.scrollBy({top:shift,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    });
   };
   const roadMode = roadAccessMode(mode) && !sameSpot ? mode : null;
   const synthetic = route?.source === "synthetic" || Boolean(source?.includes("演示"));
@@ -90,7 +98,7 @@ export function RouteLeg({
     : NaN;
   const leaveAt = Number.isFinite(departure) ? new Date(departure).toISOString() : null;
   return (
-    <div className={`route-leg${status === "insufficient" || status === "overlap" ? " is-late" : ""}`} data-status={sameSpot ? "same-spot" : status ?? (loading ? "loading" : failed ? "pending" : "idle")} aria-busy={loading}>
+    <div ref={container} className={`route-leg${status === "insufficient" || status === "overlap" ? " is-late" : ""}`} data-status={sameSpot ? "same-spot" : status ?? (loading ? "loading" : failed ? "pending" : "idle")} aria-busy={loading}>
       {!inline && <div className="leg-head">
         <button type="button" className="leg-summary" aria-expanded={open} onClick={toggle}>
           <span key={primary} className="leg-primary">{primary}</span>
@@ -110,8 +118,8 @@ export function RouteLeg({
           {endpoints && !sameSpot && <div className="route-reading">
             <span>{endpoints}</span>
             {plan?.latestDeparture && !failed && !loading && <strong>
-              <span>建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</span>
-              {readDemoMode() && " · 示例"}
+              <span>建议 <time>{legClock(plan.latestDeparture)}</time> 前出发{plan.reference ? "（参考）" : ""}</span>
+              {roadMode && minutes!=null && plan.accessMinutes>0 && <small>车程 {Math.ceil(minutes)} + {roadAccessLabel(roadMode)} {plan.accessMinutes} 分</small>}
             </strong>}
           </div>}
           {onChooseMode && (
@@ -134,8 +142,8 @@ export function RouteLeg({
           {route?.shapeState==="failed" && <button type="button" className="text-action" onClick={()=>route.referenceKey && loadReference(route.referenceKey,true)}>路线暂不可用，重新规划</button>}
           {route?.alternatives && route.alternatives.length>1 && onAlternative && <div className="route-variants" role="group" aria-label="备选路线">
             {route.alternatives.map((opt,i)=><button key={i} type="button" aria-pressed={(route.choice??0)===i} onClick={()=>onAlternative(i)}>
-              <span>{i?"路线 "+(i+1):"首选路线"}</span><b>{(opt.distance/1000).toFixed(1)} 公里</b>
-              <small>查询约 {Math.ceil(opt.duration/60)} 分</small>
+              <span>路线 {i+1}</span><b>{(opt.distance/1000).toFixed(1)} 公里</b>
+              <small>{synthetic && i===0 ? "示例 "+minutes : "约 "+Math.ceil(opt.duration/60)} 分</small>
             </button>)}
           </div>}
           {plan && (

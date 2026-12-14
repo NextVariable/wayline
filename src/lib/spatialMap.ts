@@ -9,6 +9,8 @@ export interface MapRoute {
   late: boolean;
   endpoints?: [Place, Place];
   source?: "amap" | "synthetic" | "estimate";
+  selectOption?:(index:number)=>void;
+  completed?:boolean;
   intercity?:boolean;
   travelMode?: TravelMode;
   alternatives?:import("./routeShapes").RouteShape[];
@@ -25,7 +27,8 @@ export interface MapRoute {
 export type MapStroke = {
   id: string; path: Coord[]; kind: "walk" | "road" | "transit" | "relation";
   traffic?: NonNullable<MapRoute["segments"]>[number]["traffic"];
-  focus: "active" | "quiet" | "normal";
+  focus: "active" | "quiet" | "normal" | "alternative" | "past";
+  option?: number;
 };
 
 const validPoint = ([longitude, latitude]: Coord) =>
@@ -34,11 +37,11 @@ const validPoint = ([longitude, latitude]: Coord) =>
 /** Never bridge holes in supplier data. Two sample endpoints show a relationship only. */
 export function routeStrokes(routes: MapRoute[], focused?: string | null): MapStroke[] {
   return routes.flatMap((route): MapStroke[] => {
-    const focus = focused ? (route.id === focused ? "active" : "quiet") : "normal";
+    const focus = focused ? (route.id === focused ? "active" : route.completed ? "past" : "quiet") : "normal";
     if (route.segments?.length) {
       const strokes:MapStroke[]=[];
       // Join only exactly shared vertices, never interpolate across a missing step.
-      function append(parts:NonNullable<MapRoute["segments"]>,prefix:string,state:MapStroke["focus"]){
+      function append(parts:NonNullable<MapRoute["segments"]>,prefix:string,state:MapStroke["focus"],option?:number){
         let last:MapStroke|undefined;
         parts.forEach(({path,kind="road",traffic},i)=>{
           if(path.length<2 || !path.every(validPoint)){last=undefined;return;}
@@ -46,13 +49,13 @@ export function routeStrokes(routes: MapRoute[], focused?: string | null): MapSt
           if(last && last.kind===kind && last.traffic===traffic && tail?.[0]===path[0][0] && tail[1]===path[0][1]){
             last.path=last.path.concat(path.slice(1));
           }else{
-            last={id:prefix+":"+i,path,kind,traffic,focus:state};
+            last={id:prefix+":"+i,path,kind,traffic,focus:state,option};
             strokes.push(last);
           }
         });
       }
       if(focus==="active")route.alternatives?.forEach((opt,i)=>{
-        if(i!==(route.choice??0))append(opt.segments,route.id+":alt"+i,"quiet");
+        if(i!==(route.choice??0))append(opt.segments,route.id+":alt"+i,"alternative",i);
       });
       append(route.segments,route.id,focus);
       if(focus==="active" && route.traffic)append(route.traffic,route.id+":traffic",focus);
@@ -70,18 +73,20 @@ const trafficColors = { "畅通":"#07816e", "缓行":"#d48a13", "拥堵":"#de504
 export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number) {
   const active = stroke.focus === "active", quiet = stroke.focus === "quiet";
   const walk = stroke.kind === "walk", link = stroke.kind === "relation";
-  const color = stroke.traffic ? trafficColors[stroke.traffic] :
-    stroke.kind === "transit" ? (dark ? "#62c9ed" : "#006aa9") : (dark ? "#65adff" : "#1264ed");
-  const width = zoom < 11 ? 5 : zoom < 14 ? 7 : 8;
+  const alt=stroke.focus==="alternative", past=stroke.focus==="past";
+  const width=zoom<10?6:zoom<13?9:12;
+  const pigment = stroke.traffic ? trafficColors[stroke.traffic] : walk ? dark?"#b5dcff":"#275296" :
+    stroke.kind==="transit" ? dark?"#49caff":"#006bdf" : dark?"#659fff":"#1355ed";
   return {
-    strokeColor: quiet || (link && !active) ? dark ? "#aec1da" : "#4c668b" : color,
-    strokeWeight: quiet ? (link ? 1.5 : 3.5) : link ? active ? 3 : 2 : walk ? 4 : active ? width : width - 1.5,
-    lineJoin: "round", lineCap: "round",
-    isOutline: true, borderWeight: active && !link ? 2 : 1, outlineColor: dark ? "#12273d" : "#ffffff",
-    strokeStyle: link || walk ? "dashed" : "solid",
-    strokeDasharray: link ? [5,7] : [3,4],
-    showDir: !walk && !link && active && zoom >= 11,
-    strokeOpacity: quiet ? .44 : active ? 1 : link ? .78 : .95, zIndex: stroke.traffic ? 92 : active ? 90 : link ? 55 : 70,
+    strokeColor: alt ? dark?"#a8c8ff":"#799dde" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
+    strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?width:5,
+    lineJoin:"round",lineCap:"round",
+    isOutline:!past,borderWeight:active&&!link?2:1,outlineColor:dark?"#0e1b35":"#fff",
+    strokeStyle: link || walk ? "dashed":"solid",
+    strokeDasharray: link?[6,8]:[2,5],
+    showDir: !walk && !link && active && zoom>=11,
+    strokeOpacity:past ? .28 : quiet ? .5 : alt ? .9 : active ? 1 : link ? .8 : .92,
+    zIndex:stroke.traffic?92:active?90:alt?82:link?55:70,
     bubble: true,
   };
 }
@@ -91,6 +96,7 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk) {
   type StrokeLayer = { shape: InstanceType<AMapSdk["Polyline"]>; stroke: MapStroke; paint: string };
   const layers = new Map<string, StrokeLayer>();
   let dark = false;
+  let select:MapRoute["selectOption"];
   function paint(layer: StrokeLayer, zoom:number) {
     const style = strokePaint(layer.stroke,dark,zoom);
     const key = JSON.stringify(style);
@@ -105,7 +111,9 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk) {
   };
   map.on("zoomend",zoomEnd);
   return {
-    update(strokes: MapStroke[], night:boolean) {
+    line:(id:string)=>layers.get(id)?.shape,
+    update(strokes: MapStroke[], night:boolean, onSelect?:MapRoute["selectOption"]) {
+      select=onSelect;
       dark = night;
       const next = new Set(strokes.map(s=>s.id));
       const removed: StrokeLayer["shape"][] = [], added: StrokeLayer["shape"][] = [];
@@ -127,6 +135,10 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk) {
         if (old) removed.push(old.shape);
         const style = strokePaint(stroke,dark,zoom);
         const shape = new sdk.Polyline({ path: stroke.path,...style });
+        if(stroke.option!==undefined){
+          const index=stroke.option;
+          shape.on?.("click",()=>select?.(index));
+        }
         layers.set(stroke.id,{shape,stroke,paint:JSON.stringify(style)});
         added.push(shape);
       }

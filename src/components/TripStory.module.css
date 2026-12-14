@@ -89,6 +89,9 @@
   min-height: 44px;
   color: var(--text-primary);
 }
+.story :global(.trip-range) strong {font-size:15px;color:var(--ink);font-weight:540}
+.story :global(.trip-timeline) :global(.tl-time){font-weight:530;color:var(--ink);font-size:13px;}
+.story :global(.trip-timeline) :global(.trip-inline-risk){color:var(--danger);font-size:13px}
 .story :global(.trip-readiness) > span {
   display: inline-flex;
   align-items: center;
@@ -96,12 +99,13 @@
 }
 .story :global(.trip-readiness) > [data-ready=true] svg { color: var(--brand); }
 .story :global(.business-trip-day) > header {
-  min-height: 44px;
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
+  min-height:52px;
+  margin-top:12px;
+  border-top:1px solid var(--line);
 }
 .story :global(.business-trip-day) h2 {
-  font-size: 15px;
+  font-size: 18px;
+  letter-spacing:-.035em;
   font-weight: 600;
   color: var(--ink);
 }

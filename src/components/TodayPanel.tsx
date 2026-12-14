@@ -106,13 +106,15 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
               onFocus(inbound.pair.id);
               onCompare?.(featuredRouteOpen ? null : inbound.pair.id);
             }}>
-            <small className="commute-origin">{inbound.pair.from.place.name} 出发</small>
+
             <span className="commute-head">
+              {!plan.latestDeparture && <small className="commute-origin">{inbound.pair.from.place.name} 出发</small>}
               {plan.latestDeparture && plan.doorToDoorMinutes !== null
                 ? <span key={plan.latestDeparture} className="commute-depart"><time dateTime={plan.latestDeparture}>{legClock(plan.latestDeparture)}</time> 前出发</span>
                 : null}
               <span className="commute-toggle">比较交通<ChevronDown aria-hidden="true" size={14} /></span>
             </span>
+            {plan.latestDeparture && <small className="commute-origin">{inbound.pair.from.place.name} 出发</small>}
             <small key={plan.mode + plan.doorToDoorMinutes} className="commute-facts">
             {plan.latestDeparture && plan.doorToDoorMinutes !== null ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes} 分钟${plan.reference ? "（参考）" : ""}`
               : plan.status === "overlap" ? "与上一项安排时间重叠"

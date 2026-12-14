@@ -185,7 +185,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           : !unified && <Control onClick={onSchedule}>日程</Control>}
       </SurfaceHeading>
       {selected && <p className="trip-range">
-        {rangeLabel(selected)} · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
+        <strong>{rangeLabel(selected)}</strong> · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
       </p>}
       {selected && plan && <div className="trip-readiness" aria-label="出行准备">
         {preparation.map(({label,ready}) => <span key={label} data-ready={Boolean(ready)}>{ready ? <CircleCheck size={14} aria-hidden="true" /> : <CircleDashed size={14} aria-hidden="true" />}{label} {ready ? "已记录" : "待核对"}</span>)}

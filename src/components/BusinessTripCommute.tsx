@@ -3,7 +3,7 @@ import { presentRoute } from "../lib/routePresentation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Trip } from "../lib/tripDomain";
 import { assessCommute, type Freshness } from "../lib/tripFeasibility";
-import { pairDeparture, useTodayLegs, type LegResult } from "../lib/useTodayLegs";
+import { pairDeparture, useTodayLegs } from "../lib/useTodayLegs";
 import { placePairKey, routeProviderMode, type TodayLegPair, type TravelMode } from "../lib/todayMap";
 import { routeMapLink } from "../lib/navigationLinks";
 import { roadAccessMode, sourceLabel, type RoadAccessMode } from "../lib/smartRoutes";
@@ -27,7 +27,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   initialChoice?: CommuteChoice;
   onChoice?:(choice:CommuteChoice|undefined)=>void;
   onNavigate: (choice:CommuteChoice) => void;
-  onRoute: (route: { id:string; points:LegResult["points"]; late:boolean } | null) => void;
+  onRoute: (route: import("../lib/spatialMap").MapRoute | null) => void;
   bufferOverrides?: Record<string,number>;
 }) {
   const [selection, updateSelection] = useState<CommuteChoice | undefined>(initialChoice);
@@ -74,8 +74,8 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   useEffect(() => {
     if(selection && (!result && loading || result?.shapeState==="loading"))return;
     latestRoute.current(result && pair && selection && activeId && (routeState === "fresh" || routeState === "reference")
-      ? presentRoute(pair,result,selection.mode,late,demo) : null);
-  }, [result, activeId, late, routeState, pair, selection, demo,loading]);
+      ? {...presentRoute(pair,result,selection.mode,late,demo), selectOption:index=>choose({key:choiceKey,index})} : null);
+  }, [result, activeId, late, routeState, pair, selection, demo,loading,choiceKey]);
   const links = trip.segments.flatMap(segment => segment.kind === "commute" && !segment.pair.sameSpot ? [segment.pair] : []);
   const rows = new Map(links.map(pair => {
       const current = selection?.id === pair.id ? selection : undefined;

@@ -1,3 +1,4 @@
+import {RouteCallouts} from "../experience/RouteCallouts";
 import {traceSelection} from "../experience/routeMotion";
 import "./MapView.css";
 import { mountPreviewBaseMap, type BaseMapStatus } from "../lib/previewBaseMap";
@@ -115,7 +116,7 @@ export function MapView({
     const map=mapRef.current;if(!map||!mapReady)return;
     let detail = -1;
     const report=()=>{
-      const level = map.getZoom()<11 ? 0 : map.getZoom()<14 ? 1 : 2;
+      const level = map.getZoom()<11 ? 0 : map.getZoom()<15 ? 1 : 2;
       if (!isPublicPreview && detail!==level) {
         detail=level;
         map.setFeatures?.(["bg","road","building","point"].slice(0,2+level));
@@ -344,7 +345,7 @@ export function MapView({
       }
       const label = document.createElement("span");
       label.className="atlas-caption";
-      label.textContent = place.tags.includes("日程助手") ? [place.distanceText,place.name].filter(Boolean).join(" · ") : place.name;
+      label.textContent = state==="start" ? "起 · "+place.name : state==="end" ? "终 · "+place.name : place.tags.includes("日程助手") ? [place.distanceText,place.name].filter(Boolean).join(" · ") : place.name;
       element.append(label);
       element.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -381,7 +382,8 @@ export function MapView({
       const warning = !!place.calendarEventIds?.some(id=>late.has(id));
       const state = isSelected ? "selected" : endpoint ? "end" : start ? "start" : next ? "next"
         : order !== undefined && nextIndex !== undefined && order < nextIndex ? "past" : "stop";
-      const priority = isSelected ? 6 : endpoint ? 5 : start ? 4 : next ? 3 : warning ? 2 : order !== undefined ? 1 : 0;
+      const hub = !focused && todayRoutes?.some(r=>r.intercity && r.endpoints?.some(p=>p.id===place.id));
+      const priority = isSelected ? 6 : endpoint ? 5 : start ? 4 : next || hub ? 3 : warning ? 2 : order !== undefined ? 1 : 0;
       const visual = JSON.stringify([state,order,pinKind(place),place.name,warning,place.distanceText,place.tags.includes("日程助手")]);
       const visualIndex = 100+priority*18;
       if (old) {
@@ -430,9 +432,9 @@ export function MapView({
         if (x < -20 || y < -20 || x > width+20 || y > height+20) {
           button.dataset.side="icon";continue;
         }
-        visible.push({x,y,button,priority:m.__priority??0,labelWidth:Math.min(166,p.name.length*14+26)});
+        visible.push({x,y,button,priority:m.__priority??0,labelWidth:Math.min(166,p.name.length*14+42)});
       }
-      const layout = arrangePins(visible,{left:Math.max(6,inset.left-30),top:Math.max(10,inset.top-38),
+      const layout = arrangePins(visible,{left:Math.max(6,inset.left-30),top:width<=700 && focused?144:Math.max(10,inset.top-38),
         right:width-Math.max(8,inset.right-25),bottom:height-Math.max(8,inset.bottom-28)},map.getZoom()<11);
       for (const item of visible) {
         const side=layout.get(item);
@@ -459,7 +461,8 @@ export function MapView({
   // Preserve the camera when closing details; only explicit focus commands reset a city.
   const { id: selectedId, lat: selectedLat, lng: selectedLng } = selectedPlace ?? {};
   const { name: cityName, lat: cityLat, lng: cityLng, zoom: cityZoom } = city;
-  const cameraCommand = JSON.stringify([takeover,cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
+  const intent=todayRoutes?.find(route=>route.id===todayFocus);
+  const cameraCommand = JSON.stringify([intent?.travelMode,intent?.choice??0,takeover,cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
   const manualCamera = useMapCameraIntent(mapReady ? mapRef.current : null, cameraCommand);
   const previousTakeover=useRef(takeover);
   useEffect(()=>{
@@ -565,6 +568,7 @@ export function MapView({
     if(next)for(const line of result)if(!line.id.startsWith(next.id+":") && line.id!==next.id)line.focus="quiet";
     return result;
   },[todayRoutes,roadPoints,routePlaces,demo,todayFocus,focusedLeg,nextPlaceId]);
+  const focusRoute = intent;
   const scene = useRef<ReturnType<typeof createRouteScene> | null>(null);
   useEffect(()=>{
     const map = mapRef.current, sdk = amapRef.current;
@@ -574,11 +578,15 @@ export function MapView({
     return ()=>{current.destroy();scene.current=null;};
   },[mapReady]);
   useEffect(()=>{
-    routeLineRef.current=scene.current?.update(strokes,mode==="business") ?? null;
-  },[strokes,mode,mapReady]);
+    routeLineRef.current=scene.current?.update(strokes,mode==="business",focusRoute?.selectOption) ?? null;
+  },[strokes,mode,mapReady,focusRoute?.selectOption]);
   // Fit two bounding coordinates only, without manufacturing a continuous
   // line across disconnected segments or resetting on every ETA update.
-  const activeArea = useMemo(()=>activeBounds(strokes),[strokes]);
+  const activeArea = useMemo(()=>{
+    if(!focusRoute?.endpoints)return activeBounds(strokes);
+    const path=focusRoute.endpoints.map<[number,number]>(p=>[p.lng,p.lat]);
+    return activeBounds([...strokes,{id:"bounds",kind:"relation",path,focus:"active"}]);
+  },[strokes,focusRoute]);
   const useDetailPadding = !todayRoutes;
   useEffect(() => {
     const map = mapRef.current, AMap = amapRef.current;
@@ -588,6 +596,9 @@ export function MapView({
     const fit = () => {
       if (manualCamera.current === cameraCommand) return;
       const p = mapPadding(useDetailPadding);
+      const inset=matchMedia("(max-width:700px)").matches ? 9 : 55;
+      p.left+=inset;p.right+=inset;
+      if(inset>9){p.top+=50;p.bottom+=70;}else{p.top+=42;p.bottom+=10;}
       map.__smoothZoom?.stop();
       map.setFitView(corners, window.matchMedia("(prefers-reduced-motion: reduce)").matches, [p.top,p.bottom,p.left,p.right],17);
     };
@@ -601,6 +612,7 @@ export function MapView({
       .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
   ]);
   const routeSceneReady = useRef<AMapInstance | null>(null);
+  const envelope=useMemo(()=>!todayFocus && !frameCity && todayRoutes ? activeBounds(strokes.map(s=>({...s,focus:"active"}))) : "",[strokes,frameCity,todayFocus,todayRoutes]);
   const routeFitInput = useRef({ routePlaces, todayRoutes });
   routeFitInput.current = { routePlaces, todayRoutes };
   useEffect(() => {
@@ -615,6 +627,10 @@ export function MapView({
             markersMapRef.current.get(`${p.type}-${p.id}`) ??
             new AMap.Marker({ position: [p.lng, p.lat] }),
         );
+    if(envelope){
+      const [w,s,e,n]=envelope.split(",").map(Number);
+      targets.push(new AMap.Marker({position:[w,s]}),new AMap.Marker({position:[e,n]}));
+    }
     const fit = () => {
       if (manualCamera.current === cameraCommand) return;
       const padding = mapPadding(routeOverview);
@@ -629,7 +645,7 @@ export function MapView({
     };
     fit();
     return onMapResize(fit, map);
-  }, [focusedLeg, frameCity, routeBoundsKey, mapReady, routeOverview, selectedId, todayFocus, routeFitCommand, cameraCommand, manualCamera]);
+  }, [envelope, focusedLeg, frameCity, routeBoundsKey, mapReady, routeOverview, selectedId, todayFocus, routeFitCommand, cameraCommand, manualCamera]);
 
   const overviewFit = useRef("");
   const hasSelectedPlace = !!selectedPlace;
@@ -875,21 +891,25 @@ export function MapView({
     map.on("moveend",remember); map.on("zoomend",remember);
     return () => { map.off("moveend",remember); map.off("zoomend",remember); };
   },[mapReady,cameraKey,cameraMemory,manualCamera,cameraCommand]);
-  const focusRoute = todayRoutes?.find(r=>r.id===todayFocus);
   const motionInput=useRef(strokes);
   motionInput.current=strokes;
   const selectedShape=focusRoute?.alternatives?.[focusRoute.choice??0];
   useEffect(()=>{
     const map=mapRef.current,sdk=amapRef.current;
-    if(map && sdk && mapReady && todayFocus && selectedShape)return traceSelection(map,sdk,motionInput.current);
+    if(map && sdk && mapReady && todayFocus && selectedShape)return scene.current ? traceSelection(map,scene.current,motionInput.current) : undefined;
   },[mapReady,todayFocus,selectedShape]);
-  const hasLinks = strokes.some(s=>s.kind==="relation" && s.focus!=="quiet");
+  const hasLinks = strokes.some(s=>s.kind==="relation" && (!focusRoute || s.focus==="active"));
+  const transfers=!todayFocus && todayRoutes?.flatMap(r=>{
+    const [a,b]=r.endpoints??[];
+    return r.intercity && a?.city && b?.city && a.city!==b.city ? [a.city+" → "+b.city] : [];
+  });
   const keyText = [
+    transfers && transfers.length>0 && transfers.length<=2 && transfers.join("  /  "),
     pendingMode && focusRoute && pendingMode!==focusRoute.travelMode && "正在规划"+modeName(pendingMode)+"，当前显示",
     historyView && "历史计划 · 未保存路线",
     focusRoute?.intercity ? "跨城衔接" : focusRoute?.travelMode && modeName(focusRoute.travelMode),
-    focusRoute?.distance && (focusRoute.distance/1000).toFixed(1)+" 公里",
-    focusRoute?.minutes && "约 "+focusRoute.minutes+" 分",
+    !selectedShape && focusRoute?.distance && (focusRoute.distance/1000).toFixed(1)+" 公里",
+    !selectedShape && focusRoute?.minutes && "约 "+focusRoute.minutes+" 分",
     focusRoute?.shapeState==="reference" && (focusRoute.source==="synthetic"?"高德路线 · 模拟用时":"高德路线参考"),
     !historyView && hasLinks && (focusRoute?.shapeState==="loading"?"正在规划":focusRoute?"暂无详细路线":"虚线仅表示地点衔接"),
   ].filter(Boolean).join(" · ");
@@ -898,8 +918,10 @@ export function MapView({
       {/* 高德地图容器：高德是唯一地图供应商，加载失败时不换用其他底图。 */}
       <div ref={containerRef} className="amap-container h-full w-full" />
 
+      {mapReady && mapRef.current && focusRoute && selectedShape &&
+        <RouteCallouts map={mapRef.current} route={focusRoute}/>}
       {mapReady && (baseMapStatus==="ready" || baseMapStatus==="partial") && keyText &&
-        <span className="atlas-key" data-relation={hasLinks}>{keyText}</span>}
+        <span className="atlas-key" data-attached={!!selectedShape} data-relation={hasLinks}>{keyText}</span>}
       {showMiniMap && !demo && mapReady && amapRef.current && <ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={amapRef.current} appearance={mode}/>}
 
       {!mapError && (!mapReady || baseMapStatus === "loading") && (

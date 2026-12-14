@@ -48,3 +48,18 @@ describe("spatial route scene",()=>{
     expect(layout.get(b)).toBe("stack");
   });
 });
+
+describe("route hierarchy",()=>{
+  it("keeps alternatives and completed transfers out of the focused camera bounds",()=>{
+    const shape={index:0,distance:100,duration:120,missing:0,traffic:[],segments:[{kind:"road" as const,path:road.segments![0].path}]};
+    const alt={...shape,index:1,segments:[{kind:"road" as const,path:[[118,30],[119,30]] as [number,number][]}]};
+    const lines=routeStrokes([{...road,alternatives:[shape,alt]}, {...road,id:"past",completed:true}],road.id);
+    expect(activeBounds(lines)).toBe("120,30,120,30.0004");
+    expect(lines[0]).toMatchObject({option:1,focus:"alternative",path:alt.segments[0].path});
+    expect(lines.at(-1)?.focus).toBe("past");
+    for(const dark of [true,false]){
+      expect([9,11,14].map(z=>strokePaint(lines[1],dark,z).strokeWeight)).toEqual([6,9,12]);
+      expect(strokePaint(lines[0],dark,12).zIndex).toBeLessThan(strokePaint(lines[1],dark,12).zIndex);
+    }
+  });
+});
