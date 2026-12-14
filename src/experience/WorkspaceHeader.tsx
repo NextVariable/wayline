@@ -19,7 +19,7 @@ export function Wordmark({ onHome }: { onHome: () => void }) {
 }
 
 interface HeaderProps {
-  current: MainArea;
+  current?: MainArea;
   onArea: (area: MainArea) => void;
   onSearch: () => void;
   onAdd: () => void;

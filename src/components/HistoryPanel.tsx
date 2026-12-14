@@ -1,3 +1,4 @@
+import styles from "./TripStory.module.css";
 import { TimelineRow } from "../experience/TimelineRow";
 import { Control, SurfaceHeading, ViewMessage } from "../experience/Controls";
 import { ChevronRight } from "lucide-react";
@@ -63,21 +64,22 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
     rows.push(row);
     rowsByDay.set(date, rows);
   }
-  const historyRows = [...rowsByDay.values()].flat().filter(row => row.kind !== "booking" || !tickets.hidden.has(row.booking.id));
+  const visibleDays = [...rowsByDay].filter(([,rows]) => rows.some(row => row.kind !== "booking" || !tickets.hidden.has(row.booking.id)));
+  const historyRows = visibleDays.flatMap(([, rows]) => rows.filter(row => row.kind !== "booking" || !tickets.hidden.has(row.booking.id)));
   return (
-    <section className="workspace-panel business-trips-panel history-panel" ref={panel} aria-label="历史">
+    <section className={`workspace-panel business-trips-panel history-panel ${styles.story}`} ref={panel} aria-label="历史">
       <SurfaceHeading title={selected ? selected.cities.join(" → ") : "历史"}
         back={selected || !unified ? {label:selected ? "返回历史" : "返回今天", action:selected ? () => onTrip(null) : onBack} : undefined}>
         {selected ? <Control onClick={onOverview}>{mapOpen ? "收起地图" : "全程地图"}</Control>
           : !unified && <Control onClick={onSchedule}>日程</Control>}
       </SurfaceHeading>
       <p className="history-note">
-        {selected ? `${rangeLabel(selected)} · 计划行程，未记录实际到访`  : "回看过去的出行计划与订单。历史仅保存计划。"}
+        {selected ? `${rangeLabel(selected)} · 计划行程，未记录实际到访`  : "历史仅保存计划与订单，不代表实际到访。"}
       </p>
-      {selected && <p className="collection-summary">{rowsByDay.size} 天 <span>·</span> {historyRows.filter(row => row.kind === "event").length} 项安排 <span>·</span> {historyRows.filter(row => row.kind === "booking").length} 条订单</p>}
+      {selected && <p className="collection-summary">{visibleDays.length} 天 <span>·</span> {historyRows.filter(row => row.kind === "event").length} 项安排 <span>·</span> {historyRows.filter(row => row.kind === "booking").length} 条订单</p>}
       {selected ? (
         <>
-          {[...rowsByDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => (
+          {visibleDays.sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => (
             <section className="business-trip-day" aria-label={dateLabel(date)} key={date}>
               <header><h2>{dateLabel(date)}</h2></header>
               <ol className="wayline-timeline trip-timeline">
@@ -112,6 +114,12 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
               <option value="all">全部月份</option>
               {monthsList.map(month => <option key={month} value={month}>{month.replace("-", " 年 ")} 月</option>)}
             </select></label>
+            {(cityFilter !== "all" || monthFilter !== "all") && (
+              <Control onClick={() => {
+                if (onFilter) onFilter({city:"all",month:"all"});
+                else {setCityFilter("all"); setMonthFilter("all");}
+              }}>清除筛选</Control>
+            )}
           </div>}
           {!trips.length && !looseOrders.length && <ViewMessage>出行结束后，可以在这里回看安排和订单。</ViewMessage>}
           {(!!trips.length || !!looseOrders.length) && !visible.length && !visibleOrders.length && <ViewMessage>当前筛选范围内没有行程或订单。</ViewMessage>}
@@ -120,11 +128,12 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
               <h2>{months.format(new Date(month + "-01T12:00:00"))}</h2>
               <ul>{group.map(trip => (
                 <li key={trip.id}>
-                  <button type="button" className="business-trip-row" onClick={() => onTrip(trip.id)}>
+                  <button type="button" className={`business-trip-row ${styles.row} ${styles.archived}`} onClick={() => onTrip(trip.id)}>
                     <span>
                       <strong>{trip.cities.join(" → ")}</strong>
                       <small>{rangeLabel(trip)} · {trip.days.reduce((total, day) => total + day.events.length, 0)} 项安排</small>
                     </span>
+                    <span className={styles.highlights}>{trip.days.flatMap(day => day.events.slice(0,1)).slice(0,2).map(event => event.title).join(" · ")}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </button>
                 </li>

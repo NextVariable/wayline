@@ -142,6 +142,7 @@ export function ScheduleAssistant({
   const searchRef = useRef(onSearchPlaces);
   searchRef.current = onSearchPlaces;
   const [intakeText, setIntakeText] = useState("");
+  const [editInput,setEditInput] = useState(false);
   const [intakeItems, setIntakeItems] = useState<IntakeItem[]>([]);
   const [intakeWarnings, setIntakeWarnings] = useState<string[]>([]);
   const [intakeProvider, setIntakeProvider] = useState<"" | "rule" | "fixture" | "model">("");
@@ -221,44 +222,49 @@ export function ScheduleAssistant({
     if (!intakeText.trim() || intakeParsing) return;
     setIntakeParsing(true);
     setIntakeNotice("");
-    const now = owner.startsWith("demo:") ? new Date(previewClock) : new Date();
-    const model = resolveIntakeModel(owner);
-    const { result, usedFallback } = await parseIntakeWithFallback(
-      intakeText,
-      { now, places: intakePool, activeCity, idPrefix: `intake-${intakeSessionId(now)}`, owner },
-      model,
-    );
-    const [item] = result.items;
-    if (taskSurface && result.items.length === 1 && item?.date && item.time && item.placeId &&
-      !intakeItems.length && !readIntakeDrafts(owner).length) {
-      const matched = intakePool.find(place => place.id === item.placeId);
-      const derivedEnd = intakeEndDate({ date: item.date, time: item.time, endTime: item.endTime, endDate: "" });
-      if (matched && (!item.endDate || item.endDate === derivedEnd)) {
-        setFromDescription(true);
-        setContent(item.title);
-        setDate(item.date);
-        setTime(item.time);
-        setEndTime(item.endTime);
-        setCandidate(matched);
-        setQuery("");
-        setDetailsOpen(true);
-        setNotice("已填入识别结果，请确认后保存。");
-        setIntakeParsing(false);
-        moveTo("compose");
-        return;
+    try {
+      const now = owner.startsWith("demo:") ? new Date(previewClock) : new Date();
+      const model = resolveIntakeModel(owner);
+      const { result, usedFallback } = await parseIntakeWithFallback(
+        intakeText,
+        { now, places: intakePool, activeCity, idPrefix: `intake-${intakeSessionId(now)}`, owner },
+        model,
+      );
+      const [item] = result.items;
+      if (taskSurface && result.items.length === 1 && item?.date && item.time && item.placeId &&
+        !intakeItems.length && !readIntakeDrafts(owner).length) {
+        const matched = intakePool.find(place => place.id === item.placeId);
+        const derivedEnd = intakeEndDate({ date: item.date, time: item.time, endTime: item.endTime, endDate: "" });
+        if (matched && (!item.endDate || item.endDate === derivedEnd)) {
+          setFromDescription(true);
+          setContent(item.title);
+          setDate(item.date);
+          setTime(item.time);
+          setEndTime(item.endTime);
+          setCandidate(matched);
+          setQuery("");
+          setDetailsOpen(true);
+          setNotice("已填入识别结果，请确认后保存。");
+          moveTo("compose");
+          return;
+        }
       }
+      const kept = [...draftIntakeItems(intakeItems), ...readIntakeDrafts(owner)];
+      const merged = [...result.items];
+      for (const item of kept)
+        if (!merged.some((existing) => existing.id === item.id)) merged.push(item);
+      setIntakeItems(merged);
+      setIntakeWarnings(result.warnings);
+      setIntakeProvider(result.provider);
+      setIntakeSession(intakeSessionId(now));
+      if (usedFallback) setIntakeNotice("已提取能识别的信息，请核对时间和地点。");
+      else if (result.provider === "fixture") setIntakeNotice("正在查看示例安排。");
+      setEditInput(false);
+    } catch {
+      setIntakeNotice("未能整理安排，原文已保留。请重试或手动填写。");
+    } finally {
+      setIntakeParsing(false);
     }
-    const kept = [...draftIntakeItems(intakeItems), ...readIntakeDrafts(owner)];
-    const merged = [...result.items];
-    for (const item of kept)
-      if (!merged.some((existing) => existing.id === item.id)) merged.push(item);
-    setIntakeItems(merged);
-    setIntakeWarnings(result.warnings);
-    setIntakeProvider(result.provider);
-    setIntakeSession(intakeSessionId(now));
-    if (usedFallback) setIntakeNotice("已提取能识别的信息，请核对时间和地点。");
-    else if (result.provider === "fixture") setIntakeNotice("正在查看示例安排。");
-    setIntakeParsing(false);
   };
   const removeIntakeItem = (id: string) =>
     setIntakeItems((items) => items.filter((item) => item.id !== id));
@@ -441,33 +447,36 @@ export function ScheduleAssistant({
         moveTo("agenda");
       }} />}
       {screen === "intake" && <div className="intake-panel">
+        {intakeItems.length && !editInput ? <button type="button" className="text-action" onClick={()=>setEditInput(true)}>修改原文</button> : <>
         <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
-        <p className="intake-sub">{owner.startsWith("demo:") ? "本地规则模拟。确认识别结果后，可保存到本次演示。" : "确认识别结果后再保存到日程。"}</p>
+        <p className="intake-sub">{owner.startsWith("demo:") ? "演示使用本机识别。核对后再保存。" : "确认识别结果后再保存到日程。"}</p>
         <textarea
+          aria-busy={intakeParsing} disabled={intakeParsing}
           id="intake-text"
           rows={4}
           value={intakeText}
           onChange={(event) => setIntakeText(event.target.value)}
-          placeholder="例如：明天下午三点去海上世界见客户，后天上午十点去深圳湾开会"
+          placeholder="例如：明天上午十点在上海站见客户"
         />
         <div className="intake-actions">
           <button type="button" className="primary-action" onClick={runIntake} disabled={!intakeText.trim() || intakeParsing}>
-            {intakeParsing ? "解析中…" : "解析安排"}
+            {intakeParsing ? "正在整理时间和地点…" : "解析安排"}
           </button>
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("compose"); }}>改用手动录入</button>
         </div>
+        </>}
         {intakeNotice && <p className="field-help" role="status">{intakeNotice}</p>}
         {intakeWarnings.length > 0 && (
-          <ul className="field-help" aria-label="解析提示">
+          <details className="field-help"><summary>查看原始识别提示</summary><ul aria-label="解析提示">
             {intakeWarnings.map((warning) => <li key={warning}>{warning}</li>)}
-          </ul>
+          </ul></details>
         )}
         {intakeItems.length === 0 && intakeProvider !== "" ? (
           <p className="field-help" role="status">未识别到安排，请补充日期、时间或地点后重试，或改用手动录入。</p>
         ) : null}
         {intakeItems.length > 0 && <>
           <p className="field-help">识别到 {intakeItems.length} 条安排。</p>
-          <ul className="intake-preview">
+          <p className="field-help">北京时间 · 核对后保存</p><ul className="intake-preview">
             {intakeItems.map((item, index) => (
               <li className="intake-item" key={item.id} data-pending={item.pending.length > 0 || undefined}>
                 <div className="intake-item-head">
@@ -507,8 +516,7 @@ export function ScheduleAssistant({
                 {item.endDate && item.endDate !== item.date && (
                   <p className="field-help">跨日：{item.endDate} {item.endTime}（北京时间），保存为一条安排</p>
                 )}
-                <p className="field-help">北京时间</p>
-                {item.raw && <p className="field-help">原文：{item.raw}</p>}
+                {item.raw && <details className="field-help"><summary>查看原文</summary>{item.raw}</details>}
               </li>
             ))}
           </ul>

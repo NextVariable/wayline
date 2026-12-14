@@ -10,21 +10,168 @@
   top: 0;
   left: 0;
   max-width: none;
+  visibility: hidden;
 }
+.preview-amap-basemap img[data-tile-loaded="true"] { visibility: inherit; }
 .amap-container:has(> .preview-amap-basemap) > .amap-maps {
   background: transparent;
-}
-.amap-container[data-map-style="business"] > .preview-amap-basemap {
-  filter: invert(.87) hue-rotate(180deg) saturate(.6);
 }
 .amap-container[data-preview-layer="satellite"] > .preview-amap-basemap {
   visibility: hidden;
 }
 
-/* Keep numbered pins interactive while city-scale labels would overlap. */
-.amap-container[data-map-scale="overview"] .whereto-pin:not(.is-selected) .pin-label {
+/* The notice stays clear of map controls, pins and the mobile itinerary sheet. */
+.map-tile-status {
+  position: absolute;
+  z-index: 16;
+  top: 20%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 9px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  color: var(--text-primary);
+  background: var(--surface-overlay, #f5f6f8);
+  box-shadow: 0 2px 8px #0002;
+  font-size: 13px;
+  pointer-events: none;
+}
+.map-tile-status-error {
+  flex-direction: column;
+  gap: 3px;
+}
+.map-tile-status-error button {
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--brand);
+  pointer-events: auto;
+}
+@media (max-width: 759px) {
+  .map-tile-status { top: 166px; }
+}
+
+/* The map anchor is always the centre of the 44px hit target. Insets below
+   are independent of the measured AMap marker, including on selection. */
+.map-marker-button {
+  --paper: #fff;
+  --ink: #132740;
+  --pin: #314764;
+  --rim: #fff;
+  --shadow: 0 1px 3px #09274d26, 0 3px 9px #09274d24;
+}
+.amap-container[data-map-style="business"] .map-marker-button {
+  --paper: #19283d;
+  --ink: #f4f8ff;
+  --pin: #243e61;
+  --rim: #94aac4;
+  --shadow: 0 1px 4px #06112766;
+}
+.map-marker-button[data-kind="stay"] { --pin: #875024; }
+.map-marker-button[data-kind="rail"], .map-marker-button[data-kind="flight"] { --pin: #006789; }
+.map-marker-button[data-kind="meal"] { --pin: #aa5123; }
+.map-marker-button[data-state="past"] { --pin: #607184; }
+.map-marker-button[data-state="start"] { --pin: #102640; }
+.map-marker-button:is([data-state="selected"], [data-state="next"], [data-state="end"]) {
+  --pin: #095ce0;
+  --rim: white;
+}
+.atlas-glyph, .atlas-index, .atlas-caption, .atlas-alert {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  box-shadow: var(--shadow);
+  color: white;
+  pointer-events: none;
+}
+.atlas-glyph {
+  inset: 7px;
+  background: var(--pin);
+  border: 2px solid var(--rim);
+  transition: transform .17s ease-out, background-color .17s ease-out;
+}
+.map-marker-button[data-state="past"] .atlas-glyph { inset: 9px; }
+.map-marker-button:is([data-state="next"],[data-state="selected"],[data-state="end"]) .atlas-glyph {
+  inset: 4px;
+  box-shadow: 0 0 0 5px #1674ff26, var(--shadow);
+}
+.map-marker-button:is(:hover,:focus-visible) .atlas-glyph { transform: scale(1.09); }
+.map-marker-button:active .atlas-glyph { transform: scale(.92); }
+.atlas-index, .atlas-alert {
+  width: 17px;
+  height: 17px;
+  top: 1px;
+  right: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 650 10.5px/1 system-ui,sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-alert {
+  left: 0;
+  background: #b94712;
+  border: 1px solid white;
+  color: white;
+}
+.atlas-caption {
+  display: block;
+  top: 22px;
+  left: 43px;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 162px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--paper);
+  color: var(--ink);
+  font: 550 12px/17px system-ui,sans-serif;
+}
+.map-marker-button[data-state="selected"] .atlas-caption { color: white; background: var(--pin); }
+.map-marker-button[data-side="left"] .atlas-caption { right: 43px; left: auto; }
+.map-marker-button:is([data-side="above"], [data-side="below"]) .atlas-caption {
+  left: 22px;
+  top: 58px;
+  transform: translate(-50%,-50%);
+}
+.map-marker-button[data-side="above"] .atlas-caption { top: -14px; }
+.map-marker-button:is([data-side="dot"], [data-side="stack"]):not(:focus-visible) .atlas-glyph {
+  inset: 16px;
+}
+.map-marker-button:is([data-side="dot"],[data-side="stack"]):not(:focus-visible) :is(.atlas-index,.atlas-alert,svg),
+.map-marker-button:is([data-side="icon"],[data-side="dot"],[data-side="stack"]):not(:focus-visible) .atlas-caption {
   visibility: hidden;
 }
-.amap-container[data-map-scale="overview"] .map-marker-button:focus-visible .pin-label {
-  visibility: visible;
+.map-marker-button[data-side="stack"]:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.atlas-key {
+  position: absolute;
+  z-index: 5;
+  right: 22px;
+  bottom: 19px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  background: var(--surface-overlay,#fff);
+  color: var(--text-primary);
+  font-size: 11px;
+  border-radius: 9px;
+  pointer-events: none;
 }
+.atlas-key[data-relation=true]::before { content:""; width:18px; border-top: 2px dashed currentColor; }
+@media (max-width:700px) {
+  .atlas-key { left: 12px; right:auto; top:116px; bottom:auto; max-width:calc(100% - 132px);font-size:11px;line-height:1.4;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .map-marker-button[data-state="selected"] .atlas-glyph { animation: atlas-select .23s ease-out; }
+  @keyframes atlas-select { from { transform: scale(.77); } 65% { transform: scale(1.05); } }
+}
+@media (prefers-reduced-motion:reduce) { .atlas-glyph { transition:none; } }

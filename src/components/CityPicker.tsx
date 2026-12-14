@@ -21,7 +21,7 @@ import {
 } from "../lib/citySelection";
 
 export function CityPicker({
-  activeCity,
+  activeCity, rangeLabel,
   scope = "current",
   allowAll = false,
   cities,
@@ -34,7 +34,7 @@ export function CityPicker({
   onSelectionChange,
   onClearHome,
 }: {
-  activeCity: string;
+  activeCity: string; rangeLabel?: string;
   scope?: CityScope;
   allowAll?: boolean;
   cities: City[];
@@ -175,7 +175,7 @@ export function CityPicker({
         className="global-city-trigger"
         ref={trigger}
         {...(choosingHome ? {} : hover.props)}
-        aria-label={choosingHome ? `常驻城市，${activeCity || "未设置"}` : `选择城市，当前${scope === "all" ? "跨城市查看" : scope === "selected" ? selection.join("、") : activeCity}`}
+        aria-label={choosingHome ? `常驻城市，${activeCity || "未设置"}` : `选择城市，当前${rangeLabel || (scope === "all" ? "跨城市查看" : scope === "selected" ? selection.join("、") : activeCity)}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => {
@@ -187,7 +187,7 @@ export function CityPicker({
         }}
       >
         {choosingHome ? <span>常驻城市</span> : <MapPin size={15} />}
-        <span>{scope === "all" ? "跨城市查看" : scope === "selected" ? `${selection.length} 个城市` : activeCity || "选择城市"}</span>
+        <span>{rangeLabel || (scope === "all" ? "跨城市查看" : scope === "selected" ? `${selection.length} 个城市` : activeCity || "选择城市")}</span>
         <ChevronDown size={13} />
       </button>
       {open && (

@@ -1,8 +1,9 @@
+import styles from "./TripStory.module.css";
 import { TimelineRow } from "../experience/TimelineRow";
 import { Control, SurfaceHeading } from "../experience/Controls";
 import { BusinessTripCommute } from "./BusinessTripCommute";
 import type { TripPlan } from "../lib/tripIntelligence";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleDashed, BedDouble, Plane, TrainFront, Clock3 } from "lucide-react";
 import { usePanelFocus } from "../lib/usePanelFocus";
 import type { Trip } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
@@ -58,6 +59,43 @@ const rangeLabel = (trip: { days: { date: string }[] }) => {
 };
 const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
+const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "Asia/Shanghai" });
+const hasOrder = (part: {orders: TripBooking[]}) => part.orders.some(order => !order.state || order.state === "confirmed");
+
+const startAt = (start: string) => Date.parse(start.length === 10 ? start + "T00:00:00+08:00" : start);
+const duration = (event: {start: string; end: string}) => Date.parse(event.end) - Date.parse(event.start);
+
+// Fold confirmed reservations and a daily anchor into a single chronological preview.
+function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}) {
+  const points = [
+    ...orders.map(order => ({
+      id: "ticket-" + order.id, start: order.start,
+      label: order.kind === "stay" ? order.to.name :
+        [order.number, [order.from?.name, order.to.name].filter(Boolean).join(" → ")].filter(Boolean).join(" · "),
+      icon: order.kind === "stay" ? BedDouble : order.kind === "flight" ? Plane : TrainFront,
+    })),
+    ...trip.days.flatMap(day => [...day.events].sort((a,b) => duration(b) - duration(a)).slice(0, 1).map(event => ({
+      id: "event-" + event.id, start: event.start, label: event.title, icon: Clock3,
+    }))),
+  ].sort((a,b) => startAt(a.start) - startAt(b.start));
+  const preview = points.length > 6 ? [...points.slice(0, 4), ...points.slice(-2)] : points;
+  return <span className={styles.sequence} title="已记录的订单与每日最长安排">
+    {preview.map(({id,start,label,icon:Icon}, index) => {
+      const day = localDateKey(start);
+      const first = !index || (index === 4 && points.length > 6) || day !== localDateKey(preview[index-1].start);
+      return <Fragment key={id}>
+        {index === 4 && points.length > 6 && <span className={styles.more}>另有 {points.length-6} 条</span>}
+        <span className={styles.point}>
+          <time dateTime={start}>{first && dateLabel(day)}</time>
+          <Icon size={15} strokeWidth={1.7} aria-hidden="true" />
+          <span>{start.length === 10 ? "住宿" : timeLabel.format(new Date(start))}</span>
+          <span>{label}</span>
+        </span>
+      </Fragment>;
+    })}
+  </span>;
+}
+
 export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, plans, onPreferences, onTrip, onBack, onEvent, onOverview, onBoundary, connections, commute, commuteKey, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
   const panel = usePanelFocus(true);
   const details = useRef<HTMLDetailsElement>(null);
@@ -100,10 +138,11 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
   const renderTimeline = (commuteRows?: ReadonlyMap<string, ReactNode>) => {
     if (!selected) return null;
     return [...rowsByDay].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows]) => {
+      if (!rows.some(row => row.kind === "event" || !tickets.hidden.has(row.booking.id))) return null;
       const index=selected.days.findIndex(day=>day.date === date);
       return <section className="business-trip-day" aria-label={dateLabel(date)} key={date}>
         <header>
-          <h2>{dateLabel(date)}</h2>
+          <h2>{dateLabel(date)} <span>{weekday.format(new Date(date + "T12:00:00+08:00"))}</span></h2>
           {index > 0 && <button type="button" className="text-action" onClick={() => onBoundary(selected.days[index].events[0].id, "split")}>从这天拆开</button>}
         </header>
         <ol className="wayline-timeline trip-timeline">{rows.map(row => {
@@ -131,14 +170,13 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
     });
   };
   const plan = selected && plans?.get(selected.id);
-  const hasOrder = (part:{orders:TripBooking[]}) => part.orders.some(order => !order.state || order.state === "confirmed");
   const preparation = plan ? [
     {label:"去程",ready:plan.legs[0] && hasOrder(plan.legs[0])},
     ...(plan.nights.length ? [{label:"住宿",ready:plan.nights.every(hasOrder)}] : []),
     {label:"返程",ready:plan.legs.at(-1) && hasOrder(plan.legs.at(-1)!)}
   ] : [];
   return (
-    <section className="workspace-panel business-trips-panel" ref={panel} aria-label="行程">
+    <section className={`workspace-panel business-trips-panel ${styles.story}`} ref={panel} aria-label="行程">
       {grip}
       <div className="trip-panel-scroll">
       <SurfaceHeading title={selected ? selected.cities.join(" → ") : "行程"}
@@ -150,7 +188,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
         {rangeLabel(selected)} · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
       </p>}
       {selected && plan && <div className="trip-readiness" aria-label="出行准备">
-        {preparation.map(({label,ready}) => <span key={label} data-ready={Boolean(ready)}>{label} {ready ? "已记录" : "待核对"}</span>)}
+        {preparation.map(({label,ready}) => <span key={label} data-ready={Boolean(ready)}>{ready ? <CircleCheck size={14} aria-hidden="true" /> : <CircleDashed size={14} aria-hidden="true" />}{label} {ready ? "已记录" : "待核对"}</span>)}
       </div>}
       {selected ? <>
         {(urgent || generalActions.length > 0) && <details className="trip-first-risk">
@@ -171,33 +209,27 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           onClearHome={() => onHome("")}
         />}
         {home && !trips.length && <p className="field-help">暂无有明确地点的外地日程。</p>}
-        {unified && trips.length > 0 && <p className="collection-summary">共 {trips.length} 趟出行 <span>·</span> 查看交通、住宿和途中安排</p>}
+        {unified && trips.length > 0 && <p className="collection-summary">{trips.length} 趟出行{home && <> <span>·</span> 常驻 {home}</>}</p>}
         <ul className="business-trip-list">{trips.map(trip => {
           const plan = plans?.get(trip.id);
           const orders = [...new Map([...(plan?.legs ?? []), ...(plan?.nights ?? [])]
             .flatMap(part => part.orders)
             .filter(order => order.state !== "cancelled" && order.state !== "changed" && order.state !== "review")
             .map(order => [order.id, order])).values()];
-          const preview = trip.days.flatMap(day => day.events.slice(0, 1)).slice(0, 3);
           const transport = orders.filter(order => order.kind !== "stay").length;
           const stays = orders.length - transport;
-          const pending = (plan?.legs ?? []).some(leg => !leg.orders.some(order => orders.includes(order))) ||
-            (plan?.nights ?? []).some(night => !night.orders.some(order => orders.includes(order)));
+          const pending = (plan?.legs ?? []).some(leg => !hasOrder(leg)) ||
+            (plan?.nights ?? []).some(night => !hasOrder(night));
           return <li key={trip.id}>
-            <button type="button" className="business-trip-row" onClick={() => onTrip(trip.id)}>
+            <button type="button" className={`business-trip-row ${styles.row}`} onClick={() => onTrip(trip.id)}>
               <span className="v2-trip-destination"><strong>{trip.cities.join(" → ")}</strong><small>{rangeLabel(trip)} · {trip.days.reduce((total,day) => total + day.events.length,0)} 项安排</small></span>
               {plans && <span className="v2-trip-coverage">
-                <small>{transport ? `交通 ${transport} 条已记录` : "暂无交通记录"}</small>
-                {((plan?.nights.length ?? 0) > 0 || stays > 0) && <small>{stays ? `住宿 ${stays} 条已记录` : "住宿待核对"}</small>}
+                <small>{transport ? `交通 ${transport} 条` : "暂无交通记录"}</small>
+                {((plan?.nights.length ?? 0) > 0 || stays > 0) && <small>{stays ? `住宿 ${stays} 条` : "暂无住宿记录"}</small>}
               </span>}
               {pending && <span className="v2-trip-status">{plan?.legs[0] && !hasOrder(plan.legs[0]) ? "去程待核对" : plan?.nights.some(night=>!hasOrder(night)) ? "住宿待核对" : "交通衔接待核对"}</span>}
               <ChevronRight size={16} aria-hidden="true" />
-              {unified && preview.length > 0 && <span className="trip-list-agenda">
-                {preview.map(event => <span key={event.id}>
-                  <time dateTime={event.start}>{dateLabel(localDateKey(event.start))} {timeLabel.format(new Date(event.start))}</time>
-                  <span>{event.title}</span>
-                </span>)}
-              </span>}
+              {unified && <TripPreview trip={trip} orders={orders} />}
             </button>
           </li>;
         })}</ul>

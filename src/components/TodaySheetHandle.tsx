@@ -33,14 +33,18 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
   const animation = useRef<ReturnType<typeof animate> | null>(null);
   const drag = useRef<Drag | null>(null);
   const cancelClick = useRef(false);
+  const draggingContent = useRef(false);
   const frame = useRef(0);
   const height = useRef(0);
 
   const apply = useCallback((value: number) => {
     height.current = value;
-    grip.current?.parentElement?.parentElement?.style.setProperty("--today-sheet-height", value + "px");
+    const root = grip.current?.parentElement?.parentElement;
+    // Discard subpixel jitter from the final spring frames.
+    const px = Math.round(value * 2) / 2 + "px";
+    if (root && root.style.getPropertyValue("--today-sheet-height") !== px) root.style.setProperty("--today-sheet-height", px);
   }, []);
-  const settle = useCallback((next: SheetPosition, immediate = false) => {
+  const settle = useCallback((next: SheetPosition, immediate = false, velocity = 0) => {
     const panel = grip.current?.parentElement;
     if (!panel) return;
     cancelAnimationFrame(frame.current);
@@ -50,14 +54,18 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
     setPosition(next);
     reportPosition.current?.(next);
     panel.dataset.sheet = next;
+    delete panel.dataset.dragging;
     const content = panel.querySelector<HTMLElement>(scrollable);
     if (content) content.inert = next === "peek";
     const finish = () => window.dispatchEvent(new Event("wayline:sheet-settled"));
     if (!mobile) { finish(); return; }
     const end = sheetDetents(panel, hasSummary)[next];
-    if (immediate || matchMedia("(prefers-reduced-motion: reduce)").matches) { apply(end); finish(); return; }
-    animation.current = animate(panel.getBoundingClientRect().height, end, {
-      type: "spring", stiffness: 410, damping: 40, mass: .85, onUpdate: apply, onComplete: finish,
+    const current = panel.getBoundingClientRect().height;
+    if (immediate || Math.abs(current - end) < .5 || matchMedia("(prefers-reduced-motion: reduce)").matches) { apply(end); finish(); return; }
+    animation.current = animate(current, end, {
+      type: "spring", stiffness: 470, damping: 41, mass: .87,
+      velocity: Math.sign(end - current) === Math.sign(velocity) ? Math.min(1.5, Math.max(-1.5, velocity)) * 1000 : 0,
+      restSpeed: 8, restDelta: .45, onUpdate: apply, onComplete: finish,
     });
   }, [apply, hasSummary, mobile]);
 
@@ -68,8 +76,12 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
   const move = useCallback((d: Drag, y: number, time: number) => {
     const delta = d.y - y;
     if (!d.moved && Math.abs(delta) < 5) return 0;
+    const panel = grip.current?.parentElement;
+    if (!d.moved && panel) panel.dataset.dragging = "true";
+    const sample = (d.lastY - y) / Math.max(8, time - d.time);
+    // Reverse immediately. Otherwise damp noisy final pointer samples without a second animation.
+    d.velocity = !d.moved || time - d.time > 90 || sample * d.velocity < 0 ? sample : .58 * sample + .42 * d.velocity;
     d.moved = true;
-    d.velocity = (d.lastY - y) / Math.max(1, time - d.time);
     d.lastY = y;
     d.time = time;
     height.current = Math.max(d.sizes.peek, Math.min(d.sizes.full, d.height + delta));
@@ -81,13 +93,16 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
   }, [apply]);
   const end = useCallback((d: Drag, time: number, cancel = false) => {
     if (cancel || !d.moved) settle(target.current);
-    else settle(snapSheet(d.sizes, height.current, time - d.time < 110 ? d.velocity : 0));
+    else {
+      const velocity = time - d.time < 90 ? d.velocity : 0;
+      settle(snapSheet(d.sizes, height.current, velocity), false, velocity);
+    }
   }, [settle]);
 
   useLayoutEffect(() => {
     const panel = grip.current?.parentElement;
     if (!panel) return;
-    const resize = () => { if (!drag.current) settle(target.current, true); };
+    const resize = () => { if (!drag.current && !draggingContent.current) settle(target.current, true); };
     const reveal = () => { if (target.current === "peek") settle("half"); };
     settle(target.current, true);
     window.addEventListener("resize", resize);
@@ -100,6 +115,7 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
       drag.current = null;
       panel.parentElement?.style.removeProperty("--today-sheet-height");
       delete panel.dataset.sheet;
+      delete panel.dataset.dragging;
       const content = panel.querySelector<HTMLElement>(scrollable);
       if (content) content.inert = false;
       window.removeEventListener("resize", resize);
@@ -114,14 +130,21 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
     const panel = grip.current?.parentElement;
     const content = panel?.querySelector<HTMLElement>(scrollable);
     if (!mobile || !panel || !content) return;
-    let start: { id: number; x: number; y: number } | null = null;
+    let start: { id: number; x: number; y: number; time: number; full: number } | null = null;
     let contentDrag: Drag | null = null;
     let scrollBefore = 0;
     const startTouch = (event: TouchEvent) => {
       const t = event.touches[0];
-      const el = event.target instanceof HTMLElement ? event.target : null;
+      const el = event.target instanceof Element ? event.target : null;
+      if (event.touches.length > 1) {
+        if (contentDrag) end(contentDrag, event.timeStamp, true);
+        draggingContent.current = false;
+        contentDrag = null;
+        start = null;
+        return;
+      }
       if (event.touches.length !== 1 || !t || el?.closest("input, textarea, select, [contenteditable=true]")) return;
-      start = {id:t.identifier, x:t.clientX, y:t.clientY};
+      start = {id:t.identifier, x:t.clientX, y:t.clientY, time:event.timeStamp, full:sheetDetents(panel, hasSummary).full};
     };
     const moveTouch = (event: TouchEvent) => {
       if (!start || event.touches.length !== 1 || !event.cancelable) return;
@@ -129,20 +152,25 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
       if (!t) return;
       const delta = start.y - t.clientY;
       if (!contentDrag) {
-        if (Math.abs(delta) < 8 || Math.abs(delta) < Math.abs(t.clientX - start.x)) return;
-        const current = panel.getBoundingClientRect().height;
-        if (!sheetTakesScroll(delta, content.scrollTop, current, sheetDetents(panel, hasSummary).full)) {
+        if (Math.abs(t.clientX - start.x) > Math.max(8, Math.abs(delta))) { start = null; return; }
+        if (Math.abs(delta) < 8) return;
+        if (!sheetTakesScroll(delta, content.scrollTop, height.current, start.full)) {
           // Start a possible resize from the most recent native scroll position.
           start.y = t.clientY;
+          start.time = event.timeStamp;
           return;
         }
         scrollBefore = content.scrollTop;
-        contentDrag = begin(panel, t.identifier, start.y, event.timeStamp);
+        contentDrag = begin(panel, t.identifier, start.y, start.time);
+        draggingContent.current = true;
       }
       event.preventDefault();
-      content.scrollTop = scrollBefore + move(contentDrag, t.clientY, event.timeStamp);
+      const overflow = move(contentDrag, t.clientY, event.timeStamp);
+      const scroll = scrollBefore + overflow;
+      if (content.scrollTop !== scroll) content.scrollTop = scroll;
     };
     const finish = (event: TouchEvent) => {
+      draggingContent.current = false;
       if (contentDrag) end(contentDrag, event.timeStamp, event.type === "touchcancel");
       start = null;
       contentDrag = null;
@@ -152,6 +180,7 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
     content.addEventListener("touchend", finish, {passive:true});
     content.addEventListener("touchcancel", finish, {passive:true});
     return () => {
+      draggingContent.current = false;
       content.removeEventListener("touchstart", startTouch);
       content.removeEventListener("touchmove", moveTouch);
       content.removeEventListener("touchend", finish);

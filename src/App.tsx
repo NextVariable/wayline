@@ -1,3 +1,7 @@
+import { JourneyPreview } from "./experience/JourneyPreview";
+import { presentRoute } from "./lib/routePresentation";
+import type { MapRoute } from "./lib/spatialMap";
+import { UserRound, TrainFront, CalendarDays as SourceCalendar, ArchiveRestore } from "lucide-react";
 import { isPublicPreview } from "./lib/publicPreview";
 import { classifyLocation } from "./lib/calendarPlaces";
 import { isDesktopShowcase, isShowcase } from "./lib/spatialMedia";
@@ -756,9 +760,9 @@ export default function App() {
     now: clockNow,
   }), [todayConflicts, todayTripRisks, todaySegments, workspaceEvents, clockNow]);
   const showTodayOnMap = todayVisible && calendarLayer && todayStops.length > 0;
-  const todayRoutes = useMemo(() => showTodayOnMap ? todaySegments.flatMap(({ pair, result, plan }) =>
-    result && (plan.routeState === "fresh" || plan.routeState === "reference") ? [{ id: pair.id, points: result.points, late: plan.status === "insufficient" || plan.status === "overlap" }] : []
-  ) : undefined, [showTodayOnMap, todaySegments]);
+  const todayRoutes = useMemo(() => showTodayOnMap ? todaySegments.flatMap(({ pair, result, plan, mode }) =>
+    result && (plan.routeState === "fresh" || plan.routeState === "reference") ? [presentRoute(pair,result,mode,plan.status === "insufficient" || plan.status === "overlap",demoActive && pair.id===focusedTodayLeg)] : []
+  ) : undefined, [showTodayOnMap, todaySegments, demoActive, focusedTodayLeg]);
   const selectedTodayStop = todayVisible && todayPin?.owner === activeUser.id
     ? todayStops.find(stop => stop.event.id === todayPin.event) : undefined;
   const todayPlaces = useMemo(() => showTodayOnMap ? todayStops
@@ -924,25 +928,44 @@ export default function App() {
   const [stayArea, setStayArea] = useState<{ revision: string; place: Place } | null>(null);
   const activeStayArea = activeOverlay === "business-trips" && stayArea?.revision === stayRevision ? stayArea?.place : undefined;
   const [businessOverviewCommand, setBusinessOverviewCommand] = useState(0);
-  const [businessRoad, setBusinessRoad] = useState<{ revision:string; route:{ id:string; points:LegResult["points"]; late:boolean } } | null>(null);
+  const [businessRoad, setBusinessRoad] = useState<{ revision:string; route:MapRoute } | null>(null);
   const activeBusinessRoad = businessRoad?.revision === businessRevision ? businessRoad.route : null;
   const businessPlaces = useMemo(() => tripPlaces(selectedBusinessTrip), [selectedBusinessTrip]);
   const bookingMapPlaces = useMemo(() => bookingPoints.flatMap(point => point.place ?? bookingLocations[bookingPlaceKey(point)] ?? []),
     [bookingPoints, bookingLocations]);
+  // Home-city transfers are outside the inferred business trip. Restore only
+  // the matching demo train endpoints for map presentation, never regroup events.
+  const demoTransfers = useMemo(() => {
+    if (!demoActive || !placeLayers.booked || !selectedBusinessTrip) return [];
+    const numbers = new Set(selectedPlan?.legs.flatMap(leg => leg.orders
+      .filter(o => !o.state || o.state === "confirmed").map(o => o.number)));
+    return workspaceEvents.filter(event => {
+      if (!selectedBusinessTrip.days.some(day => day.date === eventDay(event))) return false;
+      if (event.id==="demo-checkin" || event.id==="demo-checkout") return selectedPlan?.nights.some(night=>
+        night.orders.some(o=>(!o.state || o.state==="confirmed") && o.to.name===event.place?.name));
+      if (["demo-campus-out","demo-sip-depart","demo-sh-arrive"].includes(event.id)) return numbers.has("G7209");
+      return ["demo-sh-depart","demo-sip-arrive","demo-campus-back"].includes(event.id) && numbers.has("G7376");
+    });
+  }, [demoActive, placeLayers.booked, selectedBusinessTrip, selectedPlan, workspaceEvents]);
+  const storyDays = useMemo(() => selectedBusinessTrip?.days.map(day => ({
+    ...day, events: [...day.events, ...demoTransfers.filter(event=> eventDay(event) === day.date &&
+      !day.events.some(other=>other.id === event.id))].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)),
+  })),[selectedBusinessTrip,demoTransfers]);
+  const transferPins = useMemo(()=>demoTransfers.flatMap(e=>e.place ?? []),[demoTransfers]);
   const businessMapPlaces = useMemo(() => {
-    return [...businessPlaces, ...bookingMapPlaces].filter((place, index, all) => all.findIndex(other => samePlace(place, other)) === index);
-  }, [businessPlaces, bookingMapPlaces]);
+    return [...businessPlaces, ...bookingMapPlaces, ...transferPins].filter((place, index, all) => all.findIndex(other => samePlace(place, other)) === index);
+  }, [businessPlaces, bookingMapPlaces, transferPins]);
   const tripVisiblePlaces = useMemo(() => {
     if (!selectedBusinessTrip) return [];
     const withinTrip = (place: Place) => selectedBusinessTrip.cities.some(city => cityKey(city) === cityKey(place.city));
     const pins = [
       ...(calendarLayer ? businessPlaces : []),
-      ...(placeLayers.booked ? bookingMapPlaces : []),
+      ...(placeLayers.booked ? bookingMapPlaces : []), ...transferPins,
       ...(placeLayers.saved ? savedLocations.filter(withinTrip) : []),
       ...(placeLayers.visited ? visitedResourcePlaces.filter(withinTrip) : []),
     ];
     return pins.filter((place, index) => pins.findIndex(other => samePlace(place, other)) === index);
-  }, [selectedBusinessTrip, calendarLayer, businessPlaces, placeLayers, bookingMapPlaces, savedLocations, visitedResourcePlaces]);
+  }, [selectedBusinessTrip, calendarLayer, businessPlaces, placeLayers, bookingMapPlaces, transferPins, savedLocations, visitedResourcePlaces]);
   const showingBusinessTrip = activeOverlay === "business-trips" && !!selectedBusinessTrip;
   const businessHome = effectiveBusinessSettings.home;
   const businessBoundaries = businessSettings.boundaries;
@@ -1141,6 +1164,7 @@ export default function App() {
     setSidebarOpen(true);
     setSelectedPlace(null);
     setDetailOrigin(null);
+    rememberLegFocus(null);setCompareLeg(null);
     setTodayPin({ owner: activeUser.id, event: stop.event.id });
     window.dispatchEvent(new Event("wayline:reveal-today"));
     requestAnimationFrame(() => {
@@ -1583,7 +1607,7 @@ export default function App() {
 
   const demoBannerNode = demoActive && !isPublicPreview ? (
     <div className="demo-banner" role="status">
-      <span><strong>演示工作区</strong> 使用示例安排和路线。</span>
+      <span><strong>演示</strong> 合成数据 · 估算耗时</span>
       <div className="demo-banner-actions">
         <button type="button" onClick={() => enterDemoWorkspace(true)}>重置演示</button>
         <button type="button" onClick={leaveDemoWorkspace}>退出演示</button>
@@ -1625,7 +1649,7 @@ export default function App() {
     .sort((a, b) => Date.parse(a.end) - Date.parse(b.end));
   const placedIds = new Set(todayStops.map(stop => stop.event.id));
   const offMapEvents = dayEvents.filter(event => !placedIds.has(event.id));
-  const eventClock = new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  const eventClock = useMemo(()=>new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}),[]);
   const nowAt = demoActive ? demoNow : clockNow;
   const ordered = dayEvents.filter(event => !event.google?.deletedAt)
     .sort((a,b) => Date.parse(a.start)-Date.parse(b.start));
@@ -1666,7 +1690,25 @@ export default function App() {
   const transitCities = scopeOrders.flatMap(row => row.kind === "booking" && (!row.booking.state || row.booking.state === "confirmed")
     ? [row.booking.from?.city,row.booking.to.city] : []);
   const scopeNames = [...new Set([...transitCities,...scopePoints.map(p => p.city), ...(mappedTrip?.cities ?? [])].filter(Boolean))];
-  const tripRange = selectedPlace?.city || (scopeNames.length > 1 ? scopeNames.join(" · ") : scopeNames[0]) || "全程地图";
+  const roadStops = activeBusinessRoad?.endpoints;
+  const tripRange = searchResult?.city || (roadStops && [...new Set(roadStops.map(p=>p.city))].join(" · ")) || selectedPlace?.city || (scopeNames.length > 1 ? scopeNames.join(" · ") : scopeNames[0]) || "全程地图";
+  const chapters = useMemo(() => {
+    const stops = storyDays?.flatMap(day => day.events.flatMap(event=>event.place ? [{
+      place:event.place, title:event.title, date:day.date.slice(5).replace("-","/")+" "+eventClock.format(new Date(event.start))
+    }] : [])) ?? [];
+    // A chapter is an actual change of place. Meals at the same venue and
+    // overnight check-out stay in the timeline without re-flying the camera.
+    return stops.filter((stop,i)=>!i || !samePlace(stop.place,stops[i-1].place));
+  },[storyDays,eventClock]);
+  const overviewLinks = useMemo<MapRoute[]>(()=>{
+    const stops=storyDays?.flatMap(day=>day.events) ?? [];
+    return stops.flatMap((event,i)=>{
+      const start=stops[i-1]?.place, end=event.place;
+      if(!start || !end || samePlace(start,end))return [];
+      return [{id:"link-"+event.id,late:false,source:"estimate" as const,
+        points:[start,end].map(p=>({latitude:p.lat,longitude:p.lng}))}];
+    });
+  },[storyDays]);
   const mainArea = useRef<MainArea>("today");
   const surface = workspaceSurface({
     overlay: activeOverlay, trip: showingBusinessTrip, historyMap: showingHistoryTrip && historyMap,
@@ -1683,12 +1725,17 @@ export default function App() {
   const searchInPlace = searchOpen && !!activeOverlay;
   // 原位搜索选中的地点要出现在当前行程/历史地图上，而不替换原有内容。
   const detailPlace = searchOpen ? searchResult : !activeOverlay ? selectedPlace : null;
+  const [wideDay,setWideDay] = useState("");
+  const nextCity=lead?.place?.city;
+  const localOverview=spatialToday && !!nextCity && dayCities.size>1 && manualScopeDay!==dayScope &&
+    wideDay!==dayScope && !selectedTodayStop && !focusedTodayLeg && todayPlaces.some(p=>p.city===nextCity);
   const cameraPlace = searchOpen && searchResult ? searchResult : selectedPlace;
   const mapVisiblePlaces = useMemo(() => {
+    if (showingBusinessTrip && roadStops && !searchOpen) return roadStops;
     const base = footprintActive ? [] : showingBusinessTrip ? tripVisiblePlaces : activeOverlay === "history" ? historyMapPlaces : mapPlaces;
     if (!searchOpen || !searchResult || base.some(place => place.id === searchResult.id)) return base;
     return [searchResult, ...base];
-  }, [footprintActive, showingBusinessTrip, tripVisiblePlaces, activeOverlay, historyMapPlaces, mapPlaces, searchOpen, searchResult]);
+  }, [roadStops, footprintActive, showingBusinessTrip, tripVisiblePlaces, activeOverlay, historyMapPlaces, mapPlaces, searchOpen, searchResult]);
   // 搜索当前任务时，把这一趟/当天已经在地图上的地点一并纳入候选。
   const searchContextPlaces = useMemo(() => {
     return showingBusinessTrip ? tripVisiblePlaces : activeOverlay === "history" ? historyMapPlaces : todayPlaces;
@@ -1778,14 +1825,14 @@ export default function App() {
       </button>
       <div className="workspace-rail-surface" aria-hidden="true" />
       <OfflineNotice />
-      {demoBannerNode && !compactLayout && demoBannerNode}
+      {demoBannerNode && !unifiedWorkspace && !compactLayout && demoBannerNode}
       {isPublicPreview && <div className="public-preview-label" role="status">12.5–12.6 行程回放 · 模拟与估算路线</div>}
-      {unifiedWorkspace ? <WorkspaceHeader current={surface.area} onArea={goToArea}
+      {unifiedWorkspace ? <WorkspaceHeader current={taskWorkspace ? undefined : surface.area} onArea={goToArea}
         onSearch={() => searchOpen ? closeSearchView() : openSearchView()} searching={searchOpen}
         onAdd={() => openScheduleAt("compose")} asking={copilotOpen} assistantRef={mobileAssistant}
         onAsk={() => { setCopilotSeed(null); setCopilotOpen(open => !open); }}
         loading={!!loadingWorkflow} settingsOpen={activeOverlay === "account"}
-        onSettings={() => activeOverlay === "account" ? closeAuxiliary() : openAccountPage("settings")} /> : <header className="workspace-header">
+        onSettings={() => activeOverlay === "account" ? closeAuxiliary() : openAccountPage("settings")}>{demoBannerNode}</WorkspaceHeader> : <header className="workspace-header">
         <Wordmark onHome={() => goToArea("today")} />
         {!footprintActive && (
           <CityPicker
@@ -1869,6 +1916,9 @@ export default function App() {
       <div className="workspace-map" aria-hidden={contentWorkspace || taskWorkspace || undefined} inert={contentWorkspace || taskWorkspace}>
         {unifiedWorkspace && mappedTrip && <div className="v2-map-city trip-map-scope"><span>{tripRange}</span></div>}
         {unifiedWorkspace && !mappedTrip && <div className="v2-map-city"><CityPicker activeCity={city.name}
+          rangeLabel={searchOpen && searchResult?.city ? searchResult.city : localOverview ? nextCity : showTodayOnMap && manualScopeDay!==dayScope && !searchOpen ?
+            selectedTodayStop?.place.city || (focusedTodayLeg ? pairs.find(p=>p.id===focusedTodayLeg && !p.crossCity)?.to.place.city : undefined) ||
+            (dayCities.size>2 ? dayCities.size+" 城" : [...dayCities].join(" · ")) : undefined}
           cities={allCities} scope={tripActive ? "current" : cityScope} allowAll={!tripActive}
           selection={selectedCityNames ?? [activeCity]}
           onSelectionChange={chosen => {
@@ -1896,8 +1946,11 @@ export default function App() {
 
         {unifiedWorkspace && activeOverlay !== "history" && (!todayVisible || activeOverlay) && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
           onClick={() => setMapCompact(value => !value)}>{mapCompact ? "展开地图" : "收起地图"}</button>}
-        {unifiedWorkspace && !mapCompact && todayVisible && focusedTodayLeg && <button type="button" className="workspace-route-overview"
-          onClick={() => rememberLegFocus(null)}>查看全天路线</button>}
+        {unifiedWorkspace && !mapCompact && todayVisible && !searchOpen && (localOverview || focusedTodayLeg || selectedTodayStop) && <button type="button" className="workspace-route-overview"
+          onClick={() => {setWideDay(dayScope);setTodayPin(null);rememberLegFocus(null);setCompareLeg(null);}}>查看全天路线</button>}
+        {spatialTrip && !searchOpen && !activeBusinessRoad && <JourneyPreview key={businessRevision} moments={chapters}
+          focus={place=>{setBusinessRoad(null);selectBusinessPlace(place);}}
+          finish={()=>{setSelectedPlace(null);setBusinessOverviewCommand(n=>n+1);}}/>}
         <MapBoundary>
           <Suspense
             fallback={
@@ -1911,6 +1964,8 @@ export default function App() {
             }
           >
             <MapView
+              frameCity={localOverview ? nextCity : undefined}
+              nextPlaceId={showTodayOnMap ? todayPlaces.find(p=>p.calendarEventIds.includes(lead?.id ?? ""))?.id : undefined}
               cameraMemory={cameras.current}
               cameraContext={JSON.stringify([activeUser.id,activeOverlay,displayedDay,mappedTrip?.id])}
               cameraKey={JSON.stringify([activeUser.id,activeOverlay,displayedDay,mappedTrip?.id,cityScope,city.name,selectedCityNames,
@@ -1929,7 +1984,7 @@ export default function App() {
               zoomCommand={zoomCommand}
               onZoomStateChange={setZoomState}
               routePlaces={showingBusinessTrip ? businessMapPlaces : showingHistoryTrip ? historyPlaces : activeOverlay === "history" ? historyMapPlaces : todayPlaces}
-              todayRoutes={showingBusinessTrip ? (activeBusinessRoad ? [activeBusinessRoad] : noTripLines) : showingHistoryTrip ? noTripLines : todayRoutes}
+              todayRoutes={showingBusinessTrip ? (activeBusinessRoad ? [activeBusinessRoad] : overviewLinks) : showingHistoryTrip ? noTripLines : todayRoutes}
               stayArea={activeStayArea}
               todayFocus={showingBusinessTrip ? activeBusinessRoad?.id : showingHistoryTrip ? null : focusedTodayLeg}
               routeOverview={!!activeOverlay || !!selectedPlace}
@@ -2069,7 +2124,7 @@ export default function App() {
         key={`sidebar-${activeUser.id}`}
         ownerId={activeUser.id}
         calendarHint={compactLayout ? calendarHintNode : undefined}
-        demoBanner={compactLayout ? demoBannerNode : undefined}
+        demoBanner={compactLayout && !unifiedWorkspace ? demoBannerNode : undefined}
         storageHealthy={
           storageHealthy && routeSaved && citiesSaved
         }
@@ -2144,6 +2199,7 @@ export default function App() {
           focused={focusedTodayLeg}
           selectedStopId={selectedTodayStop?.event.id}
           onSelectStop={({ event, place }) => {
+            rememberLegFocus(null);setCompareLeg(null);
             setTodayPin({ owner: activeUser.id, event: event.id });
             if (unifiedWorkspace) {
               setSelectedPlace(null);
@@ -2377,13 +2433,13 @@ export default function App() {
                   <button className="secondary-action" type="button" onClick={() => enterDemoWorkspace(true)}>重置演示</button>
                 </> : <>
                   <nav aria-label="设置项目">
-                    <button type="button" onClick={() => openAccountPage("account")}><strong>账号与空间</strong><small>登录、切换空间和管理账号</small></button>
-                    <button type="button" onClick={() => openAccountPage("preferences")}><strong>出行偏好</strong><small>常驻城市与行程归组</small></button>
-                    <button type="button" onClick={() => openScheduleAt("sources")}><strong>信息来源</strong><small>Google Calendar 和 Gmail 的授权与同步</small></button>
-                    <button type="button" onClick={() => openAccountPage("backup")}><strong>数据与备份</strong><small>导出、恢复和查看最近删除</small></button>
+                    <button type="button" onClick={() => openAccountPage("account")}><UserRound size={20} aria-hidden="true"/><strong>账号与空间</strong><small>登录、切换空间和管理账号</small></button>
+                    <button type="button" onClick={() => openAccountPage("preferences")}><TrainFront size={20} aria-hidden="true"/><strong>出行偏好</strong><small>常驻城市与行程归组</small></button>
+                    <button type="button" onClick={() => openScheduleAt("sources")}><SourceCalendar size={20} aria-hidden="true"/><strong>信息来源</strong><small>Google Calendar 和 Gmail 的授权与同步</small></button>
+                    <button type="button" onClick={() => openAccountPage("backup")}><ArchiveRestore size={20} aria-hidden="true"/><strong>数据与备份</strong><small>导出、恢复和查看最近删除</small></button>
                   </nav>
                   <details><summary>隐私与授权</summary><p>Google 日历和 Gmail 均为只读，分别在「信息来源」中管理。账号空间和本机空间的数据各自保存。</p></details>
-                  {demoActive && <button type="button" className="text-action" onClick={leaveDemoWorkspace}>退出演示</button>}
+                  {demoActive && <div className="demo-management"><p>合成行程仅在本机演示，路线耗时为模拟或估算。</p><button type="button" className="text-action" onClick={()=>enterDemoWorkspace(true)}>重置演示</button><button type="button" className="text-action" onClick={leaveDemoWorkspace}>退出演示</button></div>}
                 </>}
               </div>
             : <button className="text-action settings-back" type="button" onClick={() => setAccountView("settings")}>返回设置</button>)}

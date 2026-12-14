@@ -1,3 +1,4 @@
+import { presentRoute } from "../lib/routePresentation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Trip } from "../lib/tripDomain";
 import { assessCommute, type Freshness } from "../lib/tripFeasibility";
@@ -59,9 +60,9 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   const routeState = plan?.routeState;
   const late = plan?.status === "insufficient" || plan?.status === "overlap";
   useEffect(() => {
-    latestRoute.current(result && activeId && (routeState === "fresh" || routeState === "reference")
-      ? {id:activeId,points:result.points,late} : null);
-  }, [result, activeId, late, routeState]);
+    latestRoute.current(result && pair && selection && activeId && (routeState === "fresh" || routeState === "reference")
+      ? presentRoute(pair,result,selection.mode,late,demo) : null);
+  }, [result, activeId, late, routeState, pair, selection, demo]);
   const links = trip.segments.flatMap(segment => segment.kind === "commute" && !segment.pair.sameSpot ? [segment.pair] : []);
   const rows = new Map(links.map(pair => {
       const current = selection?.id === pair.id ? selection : undefined;
@@ -71,7 +72,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
       const link = current && currentResult ? routeMapLink(pair.from.place, pair.to.place, current.mode) : null;
       return [pair.from.event.id, <div className="trip-leg-row" data-trip-segment={pair.id}>
         <p className="trip-leg-route">{pair.from.place.name}<span aria-hidden="true"> → </span>{pair.to.place.name}</p>
-        <RouteLeg
+        <RouteLeg endpoints={pair.from.place.name+" → "+pair.to.place.name}
           mode={current?.mode ?? "transit"}
           minutes={currentResult?.minutes}
           plan={currentPlan}

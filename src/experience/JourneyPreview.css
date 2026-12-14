@@ -1,0 +1,13 @@
+.journey-controls {
+ position:absolute;z-index:460;bottom:48px;left:calc(50% + var(--today-width)/2);
+ transform:translateX(-50%);display:flex;align-items:center;max-width:340px;
+ background:var(--surface);color:var(--ink);box-shadow:var(--elevation);
+ border-radius:18px;font-size:14px;line-height:1.35;padding:1px 5px;
+}
+.journey-controls > button {display:flex;align-items:center;gap:8px;padding-inline:14px;white-space:nowrap;color:var(--blue);}
+.journey-controls span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:100px;}
+.journey-controls small {display:block;color:var(--muted);font-variant-numeric:tabular-nums;}
+@media(max-width:700px){
+ .journey-controls {left:50%;bottom:calc(var(--today-sheet-height,44dvh) + 32px);max-width:94%;width:max-content;}
+ .trip-detail-workspace:has([data-sheet=full]) .journey-controls {display:none;}
+}

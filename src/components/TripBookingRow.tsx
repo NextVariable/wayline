@@ -1,3 +1,5 @@
+import { BedDouble, Plane, TrainFront } from "lucide-react";
+import { localDateKey } from "../lib/todayMap";
 import { TimelineRow } from "../experience/TimelineRow";
 import type { TripBooking } from "../lib/businessOrders";
 import type { BusinessTrip } from "../lib/businessTrips";
@@ -11,11 +13,20 @@ export function TripBookingRow({ order, now = Date.now() }: { order: Extract<Tri
     order.state === "review" ? "待核对" : !!order.end && Date.parse(order.end) < now ? "时段已过" : order.source === "日历" ? "日历安排" : "已订";
   const source = order.id.startsWith("demo-") ? "示例订单" : order.provenance?.some(item => item.source === "gmail") && order.provenance.some(item => item.source !== "gmail")
     ? "日历 / Gmail" : order.source;
+  const Icon = order.kind === "stay" ? BedDouble : order.kind === "flight" ? Plane : TrainFront;
+  const end = order.end && Date.parse(order.end) > Date.parse(order.start) ? order.end : undefined;
+  const endDay = end && localDateKey(end) !== localDateKey(order.start) ? localDateKey(end).slice(5).replace("-", "/") : "";
   return (
     <TimelineRow className="is-booking trip-order-row" state={order.state ?? "confirmed"}
       time={order.start.length === 10 ? "住宿" : timeLabel.format(new Date(order.start))}
       title={[order.number, order.from?.name, order.to.name].filter(Boolean).join(" · ")}
-      detail={<small className="trip-order-state" data-state={order.state ?? "confirmed"}>{state} · {source}</small>} />
+      detail={<small className="trip-order-state" data-state={order.state ?? "confirmed"}>
+        <Icon size={14} aria-label={order.kind === "stay" ? "酒店" : order.kind === "flight" ? "航班" : "铁路"} />
+        {state} · {source}
+        {end && order.state !== "cancelled" && order.state !== "changed" && <time dateTime={end}>
+          {[endDay, end.length === 10 ? "" : timeLabel.format(new Date(end)), order.kind === "stay" ? "退房" : "到达"].filter(Boolean).join(" ")}
+        </time>}
+      </small>} />
   );
 }
 

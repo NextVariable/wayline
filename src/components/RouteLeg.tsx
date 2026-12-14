@@ -1,4 +1,5 @@
-import { CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
+import "./RouteDecision.css";
+import { ChevronDown, CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
 import { Control } from "../experience/Controls";
 import { readDemoMode } from "../lib/demoScope";
 import { useEffect, useState, type ReactNode } from "react";
@@ -9,6 +10,7 @@ import { legClock, trafficChange, ROAD_ACCESS_DEFAULTS, roadAccessLabel, roadAcc
 export interface RouteLegOption { mode: TravelMode; minutes?: number | null; accessMinutes?: number }
 
 export interface RouteLegProps {
+  endpoints?: string;
   mode: TravelMode;
   minutes?: number | null;
   plan?: LegAssessment;
@@ -60,7 +62,7 @@ function riskLabel(status: Status, plan: LegAssessment): { text: string; tone?: 
  * 缓冲、余量、来源与时效都在展开后出现。
  */
 export function RouteLeg({
-  mode, minutes, plan, sameSpot, loading, failed, focused, inline = false, risk, options,
+  endpoints, mode, minutes, plan, sameSpot, loading, failed, focused, inline = false, risk, options,
   bufferOverride, accessOverride, onAccessChange, reminder, source, observedAt, plannedAt, route, destination, onChooseMode, onRetry, simulateTraffic, onToggle, onBufferChange, navigation, onNavigate, note,
 }: RouteLegProps) {
   const [open, setOpen] = useState(Boolean(focused));
@@ -71,32 +73,45 @@ export function RouteLeg({
     : loading ? "正在查路线…"
     : failed ? "路线暂不可用"
     : minutes != null && Number.isFinite(minutes) ? `${modeName(mode)}约 ${plan?.doorToDoorMinutes ?? (Math.ceil(minutes) + (plan?.accessMinutes ?? 0))} 分钟${plan?.accessMinutes ? "（含" + roadAccessLabel(mode as RoadAccessMode) + "）" : ""}`
-    : "未查询";
+    : onChooseMode ? "比较交通方式" : "未查询";
   const toggle = () => {
     const next = !open;
     setOpen(next);
     onToggle?.(next);
   };
   const roadMode = roadAccessMode(mode) && !sameSpot ? mode : null;
-  const synthetic = Boolean(source?.includes("演示"));
+  const synthetic = route?.source === "synthetic" || Boolean(source?.includes("演示"));
   const change = trafficChange(route, plan, destination);
+  // The ETA uses the prior event's end (or now), not the latest safe departure.
+  const departure = plan?.estimatedArrival && plan.doorToDoorMinutes !== null
+    ? Date.parse(plan.estimatedArrival) - plan.doorToDoorMinutes * 60_000
+    : NaN;
+  const leaveAt = Number.isFinite(departure) ? new Date(departure).toISOString() : null;
   return (
     <div className={`route-leg${status === "insufficient" || status === "overlap" ? " is-late" : ""}`} data-status={sameSpot ? "same-spot" : status ?? (loading ? "loading" : failed ? "pending" : "idle")} aria-busy={loading}>
       {!inline && <div className="leg-head">
         <button type="button" className="leg-summary" aria-expanded={open} onClick={toggle}>
-          <span className="leg-primary">{primary}</span>
+          <span key={primary} className="leg-primary">{primary}</span>
           {synthetic && <span className="leg-synthetic">示例</span>}
           {!failed && !loading && label.text && <span className="leg-state" data-tone={label.tone}>{label.text}</span>}
+          <ChevronDown className="decision-chevron" size={14} aria-hidden="true" />
         </button>
         {failed && <button type="button" className="leg-retry" onClick={onRetry}>重试路线</button>}
       </div>}
       {inline && failed && <button type="button" className="leg-retry" onClick={onRetry}>重试路线</button>}
-      {!inline && !reminder && plan?.latestDeparture && !sameSpot && <small className="leg-departure">建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</small>}
+      {!inline && (!open || !endpoints) && !reminder && !failed && !loading && plan?.latestDeparture && !sameSpot && <small className="leg-departure">建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</small>}
       {change && <p className="leg-reminder" role="status">{change}</p>}
       {route?.refreshFailed && <p className="leg-note">刷新失败，保留上次查询供参考。</p>}
       {reminder && !change && <p className="leg-reminder" role="status">{reminder}</p>}
       {(inline || open) && (
         <div className="leg-detail">
+          {endpoints && !sameSpot && <div className="route-reading">
+            <span>{endpoints}</span>
+            {plan?.latestDeparture && !failed && !loading && <strong>
+              <span>建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</span>
+              {readDemoMode() && " · 模拟"}
+            </strong>}
+          </div>}
           {onChooseMode && (
             <div className="leg-modes" role="group" aria-label="切换交通方式">
               {options?.map(option => {
@@ -114,6 +129,14 @@ export function RouteLeg({
           )}
           {plan && (
             <>
+              {!failed && !loading && plan.latestDeparture && plan.estimatedArrival && !sameSpot && (
+                <div className="decision-times" aria-live="polite" aria-atomic="true">
+                  <span>{leaveAt && <>若 <time dateTime={leaveAt}>{legClock(leaveAt)}</time> 出发，</>}预计抵达 <time key={plan.estimatedArrival} dateTime={plan.estimatedArrival}>{legClock(plan.estimatedArrival)}</time></span>
+                  {plan.remainingMinutes !== null && <span data-tight={plan.remainingMinutes < 0 || plan.status === "tight"}>
+                    {plan.remainingMinutes < 0 ? "预计差" : "预计余量"} <b key={plan.remainingMinutes}>{Math.abs(plan.remainingMinutes)} 分钟</b>
+                  </span>}
+                </div>
+              )}
               <details className="leg-evidence">
               <summary>耗时与查询依据</summary>
               <dl className="leg-metrics">
@@ -121,15 +144,15 @@ export function RouteLeg({
                 {plan.accessMinutes > 0 && <div><dt>门到门估算</dt><dd>{plan.doorToDoorMinutes === null ? "待确认" : `${plan.doorToDoorMinutes} 分钟`}</dd></div>}
                 <div><dt>安全缓冲</dt><dd>{plan.bufferMinutes} 分钟</dd></div>
                 {plan.doorToDoorMinutes !== null && <div><dt>总计划预留</dt><dd>{plan.doorToDoorMinutes + plan.bufferMinutes} 分钟</dd></div>}
-                {plan.estimatedArrival && <div><dt>预计抵达</dt><dd>{legClock(plan.estimatedArrival)}</dd></div>}
-                {plan.remainingMinutes !== null && <div><dt>{plan.remainingMinutes < 0 ? "预计差" : "预计余量"}</dt><dd data-negative={plan.remainingMinutes < 0}>{Math.abs(plan.remainingMinutes)} 分钟</dd></div>}
+                {(!plan.latestDeparture || sameSpot) && plan.estimatedArrival && <div><dt>预计抵达</dt><dd>{legClock(plan.estimatedArrival)}</dd></div>}
+                {(!plan.latestDeparture || sameSpot) && plan.remainingMinutes !== null && <div><dt>{plan.remainingMinutes < 0 ? "预计差" : "预计余量"}</dt><dd data-negative={plan.remainingMinutes < 0}>{Math.abs(plan.remainingMinutes)} 分钟</dd></div>}
               </dl>
               {roadMode && <p className="leg-note">{roadAccessLabel(roadMode)} {plan.accessMinutes} 分钟{plan.accessEstimated ? " · 默认估算" : " · 你设置的预留"}</p>}
               {mode === "transit" && plan.routeMinutes !== null && <p className="leg-note">公交总耗时包含方案内步行、等车和换乘。</p>}
-              {plannedAt && <p className="leg-note">计划离开 {clock.format(new Date(plannedAt))} · 北京时间</p>}
-              {route?.prediction && <p className="leg-note">预测道路出发 {clock.format(new Date(route.prediction.departure))}</p>}
+              {plannedAt && Number.isFinite(Date.parse(plannedAt)) && <p className="leg-note">计划离开 {clock.format(new Date(plannedAt))} · 北京时间</p>}
+              {route?.prediction && Number.isFinite(Date.parse(route.prediction.departure)) && <p className="leg-note">预测道路出发 {clock.format(new Date(route.prediction.departure))}</p>}
               {route?.prediction?.sampleRange && <p className="leg-note">邻近时段样本 {route.prediction.sampleRange.min}–{route.prediction.sampleRange.max} 分钟（{route.prediction.sampleRange.count} 个出发时点）</p>}
-              {(source || observedAt) && <p className="leg-note">{source}{observedAt ? ` · ${clock.format(new Date(observedAt))} 查询` : ""}</p>}
+              {(source || Number.isFinite(observedAt)) && <p className="leg-note">{[source, observedAt != null && Number.isFinite(observedAt) ? `${clock.format(new Date(observedAt))} 查询` : null].filter(Boolean).join(" · ")}</p>}
               </details>
             </>
           )}

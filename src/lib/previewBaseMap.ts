@@ -19,7 +19,9 @@ function projectTileCenter(lng: number, lat: number, tileCount: number) {
 
 // AMap's official raster imagery is aligned to the existing AMap camera in GCJ-02.
 // Markers, route overlays and input continue to run in the JS API.
-export function mountPreviewBaseMap(map: AMapInstance) {
+export type BaseMapStatus = "loading" | "ready" | "failed";
+
+export function mountPreviewBaseMap(map: AMapInstance, onStatus: (status: BaseMapStatus) => void) {
   const host = map.getContainer();
   const layer = document.createElement("div");
   layer.className = "preview-amap-basemap";
@@ -29,13 +31,40 @@ export function mountPreviewBaseMap(map: AMapInstance) {
   const referrer = document.referrer ? new URL(document.referrer).origin : "";
   const embedded = window.parent !== window && exhibitParentOrigins.has(referrer);
   let reported = false;
+  let status: BaseMapStatus = "loading";
   let animation = 0;
+  let timeout = 0;
 
-  function reportReady() {
-    if (reported) return;
-    reported = true;
-    host.dataset.baseMapReady = "true";
-    if (embedded) window.parent.postMessage({ type: "wayline-exhibit-ready" }, referrer);
+  function updateStatus(next: BaseMapStatus) {
+    if (status === next) return;
+    status = next;
+    host.dataset.baseMapReady = String(next === "ready");
+    onStatus(next);
+    if (next === "ready" && !reported) {
+      reported = true;
+      if (embedded) window.parent.postMessage({ type: "wayline-exhibit-ready" }, referrer);
+    }
+  }
+
+  function checkTiles(event?: Event) {
+    if (event?.type === "load") (event.currentTarget as HTMLImageElement).dataset.tileLoaded = "true";
+    if (!images.size) return;
+    // A completed image with zero intrinsic width did not decode as a tile.
+    const tiles = [...images.values()];
+    if (tiles.some(image => image.complete && image.naturalWidth > 0)) {
+      window.clearTimeout(timeout);
+      timeout = 0;
+      updateStatus("ready");
+    } else if (tiles.every(image => image.complete)) {
+      window.clearTimeout(timeout);
+      timeout = 0;
+      updateStatus("failed");
+    } else if (!timeout && status !== "failed") {
+      timeout = window.setTimeout(() => {
+        timeout = 0;
+        updateStatus("failed");
+      }, 12000);
+    }
   }
 
   function draw() {
@@ -66,7 +95,8 @@ export function mountPreviewBaseMap(map: AMapInstance) {
           image.draggable = false;
           const column = ((x % tileCount) + tileCount) % tileCount;
           const shard = 1 + ((column + y) % 4);
-          image.addEventListener("load", reportReady, { once: true });
+          image.addEventListener("load", checkTiles, { once: true });
+          image.addEventListener("error", checkTiles, { once: true });
           image.src = `https://wprd0${shard}.is.autonavi.com/appmaptile?x=${column}&y=${y}&z=${integerZoom}&size=1&scl=1&style=7`;
           layer.append(image);
           images.set(id, image);
@@ -78,9 +108,12 @@ export function mountPreviewBaseMap(map: AMapInstance) {
 
     for (const [id, image] of images) {
       if (currentTiles.has(id)) continue;
+      image.removeEventListener("load", checkTiles);
+      image.removeEventListener("error", checkTiles);
       image.remove();
       images.delete(id);
     }
+    checkTiles();
   }
 
   function schedule() {
@@ -96,6 +129,12 @@ export function mountPreviewBaseMap(map: AMapInstance) {
     resize.disconnect();
     cameraEvents.forEach(event => map.off(event, schedule));
     cancelAnimationFrame(animation);
+    window.clearTimeout(timeout);
+    for (const image of images.values()) {
+      image.removeEventListener("load", checkTiles);
+      image.removeEventListener("error", checkTiles);
+    }
+    images.clear();
     layer.remove();
     delete host.dataset.baseMapReady;
   };

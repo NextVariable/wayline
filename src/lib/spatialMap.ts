@@ -1,0 +1,183 @@
+import type { Place } from "../types/place";
+import type { TravelMode } from "./todayMap";
+import type { AMapInstance, AMapSdk } from "./amapTypes";
+
+type Coord = [number, number];
+export interface MapRoute {
+  id: string;
+  points: { latitude: number; longitude: number }[];
+  late: boolean;
+  endpoints?: [Place, Place];
+  source?: "amap" | "synthetic" | "estimate";
+  travelMode?: TravelMode;
+  segments?: {path: Coord[]; kind?: "walk" | "transit" | "road";
+    traffic?: "畅通" | "缓行" | "拥堵" | "严重拥堵"}[];
+}
+
+export type MapStroke = {
+  id: string; path: Coord[]; kind: "walk" | "road" | "transit" | "relation";
+  traffic?: NonNullable<MapRoute["segments"]>[number]["traffic"];
+  focus: "active" | "quiet" | "normal";
+};
+
+const validPoint = ([longitude, latitude]: Coord) =>
+  Number.isFinite(longitude) && Number.isFinite(latitude) && Math.abs(longitude)<=180 && Math.abs(latitude)<=90;
+
+/** Never bridge holes in supplier data. Two sample endpoints show a relationship only. */
+export function routeStrokes(routes: MapRoute[], focused?: string | null): MapStroke[] {
+  return routes.flatMap((route): MapStroke[] => {
+    const focus = focused ? (route.id === focused ? "active" : "quiet") : "normal";
+    if (route.segments?.length) return route.segments.flatMap(({path, kind, traffic}, i) =>
+      path.length >= 2 && path.every(validPoint)
+        ? [{id: route.id + ":" + i, path, kind: kind ?? "road", traffic, focus}] : []);
+    const path = route.points.map<Coord>(p => [p.longitude,p.latitude]);
+    if (path.length < 2 || !path.every(validPoint) || path.every(p=>p[0]===path[0][0] && p[1]===path[0][1])) return [];
+    const kind = route.source !== "amap" ? "relation" :
+      route.travelMode === "walking" ? "walk" : route.travelMode === "transit" ? "transit" : "road";
+    return [{id:route.id,path,kind,focus}];
+  });
+}
+
+const trafficColors = { "畅通":"#07816e", "缓行":"#d48a13", "拥堵":"#de5041", "严重拥堵":"#a32845" };
+export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number) {
+  const active = stroke.focus === "active", quiet = stroke.focus === "quiet";
+  const walk = stroke.kind === "walk", link = stroke.kind === "relation";
+  const color = stroke.traffic ? trafficColors[stroke.traffic] :
+    stroke.kind === "transit" ? (dark ? "#62c9ed" : "#006aa9") : (dark ? "#65adff" : "#1264ed");
+  const width = zoom < 11 ? 5 : zoom < 14 ? 7 : 8;
+  return {
+    strokeColor: quiet || (link && !active) ? dark ? "#aec1da" : "#4c668b" : color,
+    strokeWeight: link ? active ? 3 : 2 : walk ? 4 : active ? width : width - 1.5,
+    lineJoin: "round", lineCap: "round",
+    isOutline: true, borderWeight: active && !link ? 2 : 1, outlineColor: dark ? "#12273d" : "#ffffff",
+    strokeStyle: link || walk ? "dashed" : "solid",
+    strokeDasharray: link ? [5,7] : [3,4],
+    showDir: !walk && !link && active && zoom >= 11,
+    strokeOpacity: quiet ? .26 : active ? 1 : link ? .78 : .95, zIndex: active ? 90 : link ? 55 : 70,
+    bubble: true,
+  };
+}
+
+/** Keep geometry across zoom, selection, panel changes and theme switches. */
+export function createRouteScene(map:AMapInstance, sdk:AMapSdk) {
+  type StrokeLayer = { shape: InstanceType<AMapSdk["Polyline"]>; stroke: MapStroke; paint: string };
+  const layers = new Map<string, StrokeLayer>();
+  let dark = false;
+  function paint(layer: StrokeLayer, zoom:number) {
+    const style = strokePaint(layer.stroke,dark,zoom);
+    const key = JSON.stringify(style);
+    if (key !== layer.paint) {
+      layer.shape.setOptions(style);
+      layer.paint = key;
+    }
+  }
+  const zoomEnd = () => {
+    const zoom = map.getZoom();
+    layers.forEach(layer => paint(layer,zoom));
+  };
+  map.on("zoomend",zoomEnd);
+  return {
+    update(strokes: MapStroke[], night:boolean) {
+      dark = night;
+      const next = new Set(strokes.map(s=>s.id));
+      const removed: StrokeLayer["shape"][] = [], added: StrokeLayer["shape"][] = [];
+      layers.forEach((layer,key)=>{
+        if (next.has(key)) return;
+        removed.push(layer.shape);
+        layers.delete(key);
+      });
+      const zoom = map.getZoom();
+      for (const stroke of strokes) {
+        const old = layers.get(stroke.id);
+        if (old && (old.stroke.path === stroke.path || (
+          old.stroke.path.length === stroke.path.length &&
+          stroke.path.every(([x,y],i) => old.stroke.path[i][0]===x && old.stroke.path[i][1]===y)))) {
+          old.stroke = stroke;
+          paint(old,zoom);
+          continue;
+        }
+        if (old) removed.push(old.shape);
+        const style = strokePaint(stroke,dark,zoom);
+        const shape = new sdk.Polyline({ path: stroke.path,...style });
+        layers.set(stroke.id,{shape,stroke,paint:JSON.stringify(style)});
+        added.push(shape);
+      }
+      if (removed.length) map.remove(removed);
+      if (added.length) map.add(added);
+      return Array.from(layers.values(),l=>l.shape);
+    },
+    destroy() {
+      map.off("zoomend",zoomEnd);
+      if (layers.size) map.remove(Array.from(layers.values(),l=>l.shape));
+      layers.clear();
+    },
+  };
+}
+
+const glyphs = {
+  rail:"M5 16V6Q5 3 8 3H16Q19 3 19 6V16Q19 18 17 18H7Q5 18 5 16ZM5 11H19M8 15H8.2M16 15H16.2M9 18L6 21M15 18L18 21M12 3V11",
+  flight:"M10 4Q12 0 14 4V9L21 14V16L14 14V18L16 20V21L12 20L8 21V20L10 18V14L3 16V14L10 9Z",
+  stay:"M3 18V6M21 18V13Q21 10 18 10H12V15M3 15H21M8 9A2 2 0 1 0 8 13A2 2 0 1 0 8 9",
+  school:"M2 9L12 4L22 9L12 14ZM6 11V17Q12 21 18 17V11M22 9V16",
+  work:"M4 8H20Q21 8 21 9V18Q21 19 20 19H4Q3 19 3 18V9Q3 8 4 8ZM8 8V5H16V8M3 12Q12 16 21 12M12 13V15",
+  event:"M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7M9 15L11 17L15 13",
+  meal:"M4 3V9Q7 13 10 9V3M7 3V21M18 21V3Q13 6 14 14H18",
+  saved:"M5 5Q5 3 7 3H17Q19 3 19 5V21L12 16L5 21Z",
+  search:"M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21",
+};
+export function pinKind(p:Place) {
+  if (/机场|航站楼/.test(p.name)) return "flight";
+  if (/酒店|宾馆|旅馆/.test(p.name)) return "stay";
+  if (p.category==="transport" || /火车站|高铁站/.test(p.name)) return "rail";
+  if (p.category==="food") return "meal";
+  if (p.category==="university" || /大学|学院|校区/.test(p.name)) return "school";
+  if (/展览|会展|活动/.test(p.name)) return "event";
+  if (p.isSaved) return "saved";
+  if (p.category==="business") return "work";
+  return p.calendarEventIds?.length ? "event" : "search";
+}
+export function pinGlyph(kind:keyof typeof glyphs) {
+  return '<svg aria-hidden="true" width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+glyphs[kind]+'"/></svg>';
+}
+
+export type PinAnchor = { x:number; y:number; priority:number; labelWidth:number };
+type Placement = "right" | "left" | "above" | "below" | "icon" | "dot" | "stack";
+export function arrangePins(pins: PinAnchor[], bounds: {left:number; top:number; right:number; bottom:number}, overview:boolean) {
+  const result = new Map<PinAnchor,Placement>();
+  const occupied: {x:number;y:number;w:number;h:number}[]=[];
+  const ordered = pins.slice().sort((a,b)=>b.priority-a.priority);
+  for (const pin of ordered) {
+    const {x,y} = pin;
+    const distance = occupied.reduce((min,p)=> Math.min(min,Math.hypot(x-p.x,y-p.y)),Infinity);
+    const crowded = distance < 37;
+    occupied.push({x,y,w:crowded ? 6 : 18,h:crowded ? 6 : 18});
+    result.set(pin,distance < 20 ? "stack" : crowded ? "dot" : "icon");
+  }
+  for (const p of ordered) {
+    if (result.get(p)!=="icon" || (overview && p.priority<3)) continue;
+    const w = p.labelWidth/2,h=15;
+    for (const [side,dx,dy] of [["right",w+21,0],["left",-w-21,0],["above",0,-36],["below",0,36]] as const) {
+      const x=p.x+dx,y=p.y+dy;
+      if (x-w<bounds.left || x+w>bounds.right || y-h<bounds.top || y+h>bounds.bottom) continue;
+      if (occupied.some(box=>Math.abs(x-box.x)<w+box.w+2 && Math.abs(y-box.y)<h+box.h+2)) continue;
+      result.set(p,side);
+      occupied.push({x,y,w,h});
+      break;
+    }
+  }
+  return result;
+}
+
+/** Camera identity ignores ETA, route styling and intermediate geometry within
+ * the same geographic bounds. Full geometry remains on the render layers. */
+export function activeBounds(strokes: MapStroke[]):string {
+  let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;
+  for (const s of strokes) {
+    if (s.focus!=="active") continue;
+    for (const [x,y] of s.path) {
+      west=Math.min(west,x); east=Math.max(east,x);
+      south=Math.min(south,y); north=Math.max(north,y);
+    }
+  }
+  return Number.isFinite(west) ? [west,south,east,north].join(",") : "";
+}

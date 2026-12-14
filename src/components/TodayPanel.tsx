@@ -1,3 +1,4 @@
+import { ChevronDown, Navigation } from "lucide-react";
 import { TimelineRow } from "../experience/TimelineRow";
 import { outsideMainlandStop } from "../lib/todayMap";
 import { Fragment, type ReactNode } from "react";
@@ -96,7 +97,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
             {outsideMainlandStop(event) && <small>通勤仅支持中国大陆</small>}</>}
           selection={{ id:event.id, scope:"today", selected:selectedStopId === event.id, action:() => onSelectStop(stop) }}>
           {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
-            target={nav.target} rel="noopener noreferrer" onClick={() => onNavigate?.(inbound?.pair.id ?? null, event.id, nav.target !== "_blank")}>导航 <span aria-hidden="true">↗</span></a>}
+            target={nav.target} rel="noopener noreferrer" onClick={() => onNavigate?.(inbound?.pair.id ?? null, event.id, nav.target !== "_blank")}><Navigation size={15} aria-hidden="true" />导航</a>}
           {plan && inbound && <button type="button" className="featured-commute text-action"
             aria-expanded={featuredRouteOpen}
             aria-controls={featuredRouteOpen ? "today-next-commute" : undefined}
@@ -104,13 +105,20 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
               onFocus(inbound.pair.id);
               onCompare?.(featuredRouteOpen ? null : inbound.pair.id);
             }}>
-            <span>比较交通</span>
-            <small>
-            {plan.latestDeparture ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes} 分钟 · ${legClock(plan.latestDeparture)} 前出发${plan.reference ? "（参考）" : ""}`
+            <span className="commute-head">
+              {plan.latestDeparture && plan.doorToDoorMinutes !== null
+                ? <span key={plan.latestDeparture} className="commute-depart"><time dateTime={plan.latestDeparture}>{legClock(plan.latestDeparture)}</time> 前出发</span>
+                : null}
+              <span className="commute-toggle">比较交通<ChevronDown aria-hidden="true" size={14} /></span>
+            </span>
+            <small key={plan.mode + plan.doorToDoorMinutes} className="commute-facts">
+            {plan.latestDeparture && plan.doorToDoorMinutes !== null ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes} 分钟${plan.reference ? "（参考）" : ""}`
               : plan.status === "overlap" ? "与上一项安排时间重叠"
               : plan.status === "stale" ? "路线已过期 · 查看路线"
-              : "查看上一站到这里的路线"}
-            {plan.status === "insufficient" && ` · 少 ${plan.shortBy} 分钟`}
+              : plan.bufferPending ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes ?? "—"} 分钟 · ${plan.bufferParts[0]?.label ?? "预留时间"}待确认`
+              : "暂无可用路线 · 查看详情"}
+            {plan.latestDeparture && plan.remainingMinutes !== null &&
+              <span data-tight={plan.remainingMinutes < 0 || plan.status === "tight"}> · {plan.remainingMinutes < 0 ? plan.reference ? "可能差" : "少" : "余"} {Math.abs(plan.remainingMinutes)} 分钟</span>}
             </small>
           </button>}
         </TimelineRow>
@@ -188,7 +196,7 @@ function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onFocu
   const navigation = !pair.sameSpot ? routeMapLink(pair.from.place, pair.to.place, mode) : null;
   const failed = !pair.sameSpot && !result && !loading;
   return (
-    <RouteLeg
+    <RouteLeg endpoints={pair.from.place.name+" → "+pair.to.place.name}
       mode={mode}
       minutes={result?.minutes}
       plan={plan}

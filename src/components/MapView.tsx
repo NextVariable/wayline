@@ -1,5 +1,5 @@
 import "./MapView.css";
-import { mountPreviewBaseMap } from "../lib/previewBaseMap";
+import { mountPreviewBaseMap, type BaseMapStatus } from "../lib/previewBaseMap";
 import { isPublicPreview, readPublicMapKey } from "../lib/publicPreview";
 import { mapPadding, onMapResize, useMapCameraIntent } from "../experience/mapCamera";
 
@@ -10,23 +10,20 @@ import { ChinaMiniMap, type MapViewport } from './ChinaMiniMap';
 import { installMapLongPress } from '../lib/mapLongPress';
 import type { City, MapMode, Place } from "../types/place";
 // categoryGlyph / categoryTone 已迁至 PlacePin.tsx 的 renderPlacePinHTML
-import { renderPlacePinHTML } from "./PlacePin";
+import { activeBounds, arrangePins, pinKind, pinGlyph, routeStrokes, createRouteScene, type MapRoute, type PinAnchor } from "../lib/spatialMap";
 import { trackSegments, type TrackPoint } from "../lib/footprints";
 import { wgsToGcj, gcjToWgs } from "../lib/trackCoordinates";
 import { resetMapNorth, subscribeMapOrientation } from "../lib/mapOrientation";
 import { createSmoothMapZoom, zoomAvailability, type MapZoomState } from "../lib/mapZoom";
 import type { AMapInstance, AMapMarker, AMapOverlay, AMapSdk } from "../lib/amapTypes";
+import { modeName } from "../lib/todayMap";
 import type { CurrentPosition } from "../lib/currentLocation";
-type PlaceMarker = AMapMarker & { __place?: Place; __visual?: string };
-
-interface TodayRouteLine {
-  id: string;
-  points: { latitude: number; longitude: number }[];
-  late: boolean;
-}
-
-const routeColor = (late: boolean, focused: boolean, dark: boolean) =>
-  late ? (dark ? "#ff788a" : "#c82d46") : focused ? (dark ? "#82b6ff" : "#155bd0") : "#527390";
+type PlaceMarker = AMapMarker & {
+  __place?: Place; __visual?: string; __button?: HTMLButtonElement; __priority?: number;
+};
+const emptyPlaces: Place[] = [];
+const perspective = !isPublicPreview && typeof location !== "undefined" &&
+  new URLSearchParams(location.search).get("view")==="3d";
 
 interface FootprintMap {
   points: TrackPoint[];
@@ -38,7 +35,7 @@ interface FootprintMap {
 
 export type CameraMemory = Map<string,{lng:number; lat:number; zoom:number}>;
 export function MapView({
-  cameraMemory, cameraKey, cameraContext,
+  cameraMemory, cameraKey, cameraContext, frameCity,
   city,
   places,
   selectedPlace,
@@ -50,7 +47,8 @@ export function MapView({
   onZoomStateChange,
   northCommand = 0,
   onRotationChange,
-  routePlaces = [],
+  routePlaces = emptyPlaces,
+  nextPlaceId,
   routeOverview = false,
   routeFitCommand = 0,
   footprint,
@@ -65,7 +63,7 @@ export function MapView({
   demo = false,
   showMiniMap = true,
 }: {
-  cameraMemory?:CameraMemory; cameraKey?:string; cameraContext?:string;
+  frameCity?:string; cameraMemory?:CameraMemory; cameraKey?:string; cameraContext?:string;
   city: City;
   places: Place[];
   selectedPlace?: Place | null;
@@ -81,7 +79,8 @@ export function MapView({
   roadPoints?: {latitude:number;longitude:number}[][];
   /** Leg of roadPoints to emphasise; the others dim and the camera frames it. */
   focusedLeg?: number;
-  todayRoutes?: TodayRouteLine[];
+  todayRoutes?: MapRoute[];
+  nextPlaceId?: string;
   todayFocus?: string | null;
   stayArea?: Place;
   demo?: boolean;
@@ -103,6 +102,8 @@ export function MapView({
   const amapRef = useRef<AMapSdk | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState(false);
+  const [baseMapStatus, setBaseMapStatus] = useState<BaseMapStatus>("loading");
+  const [baseMapRetry, setBaseMapRetry] = useState(0);
   const [viewport,setViewport]=useState<MapViewport>({center:{lat:city.lat,lng:city.lng}});
   const [mapRetry, setMapRetry] = useState(0);
   const jumpTo=useCallback((lat:number,lng:number)=>{
@@ -111,9 +112,16 @@ export function MapView({
   },[]);
   useEffect(()=>{
     const map=mapRef.current;if(!map||!mapReady)return;
+    let detail = -1;
     const report=()=>{
-      const c=map.getCenter(),b=map.getBounds(),sw=b.getSouthWest(),ne=b.getNorthEast();
+      const level = map.getZoom()<11 ? 0 : map.getZoom()<14 ? 1 : 2;
+      if (!isPublicPreview && detail!==level) {
+        detail=level;
+        map.setFeatures?.(["bg","road","building","point"].slice(0,2+level));
+      }
       map.getContainer().dataset.mapScale = map.getZoom() < 11 ? "overview" : "local";
+      if (!showMiniMap || demo) return;
+      const c=map.getCenter(),b=map.getBounds(),sw=b.getSouthWest(),ne=b.getNorthEast();
       const [lng,lat]=gcjToWgs(c.lng,c.lat),[west,south]=gcjToWgs(sw.lng,sw.lat),[east,north]=gcjToWgs(ne.lng,ne.lat);
       setViewport({center:{lat,lng},bounds:{west,south,east,north}});
     };
@@ -121,7 +129,7 @@ export function MapView({
     const container=map.getContainer();
     const stop=installMapLongPress(container,p=>{const r=container.getBoundingClientRect(),c=map.containerToLngLat([p.x-r.left,p.y-r.top]);map.__smoothZoom?.stop();map.setZoomAndCenter(Math.max(10,Math.min(18,map.getZoom()+2)),c);});
     return ()=>{map.off('moveend',report);map.off('zoomend',report);stop();};
-  },[mapReady]);
+  },[mapReady,showMiniMap,demo]);
 
   // ── 稳定化回调引用，避免每次渲染触发 effect ──
   const onSelectPlaceRef = useRef(onSelectPlace);
@@ -129,7 +137,7 @@ export function MapView({
 
   const amapKey = (import.meta.env.VITE_AMAP_KEY as string) || "";
   const mapStyle =
-    mode === "business" ? "amap://styles/dark" : "amap://styles/normal";
+    mode === "business" ? "amap://styles/dark" : "amap://styles/fresh";
 
   const appliedStyle = useRef("");
   const mapOptions = useRef({ city, mapStyle });
@@ -139,6 +147,7 @@ export function MapView({
   useEffect(() => {
     setMapReady(false);
     setMapError(false);
+    if (!isPublicPreview) setBaseMapStatus("loading");
     if (!isPublicPreview && !amapKey) {
       setMapError(true);
       return;
@@ -163,15 +172,32 @@ export function MapView({
           zoom: city.zoom,
           zooms: [2, 18],
           center: [city.lng, city.lat],
-          viewMode: "2D",
+          viewMode: perspective ? "3D" : "2D",
+          pitch: perspective ? 36 : 0,
+          buildingAnimation: false,
+          showIndoorMap: false,
+          showBuildingBlock: !perspective,
+          animateEnable: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
           scrollWheel: false, // AMap 原生滚轮缩放不流畅，自行实现
           mapStyle,
           features: ["bg", "point", "road", "building"],
         });
+        map.getContainer().dataset.viewMode = perspective ? "3D" : "2D";
+        if (perspective && AMap.Buildings) map.add(new AMap.Buildings({zooms:[17,20],heightFactor:1}));
         instance = map;
         mapRef.current = map;
         appliedStyle.current = mapStyle;
-        const removeBaseMap = isPublicPreview ? mountPreviewBaseMap(map) : undefined;
+        let tileTimeout = 0;
+        const onTilesReady = () => {
+          window.clearTimeout(tileTimeout);
+          if (!cancelled) setBaseMapStatus("ready");
+        };
+        if (!isPublicPreview) {
+          map.on("complete", onTilesReady);
+          tileTimeout = window.setTimeout(() => {
+            if (!cancelled) setBaseMapStatus("failed");
+          }, 12000);
+        }
 
         // ── 触控板手势：捏合/缩放/平移 ──
         // AMap 原生 scrollWheel 缩放卡顿 → 自行实现：RAF 批处理 + 缩放 lerp 动画
@@ -183,7 +209,12 @@ export function MapView({
           reducedMotion:()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches,
         });
         map.__smoothZoom = smoothZoom;
-        const interruptZoom = () => { smoothZoom.stop(); pendingScale=1; };
+        const interruptZoom = () => {
+          smoothZoom.stop(); pendingScale=1;
+          pendingPanX=0; pendingPanY=0;
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId=0;
+        };
         map.getContainer().addEventListener("pointerdown",interruptZoom);
 
         const flush = () => {
@@ -216,7 +247,8 @@ export function MapView({
           .addEventListener("wheel", onWheel, { passive: false });
 
         map.__wheelCleanup = () => {
-          removeBaseMap?.();
+          if (!isPublicPreview) map.off("complete", onTilesReady);
+          window.clearTimeout(tileTimeout);
           map.getContainer()?.removeEventListener("wheel", onWheel);
           if (rafId) {
             cancelAnimationFrame(rafId);
@@ -248,6 +280,26 @@ export function MapView({
     };
   }, [amapKey, mapRetry]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!isPublicPreview || !mapReady || !map) return;
+    setBaseMapStatus("loading");
+    return mountPreviewBaseMap(map, setBaseMapStatus);
+  }, [mapReady, baseMapRetry]);
+
+  const retryMap = () => {
+    if (isPublicPreview && mapReady && !mapError) {
+      setBaseMapRetry(value => value + 1);
+    } else {
+      // The SDK loader remembers rejected script loads. Reset only the failed
+      // bootstrap, never a running map (including a tile-only outage).
+      if (mapError && !mapRef.current && !("AMap" in window)) {
+        (AMapLoader as typeof AMapLoader & { reset?: () => void }).reset?.();
+      }
+      setMapRetry(value => value + 1);
+    }
+  };
+
   // 2) 同步 places → AMap markers（增量 diff：只增删变化的，不动没变的）
   useEffect(() => {
     if (!mapRef.current || !amapRef.current) return;
@@ -255,14 +307,44 @@ export function MapView({
     const map = mapRef.current;
     const existing = markersMapRef.current;
 
-    const markerContent = (place: Place, selected: boolean, icon: string) => {
+    const sequence = new Map(routePlaces.map((p,i)=>[p.id,i]));
+    const nextIndex = nextPlaceId ? sequence.get(nextPlaceId) : undefined;
+    const late = new Set(todayRoutes?.filter(r=>r.late).map(r=>r.id.split(">").at(-1)));
+    const focused = todayRoutes?.find(r=>r.id===todayFocus);
+    const [startEvent,endEvent] = focused?.id.split(">") ?? [];
+    const markerContent = (place: Place, selected: boolean, order:number|undefined, state:string, warning:boolean) => {
       const element = document.createElement("button");
       element.type = "button";
       element.className = "map-marker-button";
       element.setAttribute("aria-label", `地图地点：${place.name}`);
       element.setAttribute("aria-pressed", String(selected));
       element.title = place.name;
-      element.innerHTML = icon;
+      element.dataset.state = state;
+      element.dataset.kind = pinKind(place);
+      element.dataset.side = "icon";
+      // Only the fixed local glyph is markup. Imported names and times are text.
+      const glyph = document.createElement("span");
+      glyph.className = "atlas-glyph";
+      glyph.innerHTML = pinGlyph(pinKind(place));
+      element.append(glyph);
+      if (order !== undefined) {
+        const index = document.createElement("span");
+        index.className = "atlas-index";
+        index.textContent = String(order+1);
+        index.setAttribute("aria-hidden","true");
+        element.append(index);
+      }
+      if (warning) {
+        const alert = document.createElement("span");
+        alert.className="atlas-alert";
+        alert.textContent="!";
+        element.append(alert);
+        element.setAttribute("aria-label","地图地点："+place.name+"，时间不足");
+      }
+      const label = document.createElement("span");
+      label.className="atlas-caption";
+      label.textContent = place.tags.includes("日程助手") ? [place.distanceText,place.name].filter(Boolean).join(" · ") : place.name;
+      element.append(label);
       element.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -290,32 +372,83 @@ export function MapView({
       const isSelected = selectedPlace?.id === place.id;
       const old = existing.get(key);
 
+      const order = sequence.get(place.id);
+      const hasEvent = (id:string|undefined)=>!!id && !!place.calendarEventIds?.includes(id);
+      const endpoint = hasEvent(endEvent);
+      const start = hasEvent(startEvent);
+      const next = place.id===nextPlaceId;
+      const warning = !!place.calendarEventIds?.some(id=>late.has(id));
+      const state = isSelected ? "selected" : endpoint ? "end" : start ? "start" : next ? "next"
+        : order !== undefined && nextIndex !== undefined && order < nextIndex ? "past" : "stop";
+      const priority = isSelected ? 6 : endpoint ? 5 : start ? 4 : next ? 3 : warning ? 2 : order !== undefined ? 1 : 0;
+      const visual = JSON.stringify([state,order,pinKind(place),place.name,warning,place.distanceText,place.tags.includes("日程助手")]);
+      const visualIndex = 100+priority*18;
       if (old) {
-        const icon = renderPlacePinHTML(place, isSelected, mode, routePlaces.findIndex(p => p.id === place.id));
         const previous = old.__place;
-        if (old.__visual !== icon) {
-          old.setContent(markerContent(place, isSelected, icon));
-          old.setzIndex(isSelected ? 200 : 100);
-          old.__visual = icon;
+        if (old.__visual !== visual) {
+          const button = markerContent(place,isSelected,order,state,warning);
+          const restoreFocus = document.activeElement === old.__button;
+          old.setContent(button);
+          old.setzIndex(visualIndex);
+          old.__button = button;
+          old.__priority = priority;
+          old.__visual = visual;
+          if (restoreFocus) button.focus({preventScroll:true});
         }
         if (previous?.lat !== place.lat || previous.lng !== place.lng) old.setPosition([place.lng, place.lat]);
         old.__place = place;
       } else {
-        const icon = renderPlacePinHTML(place, isSelected, mode, routePlaces.findIndex(p => p.id === place.id));
+        const button = markerContent(place,isSelected,order,state,warning);
         const marker: PlaceMarker = new AMap.Marker({
           position: [place.lng, place.lat],
-          content: markerContent(place, isSelected, icon),
+          content: button,
           offset: new AMap.Pixel(-22, -22),
-          zIndex: isSelected ? 200 : 100,
+          zIndex: visualIndex,
         });
         marker.__place = place;
-        marker.__visual = icon;
+        marker.__visual = visual;
+        marker.__button = button;
+        marker.__priority = priority;
         marker.on("click", () => onSelectPlaceRef.current(marker.__place ?? place));
         map.add(marker);
         existing.set(key, marker);
       }
     });
-  }, [places, selectedPlace, mode, mapReady, routePlaces]);
+    let pending = 0;
+    const layout = () => {
+      pending = 0;
+      if (!map.lngLatToContainer || mapRef.current!==map) return;
+      const {clientWidth:width,clientHeight:height}=map.getContainer();
+      const inset=mapPadding(true);
+      const visible: (PinAnchor & {button:HTMLButtonElement})[] = [];
+      for (const m of existing.values()) {
+        const p=m.__place, button=m.__button;
+        if (!p || !button) continue;
+        const pixel=map.lngLatToContainer([p.lng,p.lat]);
+        const {x,y}=pixel;
+        if (x < -20 || y < -20 || x > width+20 || y > height+20) {
+          button.dataset.side="icon";continue;
+        }
+        visible.push({x,y,button,priority:m.__priority??0,labelWidth:Math.min(166,p.name.length*14+26)});
+      }
+      const layout = arrangePins(visible,{left:Math.max(6,inset.left-30),top:Math.max(10,inset.top-38),
+        right:width-Math.max(8,inset.right-25),bottom:height-Math.max(8,inset.bottom-28)},map.getZoom()<11);
+      for (const item of visible) {
+        const side=layout.get(item);
+        if (side && item.button.dataset.side!==side) item.button.dataset.side=side;
+      }
+    };
+    const settle=()=>{if(!pending) pending=requestAnimationFrame(layout);};
+    settle();
+    const events=["moveend","zoomend","rotateend","pitchend","resize"];
+    events.forEach(event=>map.on(event,settle));
+    window.addEventListener("wayline:sheet-settled",settle);
+    return ()=>{
+      cancelAnimationFrame(pending);
+      events.forEach(event=>map.off(event,settle));
+      window.removeEventListener("wayline:sheet-settled",settle);
+    };
+  }, [places, selectedPlace, mapReady, routePlaces, nextPlaceId, todayRoutes, todayFocus]);
 
   const previousFocus = useRef<{
     nonce: number;
@@ -325,7 +458,7 @@ export function MapView({
   // Preserve the camera when closing details; only explicit focus commands reset a city.
   const { id: selectedId, lat: selectedLat, lng: selectedLng } = selectedPlace ?? {};
   const { name: cityName, lat: cityLat, lng: cityLng, zoom: cityZoom } = city;
-  const cameraCommand = JSON.stringify([cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand]);
+  const cameraCommand = JSON.stringify([cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
   const manualCamera = useMapCameraIntent(mapReady ? mapRef.current : null, cameraCommand);
 
   useEffect(() => {
@@ -347,6 +480,7 @@ export function MapView({
       map: mapRef.current,
     };
     const AMap = amapRef.current;
+    if (todayFocus || focusedLeg!==undefined || (!selectedId && routePlaces.length)) return;
     if (selectedId && selectedLat !== undefined && selectedLng !== undefined && AMap) {
       const fit = (transition = false) => {
         if (manualCamera.current === cameraCommand) return;
@@ -374,7 +508,7 @@ export function MapView({
         animate ? 180 : 0,
       );
     }
-  }, [focusNonce, selectedId, selectedLat, selectedLng, cityName, cityLat, cityLng, cityZoom, mapReady, cameraCommand, manualCamera]);
+  }, [todayFocus, focusedLeg, routePlaces.length, focusNonce, selectedId, selectedLat, selectedLng, cityName, cityLat, cityLng, cityZoom, mapReady, cameraCommand, manualCamera]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -412,77 +546,60 @@ export function MapView({
     onZoomStateChange?.(zoomAvailability(map.getZoom(), 2, 18));
   }, [zoomCommand, mapReady, mapError, onZoomStateChange, cameraCommand, manualCamera]);
 
-  // Updating order redraws the line but preserves the user's map position.
-  useEffect(() => {
-    const map = mapRef.current,
-      AMap = amapRef.current;
-    if (!map || !AMap) return;
-    const previous=Array.isArray(routeLineRef.current)?routeLineRef.current:routeLineRef.current?[routeLineRef.current]:[];
-    if(previous.length)map.remove(previous);
-    const paths=todayRoutes ? todayRoutes.map(leg=>leg.points.map(p=>[p.longitude,p.latitude]))
-      : roadPoints?.length ? roadPoints.map(leg=>leg.map(p=>[p.longitude,p.latitude]))
-      : routePlaces.length>1 ? [routePlaces.map(p=>[p.lng,p.lat])] : [];
-    const layers = paths.flatMap((path,index) => {
-      if (path.length < 2) return [];
-      const focused = todayRoutes ? todayRoutes[index].id === todayFocus : focusedLeg === index;
-      const dimmed = Boolean(todayRoutes ? todayFocus : focusedLeg !== undefined) && !focused;
-      const opacity = dimmed ? .3 : focused ? 1 : .85;
-      const line = new AMap.Polyline({
-        path, strokeColor: routeColor(!!todayRoutes?.[index].late, focused, mode === "business"),
-        strokeWeight: focused ? 4.5 : 3, lineJoin:"round", lineCap:"round",
-        isOutline: focused, outlineColor: mode === "business" ? "#233445" : "#ffffff",
-        borderWeight:1, strokeStyle: !demo && !isPublicPreview && (todayRoutes || roadPoints?.length) ? "solid" : "dashed",
-        strokeOpacity:opacity, zIndex:focused ? 95 : 90,
-      });
-      return [{line, opacity}];
-    });
-    routeLineRef.current = layers.map(layer => layer.line);
-    if (!layers.length) return;
-    map.add(routeLineRef.current);
-    if (!todayFocus || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const start = performance.now();
-    let frame = 0;
-    function reveal(now: number) {
-      const progress = Math.min(1, Math.max(0, (now - start) / 180));
-      for (const {line, opacity} of layers) line.setOptions({strokeOpacity: opacity * (.55 + .45 * progress)});
-      if (progress < 1) frame = requestAnimationFrame(reveal);
-    }
-    reveal(start);
-    return () => cancelAnimationFrame(frame);
-  }, [routePlaces, roadPoints, todayRoutes, todayFocus, mapReady, focusedLeg, mode, demo]);
-
-  // Frame the focused leg so the timeline and the map point at the same segment.
+  const strokes = useMemo(() => {
+    const routes = todayRoutes ?? (roadPoints?.length ? roadPoints.map((points,i)=>({
+      id: String(i),points,late:false,source:demo || isPublicPreview ? "estimate" as const : "amap" as const,
+    })) : routePlaces.slice(1).map((p,i)=>({
+      id: String(i),late:false,points:[routePlaces[i],p].map(q=>({latitude:q.lat,longitude:q.lng})),
+    })));
+    return routeStrokes(routes, todayRoutes ? todayFocus : String(focusedLeg ?? ""));
+  },[todayRoutes,roadPoints,routePlaces,demo,todayFocus,focusedLeg]);
+  const scene = useRef<ReturnType<typeof createRouteScene> | null>(null);
+  useEffect(()=>{
+    const map = mapRef.current, sdk = amapRef.current;
+    if (!mapReady || !map || !sdk) return;
+    const current = createRouteScene(map,sdk);
+    scene.current=current;
+    return ()=>{current.destroy();scene.current=null;};
+  },[mapReady]);
+  useEffect(()=>{
+    routeLineRef.current=scene.current?.update(strokes,mode==="business") ?? null;
+  },[strokes,mode,mapReady]);
+  // Fit two bounding coordinates only, without manufacturing a continuous
+  // line across disconnected segments or resetting on every ETA update.
+  const activeArea = useMemo(()=>activeBounds(strokes),[strokes]);
+  const useDetailPadding = !todayRoutes;
   useEffect(() => {
     const map = mapRef.current, AMap = amapRef.current;
-    const points = todayRoutes?.find(route => route.id === todayFocus)?.points
-      ?? (focusedLeg === undefined ? undefined : roadPoints?.[focusedLeg]);
-    if (!map || !AMap || !points || points.length < 2) return;
-    const line = new AMap.Polyline({ path: points.map(p => [p.longitude, p.latitude]) });
+    if (!map || !AMap || !activeArea) return;
+    const [west,south,east,north] = activeArea.split(",").map(Number);
+    const corners = [new AMap.Marker({position:[west,south]}),new AMap.Marker({position:[east,north]})];
     const fit = () => {
       if (manualCamera.current === cameraCommand) return;
-      const p = mapPadding(!todayRoutes);
+      const p = mapPadding(useDetailPadding);
       map.__smoothZoom?.stop();
-      map.setFitView([line], window.matchMedia("(prefers-reduced-motion: reduce)").matches, [p.top,p.bottom,p.left,p.right],17);
+      map.setFitView(corners, window.matchMedia("(prefers-reduced-motion: reduce)").matches, [p.top,p.bottom,p.left,p.right],17);
     };
     fit();
     return onMapResize(fit,map);
-  }, [focusedLeg, roadPoints, todayRoutes, todayFocus, mapReady, cameraCommand, manualCamera]);
+  }, [activeArea, useDetailPadding, mapReady, cameraCommand, manualCamera]);
 
   const routeBoundsKey = JSON.stringify([
     roadPoints?.map(leg=>[leg[0],leg.at(-1)]),routePlaces
       .map((p) => [p.lng, p.lat])
       .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
   ]);
+  const routeSceneReady = useRef<AMapInstance | null>(null);
   const routeFitInput = useRef({ routePlaces, todayRoutes });
   routeFitInput.current = { routePlaces, todayRoutes };
   useEffect(() => {
     const { routePlaces, todayRoutes } = routeFitInput.current;
     const map = mapRef.current,
       AMap = amapRef.current;
-    if (!map || !AMap || !routePlaces.length || selectedId || todayFocus) return;
+    if (!map || !AMap || !routePlaces.length || selectedId || todayFocus || focusedLeg!==undefined) return;
     const targets = !todayRoutes && routeLineRef.current?.length
       ? routeLineRef.current
-      : routePlaces.map(
+      : routePlaces.filter(p=>!frameCity || p.city===frameCity).map(
           (p) =>
             markersMapRef.current.get(`${p.type}-${p.id}`) ??
             new AMap.Marker({ position: [p.lng, p.lat] }),
@@ -493,14 +610,15 @@ export function MapView({
       map.__smoothZoom?.stop();
       map.setFitView(
         targets,
-        true,
+        routeSceneReady.current !== map || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
         [padding.top, padding.bottom, padding.left, padding.right],
         todayRoutes ? 16 : 14,
       );
+      routeSceneReady.current = map;
     };
     fit();
     return onMapResize(fit, map);
-  }, [routeBoundsKey, mapReady, routeOverview, selectedId, todayFocus, routeFitCommand, cameraCommand, manualCamera]);
+  }, [focusedLeg, frameCity, routeBoundsKey, mapReady, routeOverview, selectedId, todayFocus, routeFitCommand, cameraCommand, manualCamera]);
 
   const overviewFit = useRef("");
   const hasSelectedPlace = !!selectedPlace;
@@ -746,27 +864,34 @@ export function MapView({
     map.on("moveend",remember); map.on("zoomend",remember);
     return () => { map.off("moveend",remember); map.off("zoomend",remember); };
   },[mapReady,cameraKey,cameraMemory]);
+  const focusRoute = todayRoutes?.find(r=>r.id===todayFocus);
+  const hasLinks = strokes.some(s=>s.kind==="relation" && s.focus!=="quiet");
+  const sample = demo && todayRoutes?.some(r=>r.segments?.length && r.source!=="amap" && (!todayFocus || todayFocus===r.id));
+  const keyText = [
+    sample && [focusRoute?.travelMode && modeName(focusRoute.travelMode),"高德路线样本"].filter(Boolean).join(" · "),
+    hasLinks && "虚线表示地点关系",
+  ].filter(Boolean).join(" · ");
   return (
     <>
       {/* 高德地图容器：高德是唯一地图供应商，加载失败时不换用其他底图。 */}
-      {!mapError && (
-        <div ref={containerRef} className="amap-container h-full w-full" />
-      )}
+      <div ref={containerRef} className="amap-container h-full w-full" />
 
+      {mapReady && baseMapStatus==="ready" && keyText &&
+        <span className="atlas-key" data-relation={hasLinks}>{keyText}</span>}
       {showMiniMap && !demo && mapReady && amapRef.current && <ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={amapRef.current} appearance={mode}/>}
 
-      {/* 加载中 */}
-      {!mapReady && !mapError && (
-        <div className="map-loading" role="status" aria-label="地图加载中">
-          <Loader2 className="animate-spin text-slate-400" size={28} />
+      {!mapError && (!mapReady || baseMapStatus === "loading") && (
+        <div className="map-tile-status" role="status">
+          <Loader2 className="animate-spin" size={16} aria-hidden="true" />
+          {mapReady ? "正在加载高德底图" : "正在打开高德地图"}
         </div>
       )}
 
-      {mapError && (
-        <div className="map-unavailable" role="alert">
-          <strong>高德地图暂不可用</strong>
-          <p>行程、时间线与订单仍可正常查看。</p>
-          <button type="button" onClick={() => setMapRetry(value => value + 1)}>重新加载地图</button>
+      {(mapError || baseMapStatus === "failed") && (
+        <div className="map-tile-status map-tile-status-error" role="status">
+          <strong>{mapError ? "高德地图暂不可用" : "高德底图加载失败"}</strong>
+          <span>仍可查看行程和已知地点</span>
+          <button type="button" onClick={retryMap}>重新加载地图</button>
         </div>
       )}
     </>
