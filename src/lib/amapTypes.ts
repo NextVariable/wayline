@@ -40,7 +40,7 @@ export interface AMapSdk {
   Map: new (element: HTMLElement, options: Options) => AMapInstance;
   Marker: new (options: Options) => AMapMarker;
   Pixel: new (x: number, y: number) => object;
-  Polyline: new (options: Options) => AMapOverlay & { setOptions(options: Options): void };
+  Polyline: new (options: Options) => AMapOverlay & { setPath(path:[number,number][]):void; setOptions(options: Options): void };
   Buildings?: new (options: Options) => AMapOverlay;
   Circle: new (options: Options) => AMapOverlay;
   CircleMarker: new (options: Options) => AMapOverlay;

@@ -19,7 +19,7 @@ function projectTileCenter(lng: number, lat: number, tileCount: number) {
 
 // AMap's official raster imagery is aligned to the existing AMap camera in GCJ-02.
 // Markers, route overlays and input continue to run in the JS API.
-export type BaseMapStatus = "loading" | "ready" | "failed";
+export type BaseMapStatus = "loading" | "ready" | "partial" | "failed";
 
 export function mountPreviewBaseMap(map: AMapInstance, onStatus: (status: BaseMapStatus) => void) {
   const host = map.getContainer();
@@ -51,20 +51,22 @@ export function mountPreviewBaseMap(map: AMapInstance, onStatus: (status: BaseMa
     if (!images.size) return;
     // A completed image with zero intrinsic width did not decode as a tile.
     const tiles = [...images.values()];
-    if (tiles.some(image => image.complete && image.naturalWidth > 0)) {
+    const decoded=tiles.filter(image=>image.complete && image.naturalWidth>0).length;
+    if (decoded===tiles.length) {
       window.clearTimeout(timeout);
       timeout = 0;
       updateStatus("ready");
     } else if (tiles.every(image => image.complete)) {
       window.clearTimeout(timeout);
       timeout = 0;
-      updateStatus("failed");
-    } else if (!timeout && status !== "failed") {
+      updateStatus(decoded?"partial":"failed");
+    } else if (!timeout) {
+      updateStatus(decoded?"partial":"loading");
       timeout = window.setTimeout(() => {
         timeout = 0;
-        updateStatus("failed");
+        updateStatus([...images.values()].some(i=>i.complete && i.naturalWidth>0)?"partial":"failed");
       }, 12000);
-    }
+    } else if(decoded)updateStatus("partial");
   }
 
   function draw() {

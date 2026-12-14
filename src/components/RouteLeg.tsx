@@ -1,3 +1,4 @@
+import {loadReference} from "../lib/exampleRoutes";
 import "./RouteDecision.css";
 import { ChevronDown, CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
 import { Control } from "../experience/Controls";
@@ -7,7 +8,7 @@ import type { RouteEvidence, TravelRisk } from "../lib/tripDomain";
 import { modeName, type TravelMode } from "../lib/todayMap";
 import { legClock, trafficChange, ROAD_ACCESS_DEFAULTS, roadAccessLabel, roadAccessMode, type RoadAccessMode, type LegAssessment } from "../lib/smartRoutes";
 
-export interface RouteLegOption { mode: TravelMode; minutes?: number | null; accessMinutes?: number }
+export interface RouteLegOption { indicative?:boolean; mode: TravelMode; minutes?: number | null; accessMinutes?: number }
 
 export interface RouteLegProps {
   endpoints?: string;
@@ -24,6 +25,7 @@ export interface RouteLegProps {
   bufferOverride?: number;
   accessOverride?: number;
   onAccessChange?: (mode:RoadAccessMode, minutes:number | undefined) => void;
+  onAlternative?:(index:number)=>void;
   reminder?: string;
   source?: string;
   observedAt?: number;
@@ -62,7 +64,7 @@ function riskLabel(status: Status, plan: LegAssessment): { text: string; tone?: 
  * 缓冲、余量、来源与时效都在展开后出现。
  */
 export function RouteLeg({
-  endpoints, mode, minutes, plan, sameSpot, loading, failed, focused, inline = false, risk, options,
+  onAlternative, endpoints, mode, minutes, plan, sameSpot, loading, failed, focused, inline = false, risk, options,
   bufferOverride, accessOverride, onAccessChange, reminder, source, observedAt, plannedAt, route, destination, onChooseMode, onRetry, simulateTraffic, onToggle, onBufferChange, navigation, onNavigate, note,
 }: RouteLegProps) {
   const [open, setOpen] = useState(Boolean(focused));
@@ -109,7 +111,7 @@ export function RouteLeg({
             <span>{endpoints}</span>
             {plan?.latestDeparture && !failed && !loading && <strong>
               <span>建议 {legClock(plan.latestDeparture)} 前出发{plan.reference ? "（参考）" : ""}</span>
-              {readDemoMode() && " · 模拟"}
+              {readDemoMode() && " · 示例"}
             </strong>}
           </div>}
           {onChooseMode && (
@@ -119,7 +121,7 @@ export function RouteLeg({
                   : option.mode === "transit" ? TrainFront
                   : option.mode === "driving" ? CarTaxiFront : CarFront;
                 const extra = sameSpot ? 0 : option.accessMinutes ?? (roadAccessMode(option.mode) ? ROAD_ACCESS_DEFAULTS[option.mode] : 0);
-                const estimate = option.minutes != null && Number.isFinite(option.minutes) ? `${Math.ceil(option.minutes) + extra} 分` : loading ? null : "未查询";
+                const estimate = option.minutes != null && Number.isFinite(option.minutes) ? `${option.indicative?"估算 ":""}${Math.ceil(option.minutes) + extra} 分` : loading ? null : "未查询";
                 return <Control key={option.mode} aria-label={[modeName(option.mode), estimate].filter(Boolean).join(" ")} aria-pressed={mode === option.mode} onClick={() => onChooseMode(option.mode)}>
                   <span><Icon size={15} strokeWidth={1.65} aria-hidden="true" />{modeName(option.mode)}</span>
                   {estimate && <small>{estimate}</small>}
@@ -127,6 +129,15 @@ export function RouteLeg({
               })}
             </div>
           )}
+          {route?.shapeState==="missing" && !sameSpot && <p className="leg-note">暂无详细路线，时间仅供参考。</p>}
+          {route?.shapeState==="loading" && <p role="status">正在规划{modeName(mode)}路线…</p>}
+          {route?.shapeState==="failed" && <button type="button" className="text-action" onClick={()=>route.referenceKey && loadReference(route.referenceKey,true)}>路线暂不可用，重新规划</button>}
+          {route?.alternatives && route.alternatives.length>1 && onAlternative && <div className="route-variants" role="group" aria-label="备选路线">
+            {route.alternatives.map((opt,i)=><button key={i} type="button" aria-pressed={(route.choice??0)===i} onClick={()=>onAlternative(i)}>
+              <span>{i?"路线 "+(i+1):"首选路线"}</span><b>{(opt.distance/1000).toFixed(1)} 公里</b>
+              <small>查询约 {Math.ceil(opt.duration/60)} 分</small>
+            </button>)}
+          </div>}
           {plan && (
             <>
               {!failed && !loading && plan.latestDeparture && plan.estimatedArrival && !sameSpot && (
@@ -138,20 +149,22 @@ export function RouteLeg({
                 </div>
               )}
               <details className="leg-evidence">
-              <summary>耗时与查询依据</summary>
+              <summary>路线详情</summary>
+              {route?.shapeAt && <p>高德 · {new Date(route.shapeAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})} 查询{route.shapeDeparture?" · 参考班次 "+route.shapeDeparture.slice(5,16).replace("T"," "):""}。{route.source==="synthetic"?"本段出发建议按模拟车程计算。":"仅作路线参考。"}</p>}
+              {route?.alternatives?.[route.choice??0]?.segments.filter(s=>s.line).map((s,i)=><p key={i}>{s.line} · {s.stops?.join(" → ")}</p>)}
               <dl className="leg-metrics">
                 <div><dt>路线预计</dt><dd>{plan.routeMinutes === null ? "未查询" : `${plan.routeMinutes} 分钟`}</dd></div>
                 {plan.accessMinutes > 0 && <div><dt>门到门估算</dt><dd>{plan.doorToDoorMinutes === null ? "待确认" : `${plan.doorToDoorMinutes} 分钟`}</dd></div>}
                 <div><dt>安全缓冲</dt><dd>{plan.bufferMinutes} 分钟</dd></div>
-                {plan.doorToDoorMinutes !== null && <div><dt>总计划预留</dt><dd>{plan.doorToDoorMinutes + plan.bufferMinutes} 分钟</dd></div>}
+                {plan.doorToDoorMinutes !== null && <div><dt>建议预留时间</dt><dd>{plan.doorToDoorMinutes + plan.bufferMinutes} 分钟</dd></div>}
                 {(!plan.latestDeparture || sameSpot) && plan.estimatedArrival && <div><dt>预计抵达</dt><dd>{legClock(plan.estimatedArrival)}</dd></div>}
                 {(!plan.latestDeparture || sameSpot) && plan.remainingMinutes !== null && <div><dt>{plan.remainingMinutes < 0 ? "预计差" : "预计余量"}</dt><dd data-negative={plan.remainingMinutes < 0}>{Math.abs(plan.remainingMinutes)} 分钟</dd></div>}
               </dl>
               {roadMode && <p className="leg-note">{roadAccessLabel(roadMode)} {plan.accessMinutes} 分钟{plan.accessEstimated ? " · 默认估算" : " · 你设置的预留"}</p>}
               {mode === "transit" && plan.routeMinutes !== null && <p className="leg-note">公交总耗时包含方案内步行、等车和换乘。</p>}
               {plannedAt && Number.isFinite(Date.parse(plannedAt)) && <p className="leg-note">计划离开 {clock.format(new Date(plannedAt))} · 北京时间</p>}
-              {route?.prediction && Number.isFinite(Date.parse(route.prediction.departure)) && <p className="leg-note">预测道路出发 {clock.format(new Date(route.prediction.departure))}</p>}
-              {route?.prediction?.sampleRange && <p className="leg-note">邻近时段样本 {route.prediction.sampleRange.min}–{route.prediction.sampleRange.max} 分钟（{route.prediction.sampleRange.count} 个出发时点）</p>}
+              {route?.prediction && Number.isFinite(Date.parse(route.prediction.departure)) && <p className="leg-note">预计上路时间 {clock.format(new Date(route.prediction.departure))}</p>}
+              {route?.prediction?.sampleRange && <p className="leg-note">相近出发时段 {route.prediction.sampleRange.min}–{route.prediction.sampleRange.max} 分钟（{route.prediction.sampleRange.count} 个出发时点）</p>}
               {(source || Number.isFinite(observedAt)) && <p className="leg-note">{[source, observedAt != null && Number.isFinite(observedAt) ? `${clock.format(new Date(observedAt))} 查询` : null].filter(Boolean).join(" · ")}</p>}
               </details>
             </>

@@ -38,6 +38,7 @@ interface Props {
   loading: boolean;
   focused: string | null;
   onSelectStop: (stop: TodayStop) => void;
+  onAlternative?:(pair:TodayLegPair,mode:TravelMode,index:number)=>void;
   onChooseMode: (pair: TodayLegPair, mode: TravelMode) => void;
   onFocus: (id: string) => void;
   onRetry: (pair: TodayLegPair) => void;
@@ -59,7 +60,7 @@ interface Props {
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
+export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onAlternative, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
   if (!stops.length && !conflicts.length && !otherEvents.length) return null;
   const fromEvent = new Map(segments.map(segment => [segment.pair.from.event.id, segment]));
   const ordered = [...stops.map(stop => ({id:stop.event.id,start:stop.event.start,stop})), ...otherEvents]
@@ -105,6 +106,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
               onFocus(inbound.pair.id);
               onCompare?.(featuredRouteOpen ? null : inbound.pair.id);
             }}>
+            <small className="commute-origin">{inbound.pair.from.place.name} 出发</small>
             <span className="commute-head">
               {plan.latestDeparture && plan.doorToDoorMinutes !== null
                 ? <span key={plan.latestDeparture} className="commute-depart"><time dateTime={plan.latestDeparture}>{legClock(plan.latestDeparture)}</time> 前出发</span>
@@ -117,6 +119,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
               : plan.status === "stale" ? "路线已过期 · 查看路线"
               : plan.bufferPending ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes ?? "—"} 分钟 · ${plan.bufferParts[0]?.label ?? "预留时间"}待确认`
               : "暂无可用路线 · 查看详情"}
+            {plan.estimatedArrival && !plan.bufferPending && <span> · 预计 {legClock(plan.estimatedArrival)} 抵达</span>}
             {plan.latestDeparture && plan.remainingMinutes !== null &&
               <span data-tight={plan.remainingMinutes < 0 || plan.status === "tight"}> · {plan.remainingMinutes < 0 ? plan.reference ? "可能差" : "少" : "余"} {Math.abs(plan.remainingMinutes)} 分钟</span>}
             </small>
@@ -128,7 +131,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
             <span className="tl-rail" aria-hidden="true" />
             <div className="tl-body">
               <TodayLeg segment={inbound} loading={loading} now={now} focused inline
-                onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
+                onAlternative={onAlternative} onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
                 onCompare={onCompare} onBufferChange={onBufferChange} onAccessChange={onAccessChange} />
             </div>
           </li>
@@ -139,7 +142,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
             <span className="tl-rail" aria-hidden="true" />
             <div className="tl-body">
               <TodayLeg segment={segment} loading={loading} now={now} focused={focused === segment.pair.id}
-                onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
+                onAlternative={onAlternative} onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
                 onCompare={onCompare} onBufferChange={onBufferChange} onAccessChange={onAccessChange} />
             </div>
           </li>
@@ -178,12 +181,13 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
   );
 }
 
-function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onFocus, onRetry, onNavigate, onCompare, onBufferChange, onAccessChange }: {
+function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onAlternative, onFocus, onRetry, onNavigate, onCompare, onBufferChange, onAccessChange }: {
   segment: TodaySegment;
   loading: boolean;
   focused: boolean;
   inline?: boolean;
   now: number;
+  onAlternative: Props["onAlternative"];
   onChooseMode: Props["onChooseMode"];
   onFocus: Props["onFocus"];
   onRetry: Props["onRetry"];
@@ -197,6 +201,7 @@ function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onFocu
   const failed = !pair.sameSpot && !result && !loading;
   return (
     <RouteLeg endpoints={pair.from.place.name+" → "+pair.to.place.name}
+      onAlternative={onAlternative?index=>onAlternative(pair,mode,index):undefined}
       mode={mode}
       minutes={result?.minutes}
       plan={plan}
@@ -216,12 +221,13 @@ function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onFocu
       route={result} destination={pair.to.event.title}
       options={todayModes.map(value => ({
         mode: value,
+        indicative: options[value]?.source==="estimate" && !options[value]?.shapeAt,
         accessMinutes: value === "driving" || value === "selfDrive" ? segment.accessOverrides?.[value] : 0,
         minutes: (options[value] ?? (value === "selfDrive" ? options.driving : undefined))?.minutes,
       }))}
       onChooseMode={nextMode => onChooseMode(pair, nextMode)}
       onRetry={() => onRetry(pair)}
-      simulateTraffic={readDemoMode() && mode === "driving" && isDemoCongestionLeg(pair)}
+      simulateTraffic={!result?.choice && readDemoMode() && mode === "driving" && isDemoCongestionLeg(pair)}
       onNavigate={() => onNavigate?.(pair.id, pair.to.event.id, navigation?.target !== "_blank")}
       onBufferChange={minutes => onBufferChange?.(pair, minutes)}
       navigation={navigation}

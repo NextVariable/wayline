@@ -1,6 +1,7 @@
+import {traceSelection} from "../experience/routeMotion";
 import "./MapView.css";
 import { mountPreviewBaseMap, type BaseMapStatus } from "../lib/previewBaseMap";
-import { isPublicPreview, readPublicMapKey } from "../lib/publicPreview";
+import { isPublicPreview, localExample, readPublicMapKey } from "../lib/publicPreview";
 import { mapPadding, onMapResize, useMapCameraIntent } from "../experience/mapCamera";
 
 import AMapLoader from "@amap/amap-jsapi-loader";
@@ -35,7 +36,7 @@ interface FootprintMap {
 
 export type CameraMemory = Map<string,{lng:number; lat:number; zoom:number}>;
 export function MapView({
-  cameraMemory, cameraKey, cameraContext, frameCity,
+  takeover, pendingMode, historyView, cameraMemory, cameraKey, cameraContext, frameCity,
   city,
   places,
   selectedPlace,
@@ -63,7 +64,7 @@ export function MapView({
   demo = false,
   showMiniMap = true,
 }: {
-  frameCity?:string; cameraMemory?:CameraMemory; cameraKey?:string; cameraContext?:string;
+  takeover?:number; pendingMode?:MapRoute["travelMode"]; historyView?:boolean; frameCity?:string; cameraMemory?:CameraMemory; cameraKey?:string; cameraContext?:string;
   city: City;
   places: Place[];
   selectedPlace?: Place | null;
@@ -148,7 +149,7 @@ export function MapView({
     setMapReady(false);
     setMapError(false);
     if (!isPublicPreview) setBaseMapStatus("loading");
-    if (!isPublicPreview && !amapKey) {
+    if (!isPublicPreview && !localExample && !amapKey) {
       setMapError(true);
       return;
     }
@@ -160,7 +161,7 @@ export function MapView({
       expired = true;
       if (!cancelled) setMapError(true);
     }, 12000);
-    (isPublicPreview ? readPublicMapKey() : Promise.resolve(amapKey))
+    (isPublicPreview || localExample ? readPublicMapKey() : Promise.resolve(amapKey))
       .then(key => AMapLoader.load({ key, version: "2.0", plugins: isPublicPreview ? [] : ["AMap.AutoComplete"] }))
       .then((AMap: AMapSdk) => {
         window.clearTimeout(loadTimeout);
@@ -374,8 +375,8 @@ export function MapView({
 
       const order = sequence.get(place.id);
       const hasEvent = (id:string|undefined)=>!!id && !!place.calendarEventIds?.includes(id);
-      const endpoint = hasEvent(endEvent);
-      const start = hasEvent(startEvent);
+      const endpoint = hasEvent(endEvent) || focused?.endpoints?.[1].id===place.id;
+      const start = hasEvent(startEvent) || focused?.endpoints?.[0].id===place.id;
       const next = place.id===nextPlaceId;
       const warning = !!place.calendarEventIds?.some(id=>late.has(id));
       const state = isSelected ? "selected" : endpoint ? "end" : start ? "start" : next ? "next"
@@ -458,8 +459,15 @@ export function MapView({
   // Preserve the camera when closing details; only explicit focus commands reset a city.
   const { id: selectedId, lat: selectedLat, lng: selectedLng } = selectedPlace ?? {};
   const { name: cityName, lat: cityLat, lng: cityLng, zoom: cityZoom } = city;
-  const cameraCommand = JSON.stringify([cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
+  const cameraCommand = JSON.stringify([takeover,cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
   const manualCamera = useMapCameraIntent(mapReady ? mapRef.current : null, cameraCommand);
+  const previousTakeover=useRef(takeover);
+  useEffect(()=>{
+    if(previousTakeover.current===takeover)return;
+    previousTakeover.current=takeover;
+    manualCamera.current=cameraCommand;
+    mapRef.current?.__smoothZoom?.stop();
+  },[takeover,cameraCommand,manualCamera]);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -552,8 +560,11 @@ export function MapView({
     })) : routePlaces.slice(1).map((p,i)=>({
       id: String(i),late:false,points:[routePlaces[i],p].map(q=>({latitude:q.lat,longitude:q.lng})),
     })));
-    return routeStrokes(routes, todayRoutes ? todayFocus : String(focusedLeg ?? ""));
-  },[todayRoutes,roadPoints,routePlaces,demo,todayFocus,focusedLeg]);
+    const result=routeStrokes(routes, todayRoutes ? todayFocus : String(focusedLeg ?? ""));
+    const next=!todayFocus && nextPlaceId && todayRoutes?.find(r=>r.endpoints?.[1].id===nextPlaceId);
+    if(next)for(const line of result)if(!line.id.startsWith(next.id+":") && line.id!==next.id)line.focus="quiet";
+    return result;
+  },[todayRoutes,roadPoints,routePlaces,demo,todayFocus,focusedLeg,nextPlaceId]);
   const scene = useRef<ReturnType<typeof createRouteScene> | null>(null);
   useEffect(()=>{
     const map = mapRef.current, sdk = amapRef.current;
@@ -854,7 +865,7 @@ export function MapView({
     const map=mapRef.current;
     if (!mapReady || !map || !cameraMemory || !cameraKey) return;
     const previous = cameraMemory.get(cameraKey);
-    if (previous) map.setZoomAndCenter(previous.zoom,[previous.lng,previous.lat],true);
+    if (previous && manualCamera.current!==cameraCommand) map.setZoomAndCenter(previous.zoom,[previous.lng,previous.lat],true);
     const remember = () => {
       const {lng,lat}=map.getCenter();
       cameraMemory.set(cameraKey,{lng,lat,zoom:map.getZoom()});
@@ -863,20 +874,31 @@ export function MapView({
     remember();
     map.on("moveend",remember); map.on("zoomend",remember);
     return () => { map.off("moveend",remember); map.off("zoomend",remember); };
-  },[mapReady,cameraKey,cameraMemory]);
+  },[mapReady,cameraKey,cameraMemory,manualCamera,cameraCommand]);
   const focusRoute = todayRoutes?.find(r=>r.id===todayFocus);
+  const motionInput=useRef(strokes);
+  motionInput.current=strokes;
+  const selectedShape=focusRoute?.alternatives?.[focusRoute.choice??0];
+  useEffect(()=>{
+    const map=mapRef.current,sdk=amapRef.current;
+    if(map && sdk && mapReady && todayFocus && selectedShape)return traceSelection(map,sdk,motionInput.current);
+  },[mapReady,todayFocus,selectedShape]);
   const hasLinks = strokes.some(s=>s.kind==="relation" && s.focus!=="quiet");
-  const sample = demo && todayRoutes?.some(r=>r.segments?.length && r.source!=="amap" && (!todayFocus || todayFocus===r.id));
   const keyText = [
-    sample && [focusRoute?.travelMode && modeName(focusRoute.travelMode),"高德路线样本"].filter(Boolean).join(" · "),
-    hasLinks && "虚线表示地点关系",
+    pendingMode && focusRoute && pendingMode!==focusRoute.travelMode && "正在规划"+modeName(pendingMode)+"，当前显示",
+    historyView && "历史计划 · 未保存路线",
+    focusRoute?.intercity ? "跨城衔接" : focusRoute?.travelMode && modeName(focusRoute.travelMode),
+    focusRoute?.distance && (focusRoute.distance/1000).toFixed(1)+" 公里",
+    focusRoute?.minutes && "约 "+focusRoute.minutes+" 分",
+    focusRoute?.shapeState==="reference" && (focusRoute.source==="synthetic"?"高德路线 · 模拟用时":"高德路线参考"),
+    !historyView && hasLinks && (focusRoute?.shapeState==="loading"?"正在规划":focusRoute?"暂无详细路线":"虚线仅表示地点衔接"),
   ].filter(Boolean).join(" · ");
   return (
     <>
       {/* 高德地图容器：高德是唯一地图供应商，加载失败时不换用其他底图。 */}
       <div ref={containerRef} className="amap-container h-full w-full" />
 
-      {mapReady && baseMapStatus==="ready" && keyText &&
+      {mapReady && (baseMapStatus==="ready" || baseMapStatus==="partial") && keyText &&
         <span className="atlas-key" data-relation={hasLinks}>{keyText}</span>}
       {showMiniMap && !demo && mapReady && amapRef.current && <ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={amapRef.current} appearance={mode}/>}
 
@@ -887,6 +909,7 @@ export function MapView({
         </div>
       )}
 
+      {baseMapStatus==="partial" && <button className="map-tile-status" onClick={retryMap}>底图未载全，点此重试</button>}
       {(mapError || baseMapStatus === "failed") && (
         <div className="map-tile-status map-tile-status-error" role="status">
           <strong>{mapError ? "高德地图暂不可用" : "高德底图加载失败"}</strong>

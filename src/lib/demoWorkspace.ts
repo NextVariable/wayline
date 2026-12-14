@@ -1,5 +1,5 @@
 import { TIME_AWARE_CLOCK, TIME_AWARE_DAYS, TIME_AWARE_EVENTS, TIME_AWARE_PAST_EVENTS, TIME_AWARE_PLACES } from "./timeAwareCase";
-import { isPublicPreview } from "./publicPreview";
+import { localExample, isPublicPreview } from "./publicPreview";
 import { isShowcase } from "./spatialMedia";
 import { demoRoute } from "./demoRoute";
 import type { CalendarEntry } from "./calendarEvents";
@@ -15,7 +15,7 @@ import type { TodayLegPair, TravelMode } from "./todayMap";
 import type { BookingChange, RailOrder } from "./businessOrders";
 
 /** A local-only owner. Nothing here is ever written to a signed-in account. */
-export const DEMO_OWNER = isPublicPreview ? "demo:public" : isShowcase ? "demo:showcase" : "demo:wayline";
+export const DEMO_OWNER = localExample ? "demo:candidate" : isPublicPreview ? "demo:public" : isShowcase ? "demo:showcase" : "demo:wayline";
 export const DEMO_USER: AppUser = { id: DEMO_OWNER, label: "演示工作区", method: "local" };
 /** The demo always replays the 2026-12-05 → 12-06 Suzhou → Shanghai trip. */
 export const DEMO_HOME = "苏州";

@@ -133,7 +133,8 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
                       <strong>{trip.cities.join(" → ")}</strong>
                       <small>{rangeLabel(trip)} · {trip.days.reduce((total, day) => total + day.events.length, 0)} 项安排</small>
                     </span>
-                    <span className={styles.highlights}>{trip.days.flatMap(day => day.events.slice(0,1)).slice(0,2).map(event => event.title).join(" · ")}</span>
+                    <span className={styles.highlights}>{trip.days.filter(day=>day.events.length).slice(0,2).map(day=>
+                      <span key={day.date}><time dateTime={day.date}>{dateLabel(day.date)}</time>　{day.events[0].title}</span>)}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </button>
                 </li>

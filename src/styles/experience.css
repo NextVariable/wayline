@@ -1,11 +1,11 @@
 /* One work area and one map. The spatial showcase keeps its own layout. */
 .unified-workspace {
   color-scheme: light;
-  --ink: #132337;
-  --muted: #516279;
+  --ink: #15202c;
+  --muted: #4b5b6a;
   --blue: #005dcd;
-  --canvas: #f6f8fb;
-  --surface: #fcfdff;
+  --canvas: #f6f7f9;
+  --surface: #fff;
   --line: #dfe5ee;
   --selection: #e4efff;
   --danger: #b34c0a;
@@ -15,8 +15,8 @@
   --space-4: 16px;
   --space-5: 24px;
   --radius-control: 11px;
-  --radius-surface: 24px;
-  --elevation: 0 1px 3px #162e4c14, 0 8px 28px #10254121;
+  --radius-surface: 21px;
+  --elevation: 0 1px 4px #162e4c1a, 0 12px 36px -9px #10254138;
   --material: color-mix(in srgb, var(--surface) 97%, transparent);
   --brand-fill: #065fcf;
   --brand-tint: var(--selection);
@@ -50,7 +50,7 @@
   --ink: #f2f6fc;
   --muted: #afbdd0;
   --blue: #8bc1ff;
-  --canvas: #10151c;
+  --canvas: #131518;
   --surface: #19212b;
   --line: #324050;
   --selection: #213c5c;
@@ -172,8 +172,9 @@
 .settings-sections nav { display: grid; margin-block: 10px 22px; }
 .settings-sections nav button {
   display: grid;
-  gap: 2px 14px;
-  grid-template-columns: 26px 1fr;
+  gap: 4px 14px;
+  grid-template-columns: 26px 1fr auto;
+  transition:background-color var(--work-motion);
   padding: 16px 10px;
   min-height: 56px;
   color: var(--text-primary);
@@ -182,7 +183,8 @@
 }
 .settings-sections nav svg {grid-row:1/3;align-self:center;color:var(--blue);stroke-width:1.65;}
 .settings-sections nav button strong {font-size:16px;font-weight:540;}
-.settings-sections nav button small {font-size:13px;}
+.settings-sections nav button small {grid-column:2;font-size:14px;}
+.settings-sections nav button::after {content:"";grid-area:1/3/3/4;align-self:center;width:7px;height:7px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);color:var(--muted)}
 .settings-sections nav button:hover { background: var(--work-focus); }
 .settings-sections summary { min-height: 44px; align-content: center; cursor: pointer; }
 .settings-sections p, .settings-sections small, .collection-summary { color: var(--text-secondary); }
@@ -433,7 +435,7 @@
   margin-bottom: 24px;
 }
 .workspace-v2:is(.v2-content,.v2-task) > .workspace-panel > .panel-heading h1 {
-  font-size: clamp(23px, 2vw, 30px);
+  font-size: clamp(22px, 1.85vw, 27px);
   font-weight: 620;
   letter-spacing: -.035em;
 }
@@ -607,7 +609,7 @@
 .today-workspace .today-panel {padding-top:0;}
 .today-workspace .today-timeline .is-featured-stop {border-top:0; padding:7px 0 13px;}
 .today-workspace .today-timeline .is-featured-stop:has(.next-stop-navigation) {background:transparent;}
-.today-workspace .is-featured-stop strong {font-size:21px;letter-spacing:-.025em;}
+.today-workspace .is-featured-stop strong {font-size:21px;letter-spacing:-.015em;line-height:1.35;}
 .today-workspace .tl-time {font-variant-numeric:tabular-nums;}
 .today-workspace .is-featured-stop .next-stop-navigation {background:var(--brand);color:var(--work-header);border-radius:14px;font-size:14px;}
 .today-workspace .stop-row {transition:background-color 160ms ease, color 160ms ease;}

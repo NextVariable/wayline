@@ -1,3 +1,4 @@
+import {useReferences,referenceModes,chosenReading,loadReference} from "../lib/exampleRoutes";
 import { presentRoute } from "../lib/routePresentation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Trip } from "../lib/tripDomain";
@@ -42,8 +43,19 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   });
   const demo = owner.startsWith("demo:");
   const demonstration = useMemo(() => pair && demo ? demoLegResults([pair],freshness.now,demoCongestion)[pair.id] : undefined, [pair,demo,freshness.now,demoCongestion]);
-  const values = pair ? demonstration ?? legs[pair.id] : undefined;
+  const refs=useReferences(demo);
+  const [choice,choose]=useState({key:"",index:0});
+  const choiceKey=pair?.id+":"+selection?.mode;
+  const values=useMemo(()=>{
+    if(!pair)return;
+    const all=demonstration ? referenceModes(pair,demonstration,refs) : legs[pair.id];
+    const active=selection && all?.[selection.mode];
+    return active && selection && choice.key===choiceKey ? {...all,[selection.mode]:chosenReading(active,choice.index)} : all;
+  },[pair,demonstration,refs,legs,choice,choiceKey,selection]);
   const result = selection && (values?.[selection.mode] ?? values?.[routeProviderMode(selection.mode)]);
+  useEffect(()=>{
+    if(result?.referenceKey && result.shapeState==="loading")loadReference(result.referenceKey);
+  },[result]);
   const safety = pair ? bufferOverrides[placePairKey(pair)] : undefined;
   const access = selection && roadAccessMode(selection.mode) ? accessOverrides?.[selection.mode] : undefined;
   const assessment = useMemo(() => pair && selection
@@ -60,9 +72,10 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   const routeState = plan?.routeState;
   const late = plan?.status === "insufficient" || plan?.status === "overlap";
   useEffect(() => {
+    if(selection && (!result && loading || result?.shapeState==="loading"))return;
     latestRoute.current(result && pair && selection && activeId && (routeState === "fresh" || routeState === "reference")
       ? presentRoute(pair,result,selection.mode,late,demo) : null);
-  }, [result, activeId, late, routeState, pair, selection, demo]);
+  }, [result, activeId, late, routeState, pair, selection, demo,loading]);
   const links = trip.segments.flatMap(segment => segment.kind === "commute" && !segment.pair.sameSpot ? [segment.pair] : []);
   const rows = new Map(links.map(pair => {
       const current = selection?.id === pair.id ? selection : undefined;
@@ -87,14 +100,16 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
           bufferOverride={pair ? bufferOverrides[placePairKey(pair)] : undefined}
           options={(["walking","transit","driving","selfDrive"] as const).map(mode => ({
             mode,
+            indicative: values?.[mode]?.source==="estimate" && !values?.[mode]?.shapeAt,
             accessMinutes: roadAccessMode(mode) ? accessOverrides?.[mode] : 0,
             minutes: current ? (values?.[mode] ?? values?.[routeProviderMode(mode)])?.minutes : undefined,
           }))}
-          onChooseMode={mode => { onRoute(null); setSelection({ id: pair.id, mode }); }}
+          onAlternative={index=>choose({key:choiceKey,index})}
+          onChooseMode={mode => { setSelection({ id: pair.id, mode }); }}
           accessOverride={current && roadAccessMode(current.mode) ? accessOverrides?.[current.mode] : undefined}
           onBufferChange={onBufferChange && (minutes => onBufferChange(pair,minutes))}
           onAccessChange={onAccessChange}
-          simulateTraffic={demo && current?.mode === "driving" && isDemoCongestionLeg(pair)}
+          simulateTraffic={demo && !currentResult?.choice && current?.mode === "driving" && isDemoCongestionLeg(pair)}
           onRetry={() => {
             if (demo && current?.mode === "driving" && isDemoCongestionLeg(pair)) onDemoCongestion?.();
             else { setSelection({ id: pair.id, mode: current?.mode ?? pair.defaultMode }); setRetry(value => value+1); }

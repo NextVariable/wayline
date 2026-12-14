@@ -449,7 +449,7 @@ export function ScheduleAssistant({
       {screen === "intake" && <div className="intake-panel">
         {intakeItems.length && !editInput ? <button type="button" className="text-action" onClick={()=>setEditInput(true)}>修改原文</button> : <>
         <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
-        <p className="intake-sub">{owner.startsWith("demo:") ? "演示使用本机识别。核对后再保存。" : "确认识别结果后再保存到日程。"}</p>
+        <p className="intake-sub">{owner.startsWith("demo:") ? "示例在本机识别，核对后再保存。" : "确认识别结果后再保存到日程。"}</p>
         <textarea
           aria-busy={intakeParsing} disabled={intakeParsing}
           id="intake-text"

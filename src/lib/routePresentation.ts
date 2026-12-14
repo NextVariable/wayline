@@ -1,21 +1,16 @@
 import type { MapRoute } from "./spatialMap";
-import type { TodayLegPair, TravelMode } from "./todayMap";
+import type { TodayLegPair,TravelMode } from "./todayMap";
 import type { LegResult } from "./useTodayLegs";
-import { TIME_AWARE_PLACES } from "./timeAwareCase";
 
-type Recordings = Partial<Record<TravelMode,{at:number;lines:NonNullable<MapRoute["segments"]>}>>;
-
-// Optional, locally captured supplier geometry. Never feed it into time or risk calculations.
-export function presentRoute(pair:TodayLegPair, result:LegResult, travelMode:TravelMode, late:boolean, demo:boolean,
-  recordings:Recordings|undefined = typeof window === "undefined" ? undefined :
-    (window as Window & {waylineSample?:Recordings}).waylineSample):MapRoute {
-  const route:MapRoute = {id:pair.id,endpoints:[pair.from.place,pair.to.place],points:result.points,late,travelMode,
-    source:result.source === "amap" ? "amap" : result.source === "synthetic" ? "synthetic" : "estimate"};
-  if (!demo || !recordings || result.source === "amap" || pair.from.event.id !== "demo-expo" || pair.to.event.id !== "demo-visit") return route;
-  const {west,zhangjiang} = TIME_AWARE_PLACES;
-  const a=pair.from.place, b=pair.to.place;
-  if(a.lat!==west[2] || a.lng!==west[3] || b.lat!==zhangjiang[2] || b.lng!==zhangjiang[3]) return route;
-  const sample=recordings[travelMode==="selfDrive"?"driving":travelMode];
-  if(!sample?.lines.length) return route;
-  return {...route,segments:sample.lines,points:sample.lines.flatMap(line=>line.path.map(([longitude,latitude])=>({longitude,latitude})))};
+export function presentRoute(pair:TodayLegPair,result:LegResult,travelMode:TravelMode,late:boolean,demo:boolean):MapRoute {
+  const shape=result.alternatives?.[result.choice??0];
+  const valid=demo ? result.shapeState==="reference" : result.source==="amap";
+  const eligible=valid && !pair.crossCity && !pair.sameSpot;
+  const traffic=!demo && result.timing==="query-time-road" && result.observedAt && Date.now()-result.observedAt<300000;
+  return {id:pair.id,endpoints:[pair.from.place,pair.to.place],points:pair.crossCity ? [pair.from.place,pair.to.place].map(p=>({longitude:p.lng,latitude:p.lat})):result.points,
+    intercity:pair.crossCity,late,travelMode,
+    source:eligible && result.source==="amap"?"amap":result.source==="synthetic"?"synthetic":"estimate",
+    segments:eligible ? shape?.segments:undefined,traffic:eligible && traffic?shape?.traffic:undefined,
+    shapeState:result.shapeState,distance:shape?.distance,minutes:pair.crossCity?undefined:result.minutes,
+    alternatives:eligible?result.alternatives:undefined,choice:result.choice,shapeAt:result.shapeAt};
 }

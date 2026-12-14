@@ -91,3 +91,32 @@
 .route-leg:is([data-status=tight],[data-status=overlap],[data-status=insufficient]) .route-reading strong {color:var(--danger);}
 .route-leg .leg-detail .leg-modes [aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--blue);}
 .leg-state[data-tone=reference]:has(+.decision-chevron) {font-size:12px;}
+
+.route-variants {
+  display:flex;
+  margin: 10px 0;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.route-variants button {
+  display:grid;
+  gap:2px;
+  flex:1;
+  padding: 8px 2px;
+  color:inherit;
+  border-radius:12px;
+  line-height:1.5;
+  font-size:12px;
+}
+.route-variants button[aria-pressed=true] {
+  background:color-mix(in srgb,var(--brand) 10%,transparent);
+  color:var(--brand);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 42%,transparent);
+}
+.route-variants b {font-size:14px;font-weight:550}
+.route-variants small {font-size:12px}
+
+.today-workspace .featured-commute .commute-origin {font-size:13px;color:var(--muted);}
+.route-variants button {transition:background-color var(--work-motion),color var(--work-motion);}
+.route-variants button:focus-visible {outline:2px solid var(--blue);outline-offset:1px}
+.route-variants button:hover:not([aria-pressed=true]) {background:var(--canvas)}

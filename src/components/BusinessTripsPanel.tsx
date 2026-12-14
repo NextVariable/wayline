@@ -44,6 +44,7 @@ interface Props {
   onTrip: (id: string | null) => void;
   onBack: () => void;
   onEvent: (id: string) => void;
+  onDay?:(date:string)=>void;
   onOverview: () => void;
   onBoundary: (id: string, value: "join" | "split") => void;
 }
@@ -65,7 +66,7 @@ const hasOrder = (part: {orders: TripBooking[]}) => part.orders.some(order => !o
 const startAt = (start: string) => Date.parse(start.length === 10 ? start + "T00:00:00+08:00" : start);
 const duration = (event: {start: string; end: string}) => Date.parse(event.end) - Date.parse(event.start);
 
-// Fold confirmed reservations and a daily anchor into a single chronological preview.
+// Fold confirmed reservations and daily anchors into a single chronological preview.
 function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}) {
   const points = [
     ...orders.map(order => ({
@@ -74,29 +75,27 @@ function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}
         [order.number, [order.from?.name, order.to.name].filter(Boolean).join(" → ")].filter(Boolean).join(" · "),
       icon: order.kind === "stay" ? BedDouble : order.kind === "flight" ? Plane : TrainFront,
     })),
-    ...trip.days.flatMap(day => [...day.events].sort((a,b) => duration(b) - duration(a)).slice(0, 1).map(event => ({
+    ...trip.days.flatMap(day => [...day.events].sort((a,b) => duration(b) - duration(a)).slice(0, trip.days.length<=2?3:1).map(event => ({
       id: "event-" + event.id, start: event.start, label: event.title, icon: Clock3,
     }))),
   ].sort((a,b) => startAt(a.start) - startAt(b.start));
-  const preview = points.length > 6 ? [...points.slice(0, 4), ...points.slice(-2)] : points;
-  return <span className={styles.sequence} title="已记录的订单与每日最长安排">
-    {preview.map(({id,start,label,icon:Icon}, index) => {
-      const day = localDateKey(start);
-      const first = !index || (index === 4 && points.length > 6) || day !== localDateKey(preview[index-1].start);
-      return <Fragment key={id}>
-        {index === 4 && points.length > 6 && <span className={styles.more}>另有 {points.length-6} 条</span>}
-        <span className={styles.point}>
-          <time dateTime={start}>{first && dateLabel(day)}</time>
+  const preview=points.length>10?[...points.slice(0,6),...points.slice(-3)]:points;
+  const dates=[...new Set(preview.map(p=>localDateKey(p.start)))];
+  return <span className={styles.itinerary}>
+    {dates.map(day=><span key={day} className={styles.sequence}>
+      <time dateTime={day} className={styles.day}>{dateLabel(day)}　{weekday.format(new Date(day+"T12:00:00+08:00"))}</time>
+      {preview.filter(p=>localDateKey(p.start)===day).map(({id,start,label,icon:Icon})=>
+        <span className={styles.point} key={id}>
           <Icon size={15} strokeWidth={1.7} aria-hidden="true" />
-          <span>{start.length === 10 ? "住宿" : timeLabel.format(new Date(start))}</span>
+          <time dateTime={start}>{start.length===10?"住宿":timeLabel.format(new Date(start))}</time>
           <span>{label}</span>
-        </span>
-      </Fragment>;
-    })}
+        </span>)}
+    </span>)}
+    {points.length>preview.length && <span className={styles.more}>另有 {points.length-preview.length} 条，查看完整行程</span>}
   </span>;
 }
 
-export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, plans, onPreferences, onTrip, onBack, onEvent, onOverview, onBoundary, connections, commute, commuteKey, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
+export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, plans, onPreferences, onTrip, onBack, onEvent, onDay, onOverview, onBoundary, connections, commute, commuteKey, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
   const panel = usePanelFocus(true);
   const details = useRef<HTMLDetailsElement>(null);
   const showConnections = (segmentId?: string) => {
@@ -143,6 +142,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
       return <section className="business-trip-day" aria-label={dateLabel(date)} key={date}>
         <header>
           <h2>{dateLabel(date)} <span>{weekday.format(new Date(date + "T12:00:00+08:00"))}</span></h2>
+          {onDay && <button type="button" className="text-action" onClick={()=>onDay(date)}>当天地图</button>}
           {index > 0 && <button type="button" className="text-action" onClick={() => onBoundary(selected.days[index].events[0].id, "split")}>从这天拆开</button>}
         </header>
         <ol className="wayline-timeline trip-timeline">{rows.map(row => {

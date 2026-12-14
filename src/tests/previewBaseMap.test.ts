@@ -64,7 +64,10 @@ describe("public AMap basemap readiness", () => {
     const firstNewTile = tiles.length;
     mount();
     tiles[firstNewTile].finish(true);
-    expect(onStatus.mock.calls).toEqual([["failed"], ["ready"]]);
+    expect(host.dataset).toEqual({baseMapReady:"false"});
+    expect(onStatus).toHaveBeenLastCalledWith("partial");
+    for (const tile of tiles.slice(firstNewTile+1)) tile.finish(true);
+    expect(onStatus.mock.calls).toEqual([["failed"], ["partial"], ["ready"]]);
     expect(host.dataset).toEqual({baseMapReady: "true"});
   });
 

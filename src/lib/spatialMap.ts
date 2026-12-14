@@ -9,7 +9,15 @@ export interface MapRoute {
   late: boolean;
   endpoints?: [Place, Place];
   source?: "amap" | "synthetic" | "estimate";
+  intercity?:boolean;
   travelMode?: TravelMode;
+  alternatives?:import("./routeShapes").RouteShape[];
+  choice?:number;
+  shapeState?:string;
+  shapeAt?:number;
+  minutes?:number;
+  distance?:number;
+  traffic?:import("./routeShapes").ShapePart[];
   segments?: {path: Coord[]; kind?: "walk" | "transit" | "road";
     traffic?: "畅通" | "缓行" | "拥堵" | "严重拥堵"}[];
 }
@@ -27,9 +35,29 @@ const validPoint = ([longitude, latitude]: Coord) =>
 export function routeStrokes(routes: MapRoute[], focused?: string | null): MapStroke[] {
   return routes.flatMap((route): MapStroke[] => {
     const focus = focused ? (route.id === focused ? "active" : "quiet") : "normal";
-    if (route.segments?.length) return route.segments.flatMap(({path, kind, traffic}, i) =>
-      path.length >= 2 && path.every(validPoint)
-        ? [{id: route.id + ":" + i, path, kind: kind ?? "road", traffic, focus}] : []);
+    if (route.segments?.length) {
+      const strokes:MapStroke[]=[];
+      // Join only exactly shared vertices, never interpolate across a missing step.
+      function append(parts:NonNullable<MapRoute["segments"]>,prefix:string,state:MapStroke["focus"]){
+        let last:MapStroke|undefined;
+        parts.forEach(({path,kind="road",traffic},i)=>{
+          if(path.length<2 || !path.every(validPoint)){last=undefined;return;}
+          const tail=last?.path.at(-1);
+          if(last && last.kind===kind && last.traffic===traffic && tail?.[0]===path[0][0] && tail[1]===path[0][1]){
+            last.path=last.path.concat(path.slice(1));
+          }else{
+            last={id:prefix+":"+i,path,kind,traffic,focus:state};
+            strokes.push(last);
+          }
+        });
+      }
+      if(focus==="active")route.alternatives?.forEach((opt,i)=>{
+        if(i!==(route.choice??0))append(opt.segments,route.id+":alt"+i,"quiet");
+      });
+      append(route.segments,route.id,focus);
+      if(focus==="active" && route.traffic)append(route.traffic,route.id+":traffic",focus);
+      return strokes;
+    }
     const path = route.points.map<Coord>(p => [p.longitude,p.latitude]);
     if (path.length < 2 || !path.every(validPoint) || path.every(p=>p[0]===path[0][0] && p[1]===path[0][1])) return [];
     const kind = route.source !== "amap" ? "relation" :
@@ -47,13 +75,13 @@ export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number) {
   const width = zoom < 11 ? 5 : zoom < 14 ? 7 : 8;
   return {
     strokeColor: quiet || (link && !active) ? dark ? "#aec1da" : "#4c668b" : color,
-    strokeWeight: link ? active ? 3 : 2 : walk ? 4 : active ? width : width - 1.5,
+    strokeWeight: quiet ? (link ? 1.5 : 3.5) : link ? active ? 3 : 2 : walk ? 4 : active ? width : width - 1.5,
     lineJoin: "round", lineCap: "round",
     isOutline: true, borderWeight: active && !link ? 2 : 1, outlineColor: dark ? "#12273d" : "#ffffff",
     strokeStyle: link || walk ? "dashed" : "solid",
     strokeDasharray: link ? [5,7] : [3,4],
     showDir: !walk && !link && active && zoom >= 11,
-    strokeOpacity: quiet ? .26 : active ? 1 : link ? .78 : .95, zIndex: active ? 90 : link ? 55 : 70,
+    strokeOpacity: quiet ? .44 : active ? 1 : link ? .78 : .95, zIndex: stroke.traffic ? 92 : active ? 90 : link ? 55 : 70,
     bubble: true,
   };
 }

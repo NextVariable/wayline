@@ -14,6 +14,7 @@
   "type": "module",
   "scripts": {
     "start": "node server/index.mjs",
+    "candidate": "npm run build -- --mode candidate && node --env-file=.env.local scripts/local-candidate.mjs",
     "dev": "vite --host 127.0.0.1 --port 3000",
     "build": "tsc --noEmit && vite build",
     "build:public": "tsc --noEmit && vite build --mode public-preview --outDir dist-public && node scripts/prepare-public-preview.mjs",

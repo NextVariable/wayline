@@ -175,3 +175,4 @@
   @keyframes atlas-select { from { transform: scale(.77); } 65% { transform: scale(1.05); } }
 }
 @media (prefers-reduced-motion:reduce) { .atlas-glyph { transition:none; } }
+button.map-tile-status {pointer-events:auto; min-height:44px;}
