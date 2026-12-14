@@ -1,3 +1,4 @@
+import {validShapes} from "./routeShapes";
 import type { PlannerResult, RoadPrediction, RouteTiming } from "../types/place";
 
 type RouteEvidence = NonNullable<PlannerResult["routeEvidence"]>;
@@ -17,7 +18,7 @@ function isRoutePoint(value: unknown): value is RoutePoint {
 
 function isRouteLeg(value: unknown): value is RouteLeg {
   return record(value) && text(value.from) && text(value.to) &&
-    nonnegative(value.duration) && nonnegative(value.distance) &&
+    (value.alternatives===undefined || validShapes(value.alternatives)) && nonnegative(value.duration) && nonnegative(value.distance) &&
     Array.isArray(value.points) && value.points.length <= 100000 && value.points.every(isRoutePoint);
 }
 

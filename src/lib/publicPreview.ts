@@ -5,6 +5,7 @@ export const isPublicPreview = import.meta.env.MODE === "public-preview";
 /** Every visitor replays the same 12/5–12/6 case, so the demo clock is fixed. */
 export const previewClock = TIME_AWARE_CLOCK;
 
+export const localExample=typeof document!=="undefined" && typeof document.querySelector==="function" && !!document.querySelector('meta[name="wayline-example"][content="local"]');
 let publicMapKey: Promise<string> | undefined;
 
 export function readPublicMapKey() {

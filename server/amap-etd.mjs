@@ -1,3 +1,4 @@
+import {routeShapes} from './route-shapes.mjs';
 // ETD returns timestamps in milliseconds and durations in minutes, unlike v5.
 const MINUTE = 60000;
 const STEP = 15 * MINUTE;
@@ -48,7 +49,7 @@ export function createRoadForecast(get, key) {
       if (!points || points.length < 2 || distance === undefined || distance < 0) return;
       const durations = samples.map(sample => Math.ceil(sample.minutes));
       return {
-        leg:{from:a.name,to:b.name,duration:first.minutes*60,distance,points,endpointAnchors:[a.anchor,b.anchor]},
+        leg:{from:a.name,to:b.name,duration:first.minutes*60,distance,points,alternatives:routeShapes([{...first.path,cost:{duration:first.minutes*60}}],'driving'),endpointAnchors:[a.anchor,b.anchor]},
         prediction:{departure:new Date(slot).toISOString(),
           ...(durations.length > 1 && {sampleRange:{min:Math.min(...durations),max:Math.max(...durations),
             count:durations.length,until:new Date(samples.at(-1).time).toISOString()}})},

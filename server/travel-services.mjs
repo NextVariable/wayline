@@ -1,3 +1,4 @@
+import {routeShapes} from './route-shapes.mjs';
 import { createRoadForecast } from './amap-etd.mjs';
 import { chinaDeparture, plannedDeparture, routeAccess, routeEndpoint } from '../shared/route-input.mjs';
 import { createJourneySuppliers } from './journey-suppliers.mjs';
@@ -137,7 +138,7 @@ export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', am
           };
           [a,b]=await Promise.all([resolveCity(a),resolveCity(b)]);
         }
-        const params = new URLSearchParams({ key: amapKey, origin: `${a.lng.toFixed(6)},${a.lat.toFixed(6)}`, destination: `${b.lng.toFixed(6)},${b.lat.toFixed(6)}`, show_fields: 'cost,polyline', output: 'JSON' });
+        const params = new URLSearchParams({ key: amapKey, origin: `${a.lng.toFixed(6)},${a.lat.toFixed(6)}`, destination: `${b.lng.toFixed(6)},${b.lat.toFixed(6)}`, show_fields: mode==='driving'?'cost,polyline,tmcs':'cost,polyline', output: 'JSON' });
         if (a.poiId && (mode !== 'transit' || b.poiId)) params.set(mode === 'transit' ? 'originpoi' : 'origin_id',a.poiId);
         if (b.poiId && (mode !== 'transit' || a.poiId)) params.set(mode === 'transit' ? 'destinationpoi' : 'destination_id',b.poiId);
         if (mode === 'driving') params.set('strategy','32');
@@ -172,7 +173,8 @@ export function createTravelServices({ fetchImpl = fetch, tiandituToken = '', am
         const walkingDuration=mode==='walking'?duration:mode==='transit' && walkingParts.length>0 && walkingParts.every(v=>v!==null)?walkingParts.reduce((sum,v)=>sum+v,0):null;
         const buses=(path.segments || []).filter(segment=>segment.bus?.buslines?.length).length;
         const fare=numeric(path.cost?.transit_fee);
-        return { from:a.name, to:b.name, distance, duration, points, endpointAnchors:[a.anchor,b.anchor],
+        const alternatives=routeShapes(mode==='transit'?raw.route.transits:raw.route.paths,mode);
+        return { from:a.name, to:b.name, distance, duration, points, alternatives, endpointAnchors:[a.anchor,b.anchor],
           instructions: steps.map(step=>step.instruction || step.name).filter(v=>typeof v==='string' && v.trim()).slice(0,80),
           walkingDuration, transfers:mode==='transit'?(buses>0?Math.max(0,buses-1):null):0,
           cost:mode==='transit' && fare!==null?{amount:fare,currency:'CNY',basis:'per_person'}:null };

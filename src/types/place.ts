@@ -115,7 +115,7 @@ export interface PlannerResult {
   plans: TravelPlan[];
   decision?: TripDecision;
   departureWindows?: DepartureWindow[];
-  routeEvidence?: {scope?:"joint";mode?: "driving" | "walking" | "transit"; source: string; observedAt: number; timing?:RouteTiming; prediction?:RoadPrediction; legs: {from:string;to:string;duration:number;distance:number;points:{latitude:number;longitude:number}[];
+  routeEvidence?: {scope?:"joint";mode?: "driving" | "walking" | "transit"; source: string; observedAt: number; timing?:RouteTiming; prediction?:RoadPrediction; legs: {alternatives?:import("../lib/routeShapes").RouteShape[];from:string;to:string;duration:number;distance:number;points:{latitude:number;longitude:number}[];
     /** Timeline node ids the leg connects (joint plans only), used to highlight it from the timeline. */
     fromNode?:string;toNode?:string}[]};
 }

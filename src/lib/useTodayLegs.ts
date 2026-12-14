@@ -87,7 +87,7 @@ export async function fetchRoute(places:[Place,Place], mode:TravelMode, departur
     if (evidence?.mode !== routeProviderMode(mode) || evidence.legs.length !== 1) return null;
     const [leg] = evidence.legs;
     if (leg.points.length < 2 || (leg.distance > 0 && leg.duration === 0)) return null;
-    return { mode, minutes: routeMinutes(leg.duration), source: "amap", points: leg.points, observedAt: evidence.observedAt, timing: evidence.timing, prediction: evidence.prediction };
+    return { mode, minutes: routeMinutes(leg.duration), source: "amap", ...(leg.alternatives?.length ? {alternatives:leg.alternatives}:{}), points: leg.points, observedAt: evidence.observedAt, timing: evidence.timing, prediction: evidence.prediction };
   } catch {
     return null;
   }

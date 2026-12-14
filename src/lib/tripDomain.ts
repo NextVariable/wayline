@@ -20,6 +20,12 @@ export type RouteEvidence = LegOption & {
   timing?: RouteTiming;
   prediction?: RoadPrediction;
   previousMinutes?: number;
+  alternatives?:import("./routeShapes").RouteShape[];
+  choice?:number;
+  shapeState?:"reference"|"missing"|"loading"|"failed";
+  shapeAt?:number;
+  shapeDeparture?:string;
+  referenceKey?:string;
   refreshFailed?: boolean;
 };
 export interface TravelConstraint {
