@@ -72,21 +72,24 @@ export function routeStrokes(routes: MapRoute[], focused?: string | null): MapSt
 }
 
 const trafficColors = { "畅通":"#07816e", "缓行":"#d48a13", "拥堵":"#de5041", "严重拥堵":"#a32845" };
-export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number) {
+export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number, direction?:"A"|"B") {
   const active = stroke.focus === "active", quiet = stroke.focus === "quiet";
   const walk = stroke.kind === "walk", link = stroke.kind === "relation";
   const alt=stroke.focus==="alternative", past=stroke.focus==="past";
   const width=zoom<10?6:zoom<13?9:12;
+  const road = direction==="B" ? (dark?"#ff935c":"#de4920") : (dark?"#5ac9ff":"#1064db");
   const pigment = stroke.traffic ? trafficColors[stroke.traffic] : walk ? dark?"#b5dcff":"#275296" :
     stroke.kind==="transit" ? dark?"#49caff":"#006bdf" : dark?"#659fff":"#1355ed";
   return {
-    strokeColor: alt ? dark?"#a8c8ff":"#799dde" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
-    strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?width:5,
+    strokeColor: direction && !stroke.traffic && !link && !walk && active ? road :
+      direction && alt ? dark?"#8293a8":"#8799af" : alt ? dark?"#a8c8ff":"#799dde" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
+    strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?direction?Math.max(6, Math.min(11, 8+(zoom-12)*1.25)):width:5,
     lineJoin:"round",lineCap:"round",
-    isOutline:!past,borderWeight:active&&!link?2:1,outlineColor:dark?"#0e1b35":"#fff",
+    isOutline:!past,borderWeight:active&&!link?direction?1.6:2:1,outlineColor:direction && active && !link && !walk ?
+      dark?"#102237":direction==="A"?"#083889":"#a03512":dark?"#0e1b35":"#fff",
     strokeStyle: link || walk ? "dashed":"solid",
     strokeDasharray: link?[6,8]:[2,5],
-    showDir: !walk && !link && active && zoom>=11,
+    showDir: !direction && !walk && !link && active && zoom>=11,
     strokeOpacity:past ? .28 : quiet ? .5 : alt ? .9 : active ? 1 : link ? .8 : .92,
     zIndex:stroke.traffic?92:active?90:alt?82:link?55:70,
     bubble: true,
@@ -94,13 +97,13 @@ export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number) {
 }
 
 /** Keep geometry across zoom, selection, panel changes and theme switches. */
-export function createRouteScene(map:AMapInstance, sdk:AMapSdk) {
+export function createRouteScene(map:AMapInstance, sdk:AMapSdk, direction?:"A"|"B") {
   type StrokeLayer = { shape: InstanceType<AMapSdk["Polyline"]>; stroke: MapStroke; paint: string };
   const layers = new Map<string, StrokeLayer>();
   let dark = false;
   let select:MapRoute["selectOption"];
   function paint(layer: StrokeLayer, zoom:number) {
-    const style = strokePaint(layer.stroke,dark,zoom);
+    const style = strokePaint(layer.stroke,dark,zoom,direction);
     const key = JSON.stringify(style);
     if (key !== layer.paint) {
       layer.shape.setOptions(style);
@@ -135,7 +138,7 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk) {
           continue;
         }
         if (old) removed.push(old.shape);
-        const style = strokePaint(stroke,dark,zoom);
+        const style = strokePaint(stroke,dark,zoom,direction);
         const shape = new sdk.Polyline({ path: stroke.path,...style });
         if(stroke.option!==undefined){
           const index=stroke.option;
@@ -182,9 +185,9 @@ export function pinGlyph(kind:keyof typeof glyphs) {
   return '<svg aria-hidden="true" width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+glyphs[kind]+'"/></svg>';
 }
 
-export type PinAnchor = { x:number; y:number; priority:number; labelWidth:number };
+export type PinAnchor = { x:number; y:number; priority:number; labelWidth:number; shift?:number };
 type Placement = "right" | "left" | "above" | "below" | "icon" | "dot" | "stack";
-export function arrangePins(pins: PinAnchor[], bounds: {left:number; top:number; right:number; bottom:number}, overview:boolean) {
+export function arrangePins(pins: PinAnchor[], bounds: {left:number; top:number; right:number; bottom:number}, overview:boolean, vertical=false) {
   const result = new Map<PinAnchor,Placement>();
   const occupied: {x:number;y:number;w:number;h:number}[]=[];
   const ordered = pins.slice().sort((a,b)=>b.priority-a.priority);
@@ -197,11 +200,18 @@ export function arrangePins(pins: PinAnchor[], bounds: {left:number; top:number;
   }
   for (const p of ordered) {
     if (result.get(p)!=="icon" || (overview && p.priority<3)) continue;
-    const w = p.labelWidth/2,h=15;
-    for (const [side,dx,dy] of [["right",w+21,0],["left",-w-21,0],["above",0,-36],["below",0,36]] as const) {
-      const x=p.x+dx,y=p.y+dy;
+    const w = p.labelWidth/2,h=16;
+    const sides=[["right",w+21,0],["left",-w-21,0]] as const;
+    const ends=vertical && p.priority===4
+      ? [["below",0,42],["above",0,-42]] as const
+      : [["above",0,-40],["below",0,40]] as const;
+    for (const [side,dx,dy] of vertical?[...ends,...sides]:[...sides,...ends]) {
+      const x=vertical && !dx ? Math.max(bounds.left+w,Math.min(bounds.right-w,p.x)) : p.x+dx;
+      const y=p.y+dy;
+      if(vertical && !dx && Math.abs(x-p.x)>w-12)continue;
       if (x-w<bounds.left || x+w>bounds.right || y-h<bounds.top || y+h>bounds.bottom) continue;
       if (occupied.some(box=>Math.abs(x-box.x)<w+box.w+2 && Math.abs(y-box.y)<h+box.h+2)) continue;
+      if(vertical && !dx)p.shift=x-p.x;
       result.set(p,side);
       occupied.push({x,y,w,h});
       break;

@@ -37,7 +37,7 @@ interface FootprintMap {
 
 export type CameraMemory = Map<string,{lng:number; lat:number; zoom:number}>;
 export function MapView({
-  takeover, pendingMode, historyView, cameraMemory, cameraKey, cameraContext, frameCity,
+  direction, takeover, pendingMode, historyView, cameraMemory, cameraKey, cameraContext, frameCity,
   city,
   places,
   selectedPlace,
@@ -65,6 +65,7 @@ export function MapView({
   demo = false,
   showMiniMap = true,
 }: {
+  direction?:"A"|"B";
   takeover?:number; pendingMode?:MapRoute["travelMode"]; historyView?:boolean; frameCity?:string; cameraMemory?:CameraMemory; cameraKey?:string; cameraContext?:string;
   city: City;
   places: Place[];
@@ -138,8 +139,9 @@ export function MapView({
   onSelectPlaceRef.current = onSelectPlace;
 
   const amapKey = (import.meta.env.VITE_AMAP_KEY as string) || "";
-  const mapStyle =
-    mode === "business" ? "amap://styles/dark" : "amap://styles/fresh";
+  const mapStyle = direction && localExample
+    ? "amap://styles/" + (direction==="A" ? mode==="business"?"darkblue":"normal" : mode==="business"?"dark":"macaron")
+    : mode === "business" ? "amap://styles/dark" : "amap://styles/fresh";
 
   const appliedStyle = useRef("");
   const mapOptions = useRef({ city, mapStyle });
@@ -432,18 +434,19 @@ export function MapView({
         if (x < -20 || y < -20 || x > width+20 || y > height+20) {
           button.dataset.side="icon";continue;
         }
-        visible.push({x,y,button,priority:m.__priority??0,labelWidth:Math.min(166,p.name.length*14+42)});
+        visible.push({x,y,button,priority:m.__priority??0,labelWidth:Math.max(32,(button.querySelector<HTMLElement>(".atlas-caption")?.offsetWidth || 0)+4)});
       }
-      const layout = arrangePins(visible,{left:Math.max(6,inset.left-30),top:width<=700 && focused?144:Math.max(10,inset.top-38),
-        right:width-Math.max(8,inset.right-25),bottom:height-Math.max(8,inset.bottom-28)},map.getZoom()<11);
+      const layout = arrangePins(visible,{left:Math.max(6,inset.left-30),top:width<=700 && focused && !direction?144:Math.max(10,inset.top-38),
+        right:width-Math.max(8,inset.right-25),bottom:height-Math.max(8,inset.bottom-28)},map.getZoom()<11, Boolean(direction));
       for (const item of visible) {
         const side=layout.get(item);
+        if(direction)item.button.style.setProperty("--caption-shift",(item.shift??0)+"px");
         if (side && item.button.dataset.side!==side) item.button.dataset.side=side;
       }
     };
     const settle=()=>{if(!pending) pending=requestAnimationFrame(layout);};
     settle();
-    const events=["moveend","zoomend","rotateend","pitchend","resize"];
+    const events=["mapmove","zoomchange","moveend","zoomend","rotateend","pitchend","resize"];
     events.forEach(event=>map.on(event,settle));
     window.addEventListener("wayline:sheet-settled",settle);
     return ()=>{
@@ -451,7 +454,7 @@ export function MapView({
       events.forEach(event=>map.off(event,settle));
       window.removeEventListener("wayline:sheet-settled",settle);
     };
-  }, [places, selectedPlace, mapReady, routePlaces, nextPlaceId, todayRoutes, todayFocus]);
+  }, [places, selectedPlace, mapReady, routePlaces, nextPlaceId, todayRoutes, todayFocus, direction]);
 
   const previousFocus = useRef<{
     nonce: number;
@@ -573,10 +576,10 @@ export function MapView({
   useEffect(()=>{
     const map = mapRef.current, sdk = amapRef.current;
     if (!mapReady || !map || !sdk) return;
-    const current = createRouteScene(map,sdk);
+    const current = createRouteScene(map,sdk,direction);
     scene.current=current;
     return ()=>{current.destroy();scene.current=null;};
-  },[mapReady]);
+  },[mapReady,direction]);
   useEffect(()=>{
     routeLineRef.current=scene.current?.update(strokes,mode==="business",focusRoute?.selectOption) ?? null;
   },[strokes,mode,mapReady,focusRoute?.selectOption]);
@@ -585,8 +588,9 @@ export function MapView({
   const activeArea = useMemo(()=>{
     if(!focusRoute?.endpoints)return activeBounds(strokes);
     const path=focusRoute.endpoints.map<[number,number]>(p=>[p.lng,p.lat]);
-    return activeBounds([...strokes,{id:"bounds",kind:"relation",path,focus:"active"}]);
-  },[strokes,focusRoute]);
+    const fitted=direction ? strokes.map(s=>s.focus==="alternative"?{...s,focus:"active" as const}:s):strokes;
+    return activeBounds([...fitted,{id:"bounds",kind:"relation",path,focus:"active"}]);
+  },[strokes,focusRoute,direction]);
   const useDetailPadding = !todayRoutes;
   useEffect(() => {
     const map = mapRef.current, AMap = amapRef.current;
@@ -596,15 +600,15 @@ export function MapView({
     const fit = () => {
       if (manualCamera.current === cameraCommand) return;
       const p = mapPadding(useDetailPadding);
-      const inset=matchMedia("(max-width:700px)").matches ? 9 : 55;
+      const inset=direction ? 0 : matchMedia("(max-width:700px)").matches ? 9 : 55;
       p.left+=inset;p.right+=inset;
-      if(inset>9){p.top+=50;p.bottom+=70;}else{p.top+=42;p.bottom+=10;}
+      if(inset>9){p.top+=50;p.bottom+=70;}else if(inset){p.top+=42;p.bottom+=10;}
       map.__smoothZoom?.stop();
       map.setFitView(corners, window.matchMedia("(prefers-reduced-motion: reduce)").matches, [p.top,p.bottom,p.left,p.right],17);
     };
     fit();
     return onMapResize(fit,map);
-  }, [activeArea, useDetailPadding, mapReady, cameraCommand, manualCamera]);
+  }, [direction, activeArea, useDetailPadding, mapReady, cameraCommand, manualCamera]);
 
   const routeBoundsKey = JSON.stringify([
     roadPoints?.map(leg=>[leg[0],leg.at(-1)]),routePlaces
@@ -920,7 +924,7 @@ export function MapView({
 
       {mapReady && mapRef.current && focusRoute && selectedShape &&
         <RouteCallouts map={mapRef.current} route={focusRoute}/>}
-      {mapReady && (baseMapStatus==="ready" || baseMapStatus==="partial") && keyText &&
+      {!direction && mapReady && (baseMapStatus==="ready" || baseMapStatus==="partial") && keyText &&
         <span className="atlas-key" data-attached={!!selectedShape} data-relation={hasLinks}>{keyText}</span>}
       {showMiniMap && !demo && mapReady && amapRef.current && <ChinaMiniMap mainMapCenter={viewport.center} mainMapBounds={viewport.bounds} onJumpToLocation={jumpTo} amap={amapRef.current} appearance={mode}/>}
 

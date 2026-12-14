@@ -125,6 +125,7 @@ import type {
   SystemLayer,
 } from "./types/place";
 
+const Passage = import.meta.env.MODE === "candidate" ? lazy(()=>import("./experience/Passage")) : null;
 const MapView = lazy(() =>
   import("./components/MapView").then((m) => ({ default: m.MapView })),
 );
@@ -728,15 +729,19 @@ export default function App() {
       now:clockNow,
     };
   }, [demoActive,demoNow,clockNow,googleCalendar.status,googleCalendar.error,mailbox]);
-  const referenceData=useReferences(demoActive);
+  // Only the loopback synthetic candidate can open the two renderings of this leg.
+  const direction=localExample && demoActive && Passage && new URLSearchParams(location.search).get("route");
+  const passage=useMemo(()=>(direction==="A" || direction==="B") && legPairs(workspaceEvents,effectiveTodayKey,eventDay).find(isDemoCongestionLeg),
+    [direction,workspaceEvents,effectiveTodayKey]);
+  const referenceData=useReferences(demoActive && !passage);
   const [todayVariant,setTodayVariant]=useState({owner:"",id:"",mode:"",index:0});
   useEffect(()=>{
-    if(!demoActive)return;
+    if(!demoActive || passage)return;
     for(const pair of pairs){
       const entry=referenceModes(pair,demoTodayLegs[pair.id]??{},referenceData)[choices[pair.id]];
       if(entry?.referenceKey && entry.shapeState==="loading")loadReference(entry.referenceKey);
     }
-  },[pairs,choices,demoTodayLegs,demoActive,referenceData]);
+  },[pairs,choices,demoTodayLegs,demoActive,referenceData,passage]);
   const todaySegments = useMemo<TodaySegment[]>(() => pairs.map(pair => {
     const mode = choices[pair.id];
     const all=todayLegResults[pair.id]??{};
@@ -833,6 +838,23 @@ export default function App() {
   const selectedModel = selectedBusinessTrip && model.tripModels.get(selectedBusinessTrip.id);
   const selectedPlan = selectedBusinessTrip && bookingPlan.get(selectedBusinessTrip.id);
   const [tripCommuteAssessment, setTripCommuteAssessment] = useState<{owner:string; tripId:string; commute:CopilotCommuteInput}>();
+  // Reuse only already-loaded example readings for tomorrow. Never add this local
+  // answer supplement to the request context or perform a new supplier request.
+  const checkoutReadings=useMemo(()=>{
+    if(!demoActive)return [];
+    const next=legPairs(workspaceEvents,demoDay(1,demoNow),eventDay);
+    return next.filter(p=>/退房/.test(p.from.event.title)).flatMap(pair=>{
+      const mode=choices[pair.id]??preferences[placePairKey(pair)]??pair.defaultMode;
+      const results=referenceModes(pair,demoLegResults([pair],demoNow)[pair.id],referenceData);
+      const result=results[mode];
+      if(result?.shapeState!=="reference")return [];
+      const {verdict}=assessCommute(pair,[result],mode,freshness,{
+        bufferOverride:bufferOverrides[placePairKey(pair)],
+        accessOverride:mode==="driving"||mode==="selfDrive"?roadAccessMinutes[mode]:undefined
+      });
+      return [copilotCommute(pair,verdict,result)];
+    });
+  },[demoActive,workspaceEvents,demoNow,choices,preferences,referenceData,freshness,bufferOverrides,roadAccessMinutes]);
   const copilotContext = useMemo(() => {
     const tomorrow = demoActive ? demoDay(1, demoNow) : localDateKey(new Date(clockNow + 86_400_000).toISOString());
     const days = new Set([effectiveTodayKey, tomorrow]);
@@ -840,7 +862,7 @@ export default function App() {
     const tripPairs = activeOverlay === "business-trips" ? selectedModel?.segments.flatMap(segment => segment.kind === "commute" ? [segment.pair] : []) ?? [] : [];
     const selectedEventIds = new Set(tripPairs.flatMap(pair => [pair.from.event.id,pair.to.event.id]));
     const events = workspaceEvents
-      .filter(event => selectedEventIds.has(event.id) || days.has(demoActive ? eventDay(event) : localDateKey(event.start)))
+      .filter(event => !event.google?.deletedAt && (selectedEventIds.has(event.id) || days.has(demoActive ? eventDay(event) : localDateKey(event.start))))
       .map(event => ({
         id: event.id,
         title: event.title,
@@ -1842,6 +1864,10 @@ export default function App() {
     showPlaces();
   };
 
+  if(Passage && passage && (direction==="A" || direction==="B"))return <Suspense fallback="正在打开路线…">
+    <Passage direction={direction} pair={passage} city={allCities.find(c=>c.name===passage.from.place.city)??city}/>
+  </Suspense>;
+
   return (
     <main
       ref={workspaceRef}
@@ -2677,7 +2703,7 @@ export default function App() {
           if (!open && (compactLayout || unifiedWorkspace)) requestAnimationFrame(() => mobileAssistant.current?.focus());
         }}
         status={copilotStatus}
-        context={copilotContext}
+        context={copilotContext} supplement={checkoutReadings} day={displayedDay} now={nowAt}
         owner={activeUser.id}
         demo={demoActive}
         seed={copilotSeed}

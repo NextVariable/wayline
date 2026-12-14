@@ -564,6 +564,35 @@
   font-variant-numeric: tabular-nums;
 }
 .workspace-v2.v2-task .quick-schedule-form > .primary-action { margin-top: 16px; min-height: 44px; }
+@media(max-width:700px) and (max-height:815px){
+  .workspace-v2.v2-task > .schedule-assistant-panel:has(.quick-schedule-form) > .panel-heading{
+    margin-bottom:0;padding-bottom:0;
+  }
+  .workspace-v2.v2-task .quick-schedule-form .smart-options-body {gap:5px;padding-block:0}
+  .workspace-v2.v2-task .quick-schedule-form .smart-options-body .form-grid {row-gap:5px}
+  .workspace-v2.v2-task .quick-schedule-form .smart-options-body fieldset {margin-bottom:0}
+  .workspace-v2.v2-task .quick-schedule-form .smart-options-body p {margin-block:0}
+  .workspace-v2.v2-task .quick-schedule-form .smart-options-body legend {margin-bottom:3px}
+  .workspace-v2.v2-task .quick-schedule-form .smart-options {padding-top:0}
+  .workspace-v2.v2-task .quick-schedule-form .smart-options summary {padding-block:5px;min-height:36px}
+}
+@media(max-width:700px){
+  .workspace-v2.v2-task > .schedule-assistant-panel:has(.quick-schedule-form) {
+    padding-block: 4px 10px;
+    scroll-padding-block: 16px 68px;
+  }
+  .workspace-v2.v2-task .v2-create-actions {margin-block:0 8px;padding-block:0}
+  .workspace-v2.v2-task .quick-schedule-form {row-gap:10px}
+  .workspace-v2.v2-task .quick-schedule-form > .primary-action {
+    position:sticky;bottom:0;z-index:2;margin-top:4px;opacity:1;
+    box-shadow:0 6px 0 6px var(--surface);
+  }
+  .workspace-v2.v2-task .quick-schedule-form > .primary-action:disabled {
+    color:var(--text-secondary);background:var(--surface);
+    border:1px solid var(--line);
+  }
+}
+
 .workspace-v2.v2-task .schedule-intro > .icon-button,
 .workspace-v2.v2-task .account-panel > .panel-heading > .icon-button { min-width: 44px; min-height: 44px; }
 .workspace-v2.v2-task .schedule-sources :is(.calendar-import-panel,.gmail-rail-orders) { margin-bottom: 20px; }

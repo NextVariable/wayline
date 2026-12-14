@@ -11,7 +11,7 @@
 .map-callout[aria-pressed=true] {opacity:1;pointer-events:none;color:white;--callout:#112238;cursor:default}
 .map-callout[aria-pressed=true] span {box-shadow:0 0 0 1.5px white;padding:11px 14px}
 .map-callout[aria-pressed=true] b {font-size:21px}
-.map-callout::after {content:"";position:absolute;bottom:1px;left:calc(50% - 5px);width:10px;height:10px;transform:rotate(45deg);background:var(--callout)}
+.map-callout::after {content:"";position:absolute;bottom:1px;left:calc(var(--pointer,50%) - 5px);width:10px;height:10px;transform:rotate(45deg);background:var(--callout)}
 .map-callout[data-side=below]::after{top:1px;bottom:auto}
 .map-callout:not(:disabled):is(:hover,:focus-visible){--callout:var(--selection);cursor:pointer}
 .atlas-key[data-attached=true] {font-size:12px;border-radius:12px;padding:6px 10px}

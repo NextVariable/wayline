@@ -125,7 +125,7 @@
   left: 43px;
   transform: translateY(-50%);
   width: max-content;
-  max-width: 162px;
+  max-width: min(236px, 64vw);
   padding: 4px 8px;
   border-radius: 9px;
   overflow: hidden;
