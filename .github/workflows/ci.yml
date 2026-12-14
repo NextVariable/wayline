@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'feat/uiux-v2', 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
+    branches: [main, 'feat/uiux-v2', 'feat/wayline-v3-frontend', 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -45,11 +45,20 @@ jobs:
         run: node scripts/wayline-backup-drill.mjs
       - run: npm test
       - run: npm run build
-      - name: Verify the public static build
-        if: github.ref_name == 'release/wayline-preview' || github.ref_name == 'feat/uiux-v2'
+      - name: Verify TypeScript
+        run: node_modules/.bin/tsc --noEmit
+      - name: Public artifacts and edge isolation
         run: |
           npm run build:public
           node --test deploy/cloudflare-preview/amap-edge.test.mjs
+      - name: Desktop and touch journeys without supplier credentials
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          node_modules/.bin/vite preview --port 4173 --strictPort --host 127.0.0.1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null' EXIT
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4173/ >/dev/null
+          WAYLINE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright" node tests/browser/offline-journey.cjs
       - name: Check isolated release process
         run: |
           PORT=18949 HOST=127.0.0.1 node server/index.mjs > "$RUNNER_TEMP/wayline-preflight.log" 2>&1 &
