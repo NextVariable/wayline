@@ -23,7 +23,7 @@ export function traceSelection(map:AMapInstance,scene:ReturnType<typeof createRo
   }
   const start=performance.now();
   function advance(now:number){
-    const progress=Math.max(0,(now-start)/420);
+    const progress=Math.max(0,(now-start)/360);
     if(progress>=1)return cancel();
     const limit=total*(1-(1-progress)**2);
     for(const span of spans){

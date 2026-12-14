@@ -143,7 +143,7 @@ export function RouteLeg({
           {route?.alternatives && route.alternatives.length>1 && onAlternative && <div className="route-variants" role="group" aria-label="备选路线">
             {route.alternatives.map((opt,i)=><button key={i} type="button" aria-pressed={(route.choice??0)===i} onClick={()=>onAlternative(i)}>
               <span>路线 {i+1}</span><b>{(opt.distance/1000).toFixed(1)} 公里</b>
-              <small>{synthetic && i===0 ? "示例 "+minutes : "约 "+Math.ceil(opt.duration/60)} 分</small>
+              <small>{route.exampleMinutes!=null && i===0 ? "示例 "+route.exampleMinutes : "约 "+Math.ceil(opt.duration/60)} 分</small>
             </button>)}
           </div>}
           {plan && (

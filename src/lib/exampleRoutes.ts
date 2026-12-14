@@ -44,6 +44,7 @@ export function withReference(base:RouteEvidence,from:Place,to:Place,data:Record
   if(!key || !result || typeof result==="string")return {...base,referenceKey:key,shapeState:result==="failed"?"failed":key && localExample?"loading":"missing"};
   const selected=result.alternatives[choice]??result.alternatives[0];
   return {...base,referenceKey:key,shapeState:"reference",shapeAt:result.observedAt,shapeDeparture:result.departure,
+    exampleMinutes:base.source==="synthetic"?base.minutes:undefined,
     alternatives:result.alternatives,choice,minutes:base.source==="synthetic" && !choice?base.minutes:Math.ceil(selected.duration/60),
     ...(choice?{source:"estimate",previousMinutes:undefined}:{}),
     points:selected.segments.flatMap(s=>s.path.map(([longitude,latitude])=>({latitude,longitude})))};

@@ -20,7 +20,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
     const nodes=Array.from(el.querySelectorAll<HTMLButtonElement>(".map-callout"));
     // Sample only for label collision checks, never to generate geometry.
     const main=alternatives[choice]?.segments.flatMap(s=>s.path)??[];
-    const guard=main.filter((_,i)=>i%Math.max(1,Math.floor(main.length/100))===0);
+    const guard=main.filter((_,i)=>i%Math.max(1,Math.floor(main.length/64))===0);
     const samples=alternatives.map(shape=>{
       const path=shape.segments.flatMap(s=>s.path);
       return fractions.map(f=>path[Math.floor(f*path.length)]);
@@ -79,13 +79,14 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
   return <div ref={host} className="route-annotations">
     {alternatives.map((shape,i)=>({shape,i})).sort((a,b)=>Number(b.i===choice)-Number(a.i===choice)).map(({shape,i})=>{
       const selected=choice===i;
-      const duration=selected?route.minutes:Math.ceil(shape.duration/60);
+      const simulated=i===0 && route.exampleMinutes!=null;
+      const duration=simulated?route.exampleMinutes:selected?route.minutes:Math.ceil(shape.duration/60);
       const km=(shape.distance/1000).toFixed(1);
       if(!selected && !route.selectOption)return null;
       return <button type="button" key={route.id+travelMode+i} data-choice={i} aria-pressed={selected}
         disabled={selected} className="map-callout" aria-label={modeName(travelMode)+"路线 "+(i+1)+" · "+duration+" 分钟 · "+km+" 公里"}
         onClick={()=>route.selectOption?.(i)}>
-        <span><Icon size={selected?18:14}/>{selected && (travelMode==="driving"||travelMode==="selfDrive") && <small>车程</small>}<b>{duration}</b> 分{selected && <small>{km} km</small>}{!selected && <small>路线 {i+1}</small>}</span>
+        <span><Icon size={selected?18:14}/>{selected && (travelMode==="driving"||travelMode==="selfDrive") && <small>车程</small>}<b>{duration}</b> 分{selected && <small>{km} km</small>}{!selected && <small>{simulated?"示例":"路线 "+(i+1)}</small>}</span>
       </button>;
     })}
   </div>;

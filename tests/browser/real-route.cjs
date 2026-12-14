@@ -64,6 +64,7 @@ const assert=require('node:assert/strict');
   await snap('from-map');
   assert.equal(await leg.locator('.route-variants button').nth(1).getAttribute('aria-pressed'),'true');
   verify(drive,await paths(true),1);
+  assert.match(await leg.locator('.route-variants button').first().innerText(),/示例 28 分/);
   await leg.locator('.route-variants button').first().click();
   await snap('from-panel');
   verify(drive,await paths(true));

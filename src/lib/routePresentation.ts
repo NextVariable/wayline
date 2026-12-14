@@ -12,5 +12,6 @@ export function presentRoute(pair:TodayLegPair,result:LegResult,travelMode:Trave
     source:eligible && result.source==="amap"?"amap":result.source==="synthetic"?"synthetic":"estimate",
     segments:eligible ? shape?.segments:undefined,traffic:eligible && traffic?shape?.traffic:undefined,
     shapeState:result.shapeState,distance:shape?.distance,minutes:pair.crossCity?undefined:result.minutes,
+    exampleMinutes:demo?result.exampleMinutes:undefined,
     alternatives:eligible?result.alternatives:undefined,choice:result.choice,shapeAt:result.shapeAt};
 }

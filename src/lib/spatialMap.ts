@@ -14,6 +14,8 @@ export interface MapRoute {
   intercity?:boolean;
   travelMode?: TravelMode;
   alternatives?:import("./routeShapes").RouteShape[];
+  /** Display only: the first demo option can use a simulated duration. */
+  exampleMinutes?:number;
   choice?:number;
   shapeState?:string;
   shapeAt?:number;
