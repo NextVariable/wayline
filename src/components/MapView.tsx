@@ -109,6 +109,12 @@ export function MapView({
   const [baseMapRetry, setBaseMapRetry] = useState(0);
   const [viewport,setViewport]=useState<MapViewport>({center:{lat:city.lat,lng:city.lng}});
   const [mapRetry, setMapRetry] = useState(0);
+  // Only the two loopback route candidates can opt into this published day style.
+  const dayStyle = import.meta.env.MODE === "candidate" && localExample && direction
+    ? import.meta.env.WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE
+    : undefined;
+  const customDay = mode === "young" && typeof dayStyle === "string" &&
+    /^[a-f0-9]{32}$/i.test(dayStyle) && new URLSearchParams(location.search).get("basemap") !== "stock";
   const jumpTo=useCallback((lat:number,lng:number)=>{
     const map=mapRef.current;
     if(map){map.__smoothZoom?.stop();map.setZoomAndCenter(10,wgsToGcj(lng,lat));}
@@ -120,7 +126,8 @@ export function MapView({
       const level = map.getZoom()<11 ? 0 : map.getZoom()<15 ? 1 : 2;
       if (!isPublicPreview && detail!==level) {
         detail=level;
-        map.setFeatures?.(["bg","road","building","point"].slice(0,2+level));
+        // The review style keeps geographic labels at route scale and filters icons in GeoHUB.
+        map.setFeatures?.(["bg","road","building","point"].slice(0, customDay ? 4 : 2 + level));
       }
       map.getContainer().dataset.mapScale = map.getZoom() < 11 ? "overview" : "local";
       if (!showMiniMap || demo) return;
@@ -132,16 +139,17 @@ export function MapView({
     const container=map.getContainer();
     const stop=installMapLongPress(container,p=>{const r=container.getBoundingClientRect(),c=map.containerToLngLat([p.x-r.left,p.y-r.top]);map.__smoothZoom?.stop();map.setZoomAndCenter(Math.max(10,Math.min(18,map.getZoom()+2)),c);});
     return ()=>{map.off('moveend',report);map.off('zoomend',report);stop();};
-  },[mapReady,showMiniMap,demo]);
+  },[mapReady,showMiniMap,demo,customDay]);
 
   // ── 稳定化回调引用，避免每次渲染触发 effect ──
   const onSelectPlaceRef = useRef(onSelectPlace);
   onSelectPlaceRef.current = onSelectPlace;
 
   const amapKey = (import.meta.env.VITE_AMAP_KEY as string) || "";
-  const mapStyle = direction && localExample
+  const builtinStyle = direction && localExample
     ? "amap://styles/" + (direction==="A" ? mode==="business"?"darkblue":"normal" : mode==="business"?"dark":"macaron")
     : mode === "business" ? "amap://styles/dark" : "amap://styles/fresh";
+  const mapStyle = customDay ? "amap://styles/" + dayStyle : builtinStyle;
 
   const appliedStyle = useRef("");
   const mapOptions = useRef({ city, mapStyle });
