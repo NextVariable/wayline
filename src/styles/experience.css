@@ -418,6 +418,12 @@
 .theme-business .v2-date-input input { color-scheme: dark; }
 .workspace-v2.v2-content, .workspace-v2.v2-task { background: var(--work-surface); }
 .workspace-v2 > .workspace-map[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
+.workspace.workspace-v2:is(.v2-content,.v2-task) > .workspace-panel {
+  max-height: none;
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
 .workspace-v2:is(.v2-content,.v2-task) > .workspace-panel {
   inset: var(--workbar) 0 var(--v2-bottom) !important;
   width: 100% !important;

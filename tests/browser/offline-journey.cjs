@@ -37,6 +37,12 @@ const assert=require('node:assert/strict');
       await nav('行程').click();
       await page.locator('.business-trip-list .business-trip-row').first().waitFor();
       await screen('trips');
+      if(width<700){
+        const view=await page.locator('.business-trips-panel').boundingBox();
+        assert.ok(view.height>=700,'trip list must fill the space between navigation bars');
+        const last=await page.locator('.business-trip-list time').last().boundingBox();
+        assert.ok(last.y+last.height<=view.y+view.height,'second day visible in the example');
+      }
       await openSearch.click();
       assert.equal(await nav('行程').getAttribute('aria-current'),'page');
       await button('关闭搜索').click();

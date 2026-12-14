@@ -4129,8 +4129,8 @@ select:not([multiple]):not([size]) {
 .business-trip-day header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .business-trip-day h2 { color: var(--text-secondary); font-size: var(--font-secondary); }
 @media (max-width: 700px) {
-  .workspace.overlay-business-trips > .business-trips-panel { max-height: 52dvh; }
-  .workspace.overlay-business-trips > .business-trips-panel:has(.business-trip-home [aria-expanded="true"]) { max-height: min(68dvh, calc(100dvh - 100px)); }
+  .workspace.overlay-business-trips:not(.workspace-v2) > .business-trips-panel { max-height: 52dvh; }
+  .workspace.overlay-business-trips:not(.workspace-v2) > .business-trips-panel:has(.business-trip-home [aria-expanded="true"]) { max-height: min(68dvh, calc(100dvh - 100px)); }
   .overlay-business-trips:has(.business-trip-event) .whereto-pin.is-route:not(.is-selected) .pin-label { visibility: hidden; }
 }
 
