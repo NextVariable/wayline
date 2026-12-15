@@ -95,15 +95,32 @@ const assert=require('node:assert/strict');
       await button('描述安排').click();
       await page.getByLabel('直接描述你的安排').fill('12月6日14:00在长江商学院上海校区与团队讨论合作，15:00结束');
       await button('解析安排').click();
+      // An unambiguous single event enters the shared editor directly.
+      for(const [field,expected] of [['date','2026-12-06'],['time','14:00'],['end-time','15:00']]){
+        assert.equal(await page.locator('#schedule-'+field).inputValue(),expected);
+      }
+      assert.doesNotMatch(await page.locator('#schedule-content').inputValue(),/结束/);
+      await page.getByText('当前地点：长江商学院上海校区',{exact:true}).waitFor();
+      await page.locator('#schedule-content').fill('团队合作确认');
+      await screen('intake-resolved');
+      await button('保存安排').click();
+      await page.getByText('团队合作确认',{exact:true}).first().waitFor();
+      await nav('今天').click();
+
+      // Keep the manual correction journey for genuinely incomplete input.
+      await button('添加安排').click();
+      await button('描述安排').click();
+      await page.getByLabel('直接描述你的安排').fill('12月6日团队内部复盘');
+      await button('解析安排').click();
       await page.locator('.intake-preview').waitFor();
       const preview = page.locator('.intake-preview');
-      await preview.getByRole('textbox',{name:'第 1 条安排名称'}).fill('团队合作确认');
+      await preview.getByRole('textbox',{name:'第 1 条安排名称'}).fill('内部复盘确认');
       await preview.locator('input[type=time]').nth(0).fill('14:00');
       await preview.locator('input[type=time]').nth(1).fill('15:00');
       await preview.locator('select').selectOption({label:'长江商学院上海校区 · 上海'});
       await screen('intake');
       await button('确认保存 1 条').click();
-      await page.getByText('团队合作确认',{exact:true}).first().waitFor();
+      await page.getByText('内部复盘确认',{exact:true}).first().waitFor();
       await nav('今天').click();
 
       assert.deepEqual(unexpected,[]);
