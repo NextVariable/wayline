@@ -35,6 +35,7 @@ export function mapPadding(detail: boolean) {
     const r=routePanel.getBoundingClientRect();
     const left=routePanel.closest("[data-direction=A]");
     if(mobile)return {top:121,bottom:Math.min(innerHeight-215,innerHeight-r.top+60),left:36,right:36};
+    if(left && innerWidth<=970)return {top:128,bottom:92,left:r.right+42,right:62};
     return left ? {top:133,bottom:99,left:r.right+80,right:108}
       : {top:147,bottom:innerHeight-r.top+109,left:124,right:124};
   }

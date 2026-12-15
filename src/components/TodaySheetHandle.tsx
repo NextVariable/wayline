@@ -106,6 +106,20 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
     if (!panel) return;
     const resize = () => { if (!drag.current && !draggingContent.current) settle(target.current, true); };
     const openDecision=()=>{if(panel.closest(".decision")&&target.current!=="half")settle("half");};
+    const showLeg = (event: Event) => {
+      if (!mobile || !panel.closest(".trip-detail-workspace")) return;
+      const row = Array.from(panel.querySelectorAll<HTMLElement>("[data-trip-segment]"))
+        .find(node=>node.dataset.tripSegment===(event as CustomEvent).detail);
+      const list=row?.closest<HTMLElement>(".trip-panel-scroll");
+      if (!row || !list) return;
+      settle("half");
+      requestAnimationFrame(()=>{
+        if (row.isConnected && !drag.current && !draggingContent.current)
+          list.scrollBy({top:row.getBoundingClientRect().top-list.getBoundingClientRect().top-8,
+            behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      });
+    };
+    window.addEventListener("wayline:trip-open",showLeg);
     window.addEventListener("wayline:decision-open",openDecision);
     const reveal = () => { if (target.current === "peek") settle("half"); };
     settle(target.current, true);
@@ -124,10 +138,11 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
       if (content) content.inert = false;
       window.removeEventListener("resize", resize);
       window.visualViewport?.removeEventListener("resize", resize);
+      window.removeEventListener("wayline:trip-open",showLeg);
       window.removeEventListener("wayline:decision-open",openDecision);
       window.removeEventListener("wayline:reveal-today", reveal);
     };
-  }, [settle]);
+  }, [settle,mobile]);
 
   // Touches that begin on content scroll normally at full height.
   // At the scroll boundary the same gesture can resize the sheet, then use remaining travel to scroll.

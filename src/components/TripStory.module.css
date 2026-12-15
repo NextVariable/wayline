@@ -21,6 +21,9 @@
 .story .row > svg {
   color: var(--muted);
 }
+.story .row > :global(.trip-readiness) { margin:0; flex-wrap:wrap; gap:6px 14px; }
+.story .row > :global(.trip-readiness) > span {font-size:13px;white-space:nowrap}
+.story .highlights small { display:block; color:var(--muted); line-height:1.5; }
 .story .row > :global(.v2-trip-coverage) {
   display: flex;
   gap: 4px 14px;

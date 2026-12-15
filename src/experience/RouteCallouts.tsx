@@ -10,7 +10,11 @@ type Box={left:number;top:number;right:number;bottom:number};
 const hits=(a:Box,b:Box)=>a.left<b.right+5 && a.top<b.bottom+5 && a.right>b.left-5 && a.bottom>b.top-5;
 // Use distance along the route, not vertex order. A ramp can have more
 // vertices than the rest of the expressway combined.
-export function labelSamples(parts:{path:[number,number][]}[]){
+type Parts={path:[number,number][]}[];
+const sampleCache=new WeakMap<Parts,[number,number][]>();
+export function labelSamples(parts:Parts){
+  const cached=sampleCache.get(parts);
+  if(cached)return cached;
   const spans:{a:[number,number];b:[number,number];end:number;length:number}[]=[];
   let total=0;
   for(const {path} of parts)for(let i=1;i<path.length;i++){
@@ -27,6 +31,7 @@ export function labelSamples(parts:{path:[number,number][]}[]){
     const {a,b,end,length}=spans[j],u=Math.min(1,Math.max(0,1-(end-distance)/length));
     points.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]);
   }
+  sampleCache.set(parts,points);
   return points;
 }
 
@@ -73,7 +78,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
       const review=el.closest("[data-direction]");
       const left=mobile?8:padding.left-(review?60:16),top=review?(mobile?72:98):mobile?145:94;
       const bottom=frame.height-padding.bottom+(mobile?36:0);
-      const right=frame.width-(mobile?8:76);
+      const right=frame.width-(mobile?8:review && frame.width<=970?18:76);
       positions.clear();
       bounds={left,right,top,bottom};
       const used:Box[]=[];
@@ -154,7 +159,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
   const Icon=travelMode==="walking"?Footprints:travelMode==="transit"?TrainFront:travelMode==="driving"?CarTaxiFront:CarFront;
   return <div ref={host} className="route-annotations">
     <i className="course-arrow" aria-hidden="true" hidden/>
-    {alternatives.map((shape,i)=>({shape,i})).sort((a,b)=>Number(b.i===choice)-Number(a.i===choice)).map(({shape,i})=>{
+    {alternatives.map((shape,i)=>({shape,i})).sort((a,b)=>Number(b.i===choice)-Number(a.i===choice) || a.shape.duration-b.shape.duration).map(({shape,i})=>{
       const selected=choice===i;
       const simulated=i===0 && route.exampleMinutes!=null;
       const duration=simulated?route.exampleMinutes:selected?route.minutes:Math.ceil(shape.duration/60);

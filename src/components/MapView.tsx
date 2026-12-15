@@ -502,7 +502,7 @@ export function MapView({
   // Restore before any auto-fit starts, otherwise that fit may finish over the saved viewport.
   useEffect(()=>{
     const map=mapRef.current;
-    if(!reviewPalette || !mapReady || !map || !cameraKey)return;
+    if(!mapReady || !map || !cameraKey)return;
     const saved=cameraMemory?.get(cameraKey);
     if(!saved)return;
     manualCamera.current=cameraCommand;
@@ -950,8 +950,6 @@ export function MapView({
   useEffect(() => {
     const map=mapRef.current;
     if (!mapReady || !map || !cameraMemory || !cameraKey) return;
-    const previous = cameraMemory.get(cameraKey);
-    if (previous && manualCamera.current!==cameraCommand) map.setZoomAndCenter(previous.zoom,[previous.lng,previous.lat],true);
     const remember = () => {
       const {lng,lat}=map.getCenter();
       cameraMemory.set(cameraKey,{lng,lat,zoom:map.getZoom()});

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import stops from "../../shared/example-stops.json";
 import links from "../../shared/example-legs.json";
 import { routeProviderMode, type TravelMode } from "./todayMap";
@@ -40,12 +40,18 @@ export function loadReference(k:string,retry=false){
 }
 const detached = () => () => {};
 const empty = {};
-export function useReferences(enabled:boolean,listen=true){
-  const value=useSyncExternalStore<Record<string,RecordState>>(listen?subscribe:detached,()=>listen?entries:empty);
-  useEffect(()=>{
-    if(enabled && localExample)for(const id of Object.keys(links))loadReference(id+"/transit");
-  },[enabled]);
-  return value;
+export function useReferences(listen=true){
+  return useSyncExternalStore<Record<string,RecordState>>(listen?subscribe:detached,()=>listen?entries:empty);
+}
+
+// Shapes are immutable. Share the projection across mode changes and reference updates.
+const projections = new WeakMap<RouteShape, {latitude:number;longitude:number}[]>();
+function project(shape:RouteShape) {
+  const hit=projections.get(shape);
+  if(hit)return hit;
+  const points=shape.segments.flatMap(s=>s.path.map(([longitude,latitude])=>({latitude,longitude})));
+  projections.set(shape,points);
+  return points;
 }
 export function withReference(base:RouteEvidence,from:Place,to:Place,data:Record<string,RecordState>,choice=0):RouteEvidence{
   const key=referenceKey(from,to,base.mode);
@@ -56,7 +62,7 @@ export function withReference(base:RouteEvidence,from:Place,to:Place,data:Record
     exampleMinutes:base.source==="synthetic"?base.minutes:undefined,
     alternatives:result.alternatives,choice,minutes:base.source==="synthetic" && !choice?base.minutes:Math.ceil(selected.duration/60),
     ...(choice?{source:"estimate",previousMinutes:undefined}:{}),
-    points:selected.segments.flatMap(s=>s.path.map(([longitude,latitude])=>({latitude,longitude})))};
+    points:project(selected)};
 }
 
 export function referenceModes(pair:{from:{place:Place};to:{place:Place}},values:Partial<Record<TravelMode,RouteEvidence>>,data:Record<string,RecordState>){
@@ -67,5 +73,5 @@ export function chosenReading(base:RouteEvidence,index:number){
   const shape=base.alternatives?.[index];
   return !index || !shape?base:{...base,choice:index,minutes:Math.ceil(shape.duration/60),
     source:base.source==="synthetic"?"estimate" as const:base.source,previousMinutes:undefined,
-    points:shape.segments.flatMap(s=>s.path.map(([longitude,latitude])=>({latitude,longitude})))};
+    points:project(shape)};
 }

@@ -201,6 +201,7 @@ export function ScheduleAssistant({
       .slice(0, 80);
   }, [intakeItems, intakePool, activeCity]);
   const intakeReady = readyIntakeItems(intakeItems);
+  const pendingTime = intakeReady.filter(item=>!item.time).length;
   const updateIntakeItem = (id: string, patch: Partial<IntakeItem>) => {
     setIntakeItems((items) =>
       items.map((item) => {
@@ -449,7 +450,7 @@ export function ScheduleAssistant({
       {screen === "intake" && <div className="intake-panel">
         {intakeItems.length && !editInput ? <button type="button" className="text-action" onClick={()=>setEditInput(true)}>修改原文</button> : <>
         <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
-        <p className="intake-sub">{owner.startsWith("demo:") ? "示例在本机识别，核对后再保存。" : "确认识别结果后再保存到日程。"}</p>
+        <p className="intake-sub">{owner.startsWith("demo:") ? "在本机识别时间和地点，确认后加入演示行程。" : "确认识别结果后再保存到日程。"}</p>
         <textarea
           aria-busy={intakeParsing} disabled={intakeParsing}
           id="intake-text"
@@ -467,7 +468,7 @@ export function ScheduleAssistant({
         </>}
         {intakeNotice && <p className="field-help" role="status">{intakeNotice}</p>}
         {intakeWarnings.length > 0 && (
-          <details className="field-help"><summary>查看原始识别提示</summary><ul aria-label="解析提示">
+          <details className="field-help"><summary>查看需要核对的内容</summary><ul aria-label="解析提示">
             {intakeWarnings.map((warning) => <li key={warning}>{warning}</li>)}
           </ul></details>
         )}
@@ -521,7 +522,7 @@ export function ScheduleAssistant({
             ))}
           </ul>
           <p className="field-help">{intakeReady.length === 0 ? "补全待确认的信息后即可保存，也可以先存为草稿。"
-              : `可保存 ${intakeReady.length} 条安排${intakeItems.length > intakeReady.length ? "，其余保存在本机草稿" : ""}。`}</p>
+              : pendingTime ? `其中 ${pendingTime} 条没有开始时间，将存为待定备忘，不参与通勤计算。` : `可保存 ${intakeReady.length} 条安排${intakeItems.length > intakeReady.length ? "，其余保存在本机草稿" : ""}。`}</p>
           {intakeReady.length > 0 && <button
             type="button"
             className="primary-action"
@@ -532,7 +533,7 @@ export function ScheduleAssistant({
               savedIntakeSessions.includes(intakeSession)
             }
           >
-            确认保存 {intakeReady.length} 条
+            {pendingTime ? "含待定备忘，仍要保存" : "确认保存"} {intakeReady.length} 条
           </button>}
           {intakeReady.length === 0 && (
             <button type="button" className="text-action" onClick={saveDrafts}>
@@ -632,7 +633,7 @@ export function ScheduleAssistant({
                 : searchError
                   ? "暂未找到地点，可从收藏中选择"
                   : suggestedPlaces.length
-                    ? "选择正确的位置"
+                    ? "选择地点，核对时间后再保存"
                     : "未找到地点，请换个名称或从收藏中选择"}
             </p>
             {suggestedPlaces.slice(0, 5).map((place) => (

@@ -386,7 +386,17 @@
 .workspace-v2:is(.v2-search,.search-in-place) > .places-search-toolbar,
 .workspace-v2:is(.v2-search,.search-in-place) .places-search-toolbar:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 .workspace-v2 .places-search-toolbar .place-search { flex: 1; min-width: 0; }
-.workspace-v2 .search-dismiss { flex: 0 0 44px; min-height: 44px; }
+.workspace-v2 .search-dismiss { flex:0 0 48px; padding:0; min-height:44px; justify-content:center; font-size:15px; }
+.unified-workspace .space-context { margin:4px 0 16px; font-size:14px; line-height:1.6; }
+.unified-workspace :is(.settings-sections,.smart-options,.history-panel,.places-search-toolbar,.trip-leg-row,.today-date-menu) :is(button,summary,input,select):focus-visible {
+  outline:2px solid var(--blue); outline-offset:2px;
+}
+.unified-workspace :is(.detail-calendar,.trip-leg-row,.intake-preview,.history-panel) time {font-variant-numeric:tabular-nums}
+.unified-workspace .trip-leg-route {text-wrap:pretty;line-height:1.55;overflow-wrap:anywhere}
+@media (max-width:700px){
+  .unified-workspace :is(.route-variants button,.leg-evidence summary,.leg-buffer summary,.history-filters select,.settings-sections summary){min-height:44px;align-content:center}
+  .unified-workspace :is(.smart-options,.schedule-assistant-panel,.places-search-toolbar) :is(input,textarea,select) {font-size:16px}
+}
 .workspace-v2.v2-search .places-search-toolbar { padding-top: 22px; }
 .workspace-v2 .v2-map-city {
   position: absolute;
@@ -1069,7 +1079,22 @@
   .unified-workspace.search-in-place > .place-detail { inset: auto 0 var(--v2-bottom); width: 100%; }
 }
 /* 行程/历史列表是内容型工作区：搜索与地点详情沿用同一列，不引入新的浮层。 */
-.workspace-v2.v2-content.search-in-place.has-place-detail > .workspace-sidebar { display: none; }
+.workspace-v2.search-in-place.has-place-detail:not(.spatial-workspace) > .workspace-sidebar { display:none; }
+@media (min-width:701px) {
+  .workspace-v2.search-in-place:not(.spatial-workspace) > .place-detail {
+    max-height:none; border:0; border-radius:0; box-shadow:none; overflow:auto;
+  }
+}
+@media (max-width:700px) {
+  .workspace-v2.v2-map.search-in-place.has-place-detail:not(.spatial-workspace) > .workspace-map {
+    top:var(--workbar); bottom:auto; height:clamp(184px,36dvh,340px);
+  }
+  .workspace-v2.v2-map.search-in-place.has-place-detail:not(.spatial-workspace) > .place-detail {
+    inset:calc(var(--workbar) + clamp(184px,36dvh,340px)) 0 var(--v2-bottom) !important;
+    max-height:none; overflow:auto;
+  }
+  body:has(.workspace-v2) .toast-stack { bottom:calc(70px + env(safe-area-inset-bottom)); }
+}
 .workspace-v2.v2-content.search-in-place > .place-detail {
   inset: var(--workbar) 0 var(--v2-bottom) !important;
   width: 100% !important;

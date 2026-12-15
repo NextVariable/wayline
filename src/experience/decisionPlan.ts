@@ -32,6 +32,13 @@ export function delayedLeg(pair: TodayLegPair, minutes: number) {
   };
 }
 
+// A shortfall against a personal safety margin is not necessarily lateness.
+export function arrivalSummary(slack: number | null, buffer: number) {
+  if (slack == null || !Number.isFinite(slack + buffer)) return "到达时间待确认";
+  const early = slack + buffer;
+  return early === 0 ? "预计准点" : early > 0 ? "提前 " + early + " 分" : "预计迟到 " + -early + " 分";
+}
+
 export function decide(pair: TodayLegPair, routes: Modes, selection: Selection, settings: Settings, now: number) {
   const key = placePairKey(pair);
   const preferred = settings.preferences[key];
@@ -48,7 +55,13 @@ export function decide(pair: TodayLegPair, routes: Modes, selection: Selection, 
   const candidates = Object.values(routes).flatMap((route) => {
     if (route.mode === "selfDrive" && preferred !== "selfDrive" && selection.mode !== "selfDrive") return [];
     if (route.shapeState !== "reference") return [];
-    const r = route.mode === selection.mode ? reading : route;
+    const shapes = route.alternatives;
+    if (route.shapeAt != null && now - route.shapeAt > 1800000) return [];
+    return (shapes?.length ? shapes : [undefined]).flatMap((shape, index) => {
+    // Assess time and transfers only. Do not rebuild every coordinate array.
+    const r = !index || !shape ? route : {...route, choice:index, minutes:Math.ceil(shape.duration/60),
+      source: route.source==="synthetic" ? "estimate" as const : route.source};
+    if (shape && (!shape.segments.length || !Number.isFinite(shape.duration) || shape.duration <= 0)) return [];
     const result = assess(r);
     if (
       !result.latestDeparture ||
@@ -65,6 +78,10 @@ export function decide(pair: TodayLegPair, routes: Modes, selection: Selection, 
     return [
       {
         mode: r.mode,
+        choice:index,
+        minutes: result.doorToDoorMinutes,
+        incomplete: !!shape?.missing,
+        walks: segments.filter(s => s.kind==="walk").length,
         margin: result.remainingMinutes,
         transfers: transfers == null ? undefined : Math.max(0, transfers - 1),
         preferred: preferred === r.mode,
@@ -72,18 +89,23 @@ export function decide(pair: TodayLegPair, routes: Modes, selection: Selection, 
         simulated: r.source === "synthetic",
       },
     ];
+    });
   });
   // Avoid ranking unlike evidence (a simulated taxi vs a measured drive).
   // First preserve the buffer, then honor a saved preference. For close
   // alternatives prefer fewer known transfers, without inventing a time cost.
   const comparable = candidates.filter((c) => c.simulated === (reading.source === "synthetic"));
-  const safe = comparable.filter((c) => !c.tight);
-  const pool = safe.length ? safe : comparable;
+  // A within-mode rescue should stay visible even if a car is quicker.
+  const rescue = comparable.filter(c=>c.mode===selection.mode && c.choice!==selection.choice);
+  const relevant = plan.remainingMinutes!=null && plan.remainingMinutes<0 && rescue.length ? rescue : comparable;
+  const complete = relevant.filter(c=>!c.incomplete);
+  const eligible = complete.length ? complete : relevant;
+  const safe = eligible.filter((c) => !c.tight);
+  const pool = safe.length ? safe : eligible;
   const max = Math.max(...pool.map((c) => c.margin));
-  const best =
-    pool.find((c) => c.preferred) ??
-    pool
+  const preferredPool = pool.filter(c => c.preferred && max - c.margin <= 5);
+  const best = (preferredPool.length ? preferredPool : pool)
       .filter((c) => max - c.margin <= 5)
-      .sort((a, b) => (a.transfers ?? Infinity) - (b.transfers ?? Infinity) || b.margin - a.margin)[0];
+      .sort((a, b) => (a.transfers ?? Infinity) - (b.transfers ?? Infinity) || a.walks - b.walks || b.margin - a.margin)[0];
   return { reading, plan, assess, best };
 }

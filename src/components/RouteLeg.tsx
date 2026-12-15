@@ -49,12 +49,14 @@ const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-dig
 
 function riskLabel(status: Status, plan: LegAssessment): { text: string; tone?: "danger" | "warn" | "reference" } {
   switch (status) {
-    case "insufficient": return { text: `时间不足 ${plan.shortBy} 分钟`, tone: "danger" };
+    case "insufficient": return plan.shortBy > plan.bufferMinutes
+      ? {text: "预计迟到 " + (plan.shortBy-plan.bufferMinutes) + " 分钟",tone:"danger"}
+      : {text:"缓冲不足 " + plan.shortBy + " 分钟",tone:"warn"};
     case "overlap": return { text: `日程重叠 ${plan.shortBy} 分钟`, tone: "danger" };
     case "tight": return { text: "时间紧张", tone: "warn" };
     case "stale": return { text: "路线已过期", tone: "warn" };
     case "pending": return { text: "待确认", tone: "warn" };
-    case "reference": return { text: plan.shortBy > 0 ? `参考 · 可能差 ${plan.shortBy} 分` : "参考", tone: "reference" };
+    case "reference": return { text: plan.shortBy > 0 ? `参考 · 含缓冲差 ${plan.shortBy} 分` : "参考", tone: "reference" };
     default: return { text: "" };
   }
 }

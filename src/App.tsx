@@ -35,6 +35,7 @@ import { CalendarPlaceHint, SearchPlace } from "./components/CalendarPlaceHint";
 import { useWorkspaceBack } from "./lib/useWorkspaceBack";
 import { TodaySheetHandle } from "./components/TodaySheetHandle";
 import { TodayPanel, type TodaySegment } from "./components/TodayPanel";
+import { revealBooking } from "./components/TripBookingRow";
 import { CopilotPanel } from "./components/CopilotPanel";
 import { OFFLINE_AI_STATUS, fetchAiStatus, type AiProposal, type AiStatus } from "./lib/aiClient";
 import { buildCopilotContext, copilotCommute, type CopilotCommuteInput } from "./lib/aiContext";
@@ -740,7 +741,7 @@ export default function App() {
   const direction=!reviewClosed && localExample && demoActive && Passage && new URLSearchParams(location.search).get("route");
   const passage=useMemo(()=>(direction==="plus" || direction==="A" || direction==="B") && legPairs(workspaceEvents,effectiveTodayKey,eventDay).find(isDemoCongestionLeg),
     [direction,workspaceEvents,effectiveTodayKey]);
-  const referenceData=useReferences(demoActive && !passage, !passage);
+  const referenceData=useReferences(!passage);
   const [todayVariant,setTodayVariant]=useState({owner:"",id:"",mode:"",index:0});
   useEffect(()=>{
     if(!demoActive || passage)return;
@@ -787,12 +788,15 @@ export default function App() {
     now: clockNow,
   }), [todayConflicts, todayTripRisks, todaySegments, workspaceEvents, clockNow]);
   const showTodayOnMap = todayVisible && calendarLayer && todayStops.length > 0;
-  const todayRoutes = useMemo(() => showTodayOnMap ? todaySegments.flatMap(({ pair, result, plan, mode }) =>
+  const todayRoutes = useMemo<MapRoute[]|undefined>(() => showTodayOnMap ? [...todaySegments.flatMap(({ pair, result, plan, mode }) =>
     result && (plan.routeState === "fresh" || plan.routeState === "reference") ? [{...presentRoute(pair,result,mode,plan.status === "insufficient" || plan.status === "overlap",demoActive),
       completed:Date.parse(pair.to.event.end)<freshness.now,
       selectOption:(index:number)=>{setTodayVariant({owner:activeUser.id,id:pair.id,mode,index});rememberLegFocus(pair.id);setCompareLeg(pair.id);}
     }] : []
-  ) : undefined, [showTodayOnMap, todaySegments, demoActive,freshness.now,activeUser.id,rememberLegFocus]);
+  ), ...Array.from(model.rides.values()).filter(r=>r.confirmed).map(({pair}):MapRoute=>({
+    id:pair.id,intercity:true,late:false,endpoints:[pair.from.place,pair.to.place],
+    points:[pair.from,pair.to].map(({place})=>({latitude:place.lat,longitude:place.lng})),
+  }))] : undefined, [showTodayOnMap, model.rides, todaySegments, demoActive,freshness.now,activeUser.id,rememberLegFocus]);
   const selectedTodayStop = todayVisible && todayPin?.owner === activeUser.id
     ? todayStops.find(stop => stop.event.id === todayPin.event) : undefined;
   const todayPlaces = useMemo(() => showTodayOnMap ? todayStops
@@ -1218,10 +1222,14 @@ export default function App() {
     setSelectedPlace(null);
     setDetailOrigin(null);
     rememberLegFocus(null);setCompareLeg(null);
-    setTodayPin({ owner: activeUser.id, event: stop.event.id });
+    revealTodayEvent(stop.event.id);
+  };
+
+  const revealTodayEvent = (id:string) => {
+    setTodayPin({ owner: activeUser.id, event: id });
     window.dispatchEvent(new Event("wayline:reveal-today"));
     requestAnimationFrame(() => {
-      const row = workspaceRef.current?.querySelector(`[data-calendar-stop="${CSS.escape(stop.event.id)}"]`);
+      const row = workspaceRef.current?.querySelector(`[data-calendar-stop="${CSS.escape(id)}"]`);
       const earlier = row?.closest("details");
       if (earlier) earlier.open = true;
       row?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -1562,7 +1570,17 @@ export default function App() {
     }
     const trip = [...model.tripModels.values()].find(candidate => candidate.days
       .some(day => day.events.some(event => action.eventIds.includes(event.id))));
-    if (trip) setBusinessSelection({ owner: activeUser.id, id: trip.id });
+    if (trip) {
+      setBusinessSelection({ owner: activeUser.id, id: trip.id });
+      const ticket=action.bookingId;
+      if(ticket) {
+        setResumedCommute(undefined);
+        setBusinessRoad(null);
+        setTripDate("");
+        setBusinessOverviewCommand(command=>command+1);
+        requestAnimationFrame(()=>revealBooking(workspaceRef.current?.querySelector(".business-trips-panel")??null,ticket));
+      }
+    }
     if (activeOverlay !== "business-trips") presentWorkspace(showTrip, "forward");
   };
   const footprintActive =
@@ -1784,9 +1802,9 @@ export default function App() {
   useLayoutEffect(() => { if (surface.kind !== "task") mainArea.current = surface.area; }, [surface.kind, surface.area]);
   const spatialTrip = unifiedWorkspace && surface.kind === "map" && surface.timeline === "trip";
   const spatialToday = unifiedWorkspace && surface.kind === "map" && surface.timeline === "today";
-  const contentWorkspace = unifiedWorkspace && surface.kind === "library";
+  const contentWorkspace = unifiedWorkspace && surface.kind === "library" && !(searchView && searchResult);
   const taskWorkspace = unifiedWorkspace && surface.kind === "task";
-  const searchWorkspace = unifiedWorkspace && searchView && !activeOverlay;
+  const searchWorkspace = unifiedWorkspace && searchView && (!activeOverlay || !!searchResult);
   // 搜索面板是否打开（与所在工作区无关），以及是否原位叠加在行程/历史之上。
   const searchOpen = unifiedWorkspace && searchView;
   const searchInPlace = searchOpen && !!activeOverlay;
@@ -1798,7 +1816,8 @@ export default function App() {
     wideDay!==dayScope && !selectedTodayStop && !focusedTodayLeg && todayPlaces.some(p=>p.city===nextCity);
   const automaticLeg=spatialToday && !selectedTodayStop && !selectedPlace && manualScopeDay!==dayScope && wideDay!==dayScope
     ? todayRoutes?.find(r=>r.id.split(">")[1]===lead?.id && !r.intercity && r.segments?.length)?.id : undefined;
-  const cameraPlace = searchOpen && searchResult ? searchResult : selectedPlace;
+  const searchTarget = searchOpen ? searchResult : null;
+  const cameraPlace = searchTarget ?? selectedPlace;
   const mapVisiblePlaces = useMemo(() => {
 
     const base = footprintActive ? [] : showingBusinessTrip ? tripVisiblePlaces : activeOverlay === "history" ? historyMapPlaces : mapPlaces;
@@ -1873,7 +1892,17 @@ export default function App() {
 
   if(DecisionWorkspace && passage && direction==="plus")return <Suspense fallback="正在打开路线…">
     <DecisionWorkspace settings={{preferences,buffers:bufferOverrides,access:roadAccessMinutes}} key={passage.id} pair={passage} day={legPairs(workspaceEvents,effectiveTodayKey,eventDay)}
-      city={allCities.find(c=>c.name===passage.from.place.city)??city} onExit={leaveReview}/>
+      city={allCities.find(c=>c.name===passage.from.place.city)??city} onExit={(pair,mode,index)=>{
+        chooseTodayMode(pair,mode);
+        setTodayVariant({owner:activeUser.id,id:pair.id,mode,index});
+        setCompareLeg(pair.id);
+        rememberLegFocus(pair.id);
+        leaveReview();
+        requestAnimationFrame(()=>{
+          const open=workspaceRef.current?.querySelector(".sidebar-scroll .leg-summary[aria-expanded=true]");
+          open?.scrollIntoView({block:"center",behavior:"instant"});
+        });
+      }}/>
   </Suspense>;
   if(Passage && passage && (direction==="A" || direction==="B"))return <Suspense fallback="正在打开路线…">
     <Passage onExit={leaveReview} direction={direction} pair={passage} city={allCities.find(c=>c.name===passage.from.place.city)??city}/>
@@ -2044,15 +2073,15 @@ export default function App() {
             }
           >
             <MapView
-              frameCity={localOverview ? nextCity : undefined}
-              nextPlaceId={showTodayOnMap ? todayPlaces.find(p=>p.calendarEventIds.includes(lead?.id ?? ""))?.id : undefined}
+              frameCity={!searchTarget && localOverview ? nextCity : undefined}
+              nextPlaceId={!searchTarget && showTodayOnMap ? todayPlaces.find(p=>p.calendarEventIds.includes(lead?.id ?? ""))?.id : undefined}
               cameraMemory={cameras.current}
               cameraContext={JSON.stringify([activeUser.id,activeOverlay,displayedDay,mappedTrip?.id])}
               takeover={takeover}
               pendingMode={showingBusinessTrip && resumedCommute?.tripId===mappedTrip?.id && resumedCommute?.owner===activeUser.id ? resumedCommute.choice.mode:undefined}
               historyView={!!showingHistoryTrip}
               cameraKey={JSON.stringify([tripDate,previewLeg,activeBusinessRoad?.travelMode,activeBusinessRoad?.choice,activeUser.id,activeOverlay,displayedDay,mappedTrip?.id,cityScope,city.name,selectedCityNames,
-                cameraPlace?.id,selectedTodayStop?.event.id,focusedTodayLeg??automaticLeg,activeBusinessRoad?.id])}
+                searchTarget ? "search" : "",cameraPlace?.id,selectedTodayStop?.event.id,focusedTodayLeg??automaticLeg,activeBusinessRoad?.id])}
               demo={demoActive}
               showMiniMap={!unifiedWorkspace || miniMapOpen}
               city={city}
@@ -2067,9 +2096,9 @@ export default function App() {
               zoomCommand={zoomCommand}
               onZoomStateChange={setZoomState}
               routePlaces={showingBusinessTrip ? dayPins : showingHistoryTrip ? historyPlaces : activeOverlay === "history" ? historyMapPlaces : todayPlaces}
-              todayRoutes={showingBusinessTrip ? tripLines : showingHistoryTrip ? historyLines : todayRoutes}
+              todayRoutes={searchTarget ? [] : showingBusinessTrip ? tripLines : showingHistoryTrip ? historyLines : todayRoutes}
               stayArea={activeStayArea}
-              todayFocus={showingBusinessTrip ? previewLeg ?? activeBusinessRoad?.id : showingHistoryTrip ? null : focusedTodayLeg??automaticLeg}
+              todayFocus={searchTarget ? null : showingBusinessTrip ? previewLeg ?? activeBusinessRoad?.id : showingHistoryTrip ? null : focusedTodayLeg??automaticLeg}
               routeOverview={!!activeOverlay || !!selectedPlace}
               routeFitCommand={showingBusinessTrip ? businessOverviewCommand : showingHistoryTrip ? historyOverviewCommand : 0}
               scopeCities={!tripActive && !showingBusinessTrip && !showingHistoryTrip && !showTodayOnMap && !footprintActive && cityScope === "selected"
@@ -2278,7 +2307,7 @@ export default function App() {
           onOpenSchedule={unifiedWorkspace ? undefined : () => openScheduleAt("agenda")}
           stops={todayStops}
           onAlternative={(pair,mode,index)=>setTodayVariant({owner:activeUser.id,id:pair.id,mode,index})}
-          segments={todaySegments}
+          rides={model.rides} segments={todaySegments}
           loading={todayLoading}
           focused={focusedTodayLeg}
           selectedStopId={selectedTodayStop?.event.id}
@@ -2371,7 +2400,18 @@ export default function App() {
           bufferOverrides, accessOverrides: roadAccessMinutes,
           onBufferChange: chooseBuffer, onAccessChange: chooseRoadAccess,
           onAssessment: commute => setTripCommuteAssessment(commute ? {owner:activeUser.id,tripId:selectedModel.id,commute} : undefined),
-          onChoice: choice => setResumedCommute(choice ? {owner:activeUser.id,tripId:selectedModel.id,choice} : undefined),
+          onChoice: choice => {
+            setResumedCommute(choice ? {owner:activeUser.id,tripId:selectedModel.id,choice} : undefined);
+            const segment = choice && selectedModel.segments.find(item=>item.id===choice.id);
+            if (choice && segment?.kind==="commute") {
+              chooseTodayMode(segment.pair,choice.mode);
+              setTodayVariant({owner:activeUser.id,...choice,index:choice.index??0});
+            }
+          },
+          preferred: pair => {
+            const mode=preferences[placePairKey(pair)] ?? pair.defaultMode;
+            return {id:pair.id,mode,index: todayVariant.owner===activeUser.id && todayVariant.id===pair.id && todayVariant.mode===mode ? todayVariant.index : 0};
+          },
           initialChoice: resumedCommute?.owner === activeUser.id && resumedCommute.tripId === selectedModel.id ? resumedCommute.choice : undefined,
           onNavigate: choice => {
             try { sessionStorage.setItem(businessNavKey, JSON.stringify({tripId:selectedModel.id, choice})); } catch { /* retain the current view */ }
@@ -2518,6 +2558,7 @@ export default function App() {
                   <p>正在体验示例行程。修改保存在此浏览器。</p>
                   <button className="secondary-action" type="button" onClick={() => enterDemoWorkspace(true)}>重置演示</button>
                 </> : <>
+                  <p className="space-context">{demoActive ? "演示空间 · 示例行程只保存在此浏览器" : activeUser.method==="google" ? "账号空间 · 与本机资料分开保存" : "本机空间 · 登录不会自动迁移资料"}</p>
                   <nav aria-label="设置项目">
                     <button type="button" onClick={() => openAccountPage("account")}><UserRound size={20} aria-hidden="true"/><strong>账号与空间</strong><small>登录、切换空间和管理账号</small></button>
                     <button type="button" onClick={() => openAccountPage("preferences")}><TrainFront size={20} aria-hidden="true"/><strong>出行偏好</strong><small>常驻城市与行程归组</small></button>
@@ -2525,7 +2566,7 @@ export default function App() {
                     <button type="button" onClick={() => openAccountPage("backup")}><ArchiveRestore size={20} aria-hidden="true"/><strong>数据与备份</strong><small>导出、恢复和查看最近删除</small></button>
                   </nav>
                   <details><summary>隐私与授权</summary><p>Google 日历和 Gmail 均为只读，分别在「信息来源」中管理。账号空间和本机空间的数据各自保存。</p></details>
-                  {demoActive && <div className="demo-management"><p>示例行程仅保存在本机，时间仅供参考。</p><button type="button" className="text-action" onClick={()=>enterDemoWorkspace(true)}>重置演示</button>{!localExample && <button type="button" className="text-action" onClick={leaveDemoWorkspace}>退出演示</button>}</div>}
+                  {demoActive && <div className="demo-management"><button type="button" className="text-action" onClick={()=>enterDemoWorkspace(true)}>重置演示</button>{!localExample && <button type="button" className="text-action" onClick={leaveDemoWorkspace}>退出演示</button>}</div>}
                 </>}
               </div>
             : <button className="text-action settings-back" type="button" onClick={() => setAccountView("settings")}>返回设置</button>)}
@@ -2635,7 +2676,7 @@ export default function App() {
             showPlaces();
             changeTodayDate(date);
             const event = localScheduleEvent(place);
-            if (event) setTodayPin({owner:activeUser.id,event:event.id});
+            if (event) revealTodayEvent(event.id);
           } : undefined}
           onCreateSchedule={createSchedulePlace}
           onCreateSchedules={createSchedulePlaces}
@@ -2714,6 +2755,7 @@ export default function App() {
           if (!open && (compactLayout || unifiedWorkspace)) requestAnimationFrame(() => mobileAssistant.current?.focus());
         }}
         status={copilotStatus}
+        localRides={todayVisible ? Array.from(model.rides.values()).map(({pair,label})=>({start:pair.from.event.start,end:pair.to.event.start,label})) : []}
         context={copilotContext} supplement={checkoutReadings} day={displayedDay} now={nowAt}
         owner={activeUser.id}
         demo={demoActive}

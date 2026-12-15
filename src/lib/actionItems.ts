@@ -22,6 +22,7 @@ export interface TripAction {
   eventIds: string[];
   events: ActionEventRef[];
   segmentId?: string;
+  bookingId?: string;
   nextStep: ActionItem;
   uncertain: boolean;
   uncertainty?: string;
@@ -102,6 +103,7 @@ export function buildTripActions({ risks, events, now }: {
       eventIds: risk.eventIds,
       events: refs,
       segmentId: risk.segmentId,
+      bookingId: risk.bookingId,
       nextStep: risk.action,
       uncertain: !!uncertainty,
       uncertainty,

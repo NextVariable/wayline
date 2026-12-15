@@ -7,7 +7,15 @@ import type { Trip } from "../lib/tripDomain";
 
 const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-/** A booking row shared by the Trips and History timelines. */
+export function revealBooking(panel:HTMLElement|null, id:string) {
+  const marker=Array.from(panel?.querySelectorAll<HTMLElement>("[data-booking]")??[]).find(el=>el.dataset.booking===id);
+  if(!marker)return false;
+  const history=marker.closest("details");
+  if(history)history.open=true;
+  marker.focus({preventScroll:true});
+  (history || marker).scrollIntoView({block:"center"});
+  return true;
+}
 export function TripBookingRow({ order, now = Date.now() }: { order: Extract<Trip["timeline"][number], { kind: "booking" }>["booking"]; now?: number }) {
   const state = order.refunded && order.state === "cancelled" ? "已退款" : order.state === "cancelled" ? "收到取消通知" : order.state === "changed" ? "收到改签通知" :
     order.state === "review" ? "待核对" : !!order.end && Date.parse(order.end) < now ? "时段已过" : order.source === "日历" ? "日历安排" : "已订";
@@ -20,7 +28,7 @@ export function TripBookingRow({ order, now = Date.now() }: { order: Extract<Tri
     <TimelineRow className="is-booking trip-order-row" state={order.state ?? "confirmed"}
       time={order.start.length === 10 ? "住宿" : timeLabel.format(new Date(order.start))}
       title={[order.number, order.from?.name, order.to.name].filter(Boolean).join(" · ")}
-      detail={<small className="trip-order-state" data-state={order.state ?? "confirmed"}>
+      detail={<small className="trip-order-state" tabIndex={-1} data-booking={order.id} data-state={order.state ?? "confirmed"}>
         <Icon size={14} aria-label={order.kind === "stay" ? "酒店" : order.kind === "flight" ? "航班" : "铁路"} />
         {state} · {source}
         {end && order.state !== "cancelled" && order.state !== "changed" && <time dateTime={end}>

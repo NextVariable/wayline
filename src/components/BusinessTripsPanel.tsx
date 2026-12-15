@@ -9,6 +9,7 @@ import type { Trip } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
 import { localDateKey } from "../lib/todayMap";
 import type { BusinessTrip } from "../lib/businessTrips";
+import { revealBooking } from "./TripBookingRow";
 import { useRef, Fragment, type ComponentProps, type ReactNode } from "react";
 import type { City } from "../types/place";
 import { CityPicker } from "./CityPicker";
@@ -61,7 +62,7 @@ const rangeLabel = (trip: { days: { date: string }[] }) => {
 const timeLabel = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
 const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "Asia/Shanghai" });
-const hasOrder = (part: {orders: TripBooking[]}) => part.orders.some(order => !order.state || order.state === "confirmed");
+const hasOrder = (part: {orders: TripBooking[]}) => part.orders.some(order => !order.refunded && (!order.state || order.state === "confirmed"));
 
 const startAt = (start: string) => Date.parse(start.length === 10 ? start + "T00:00:00+08:00" : start);
 const duration = (event: {start: string; end: string}) => Date.parse(event.end) - Date.parse(event.start);
@@ -95,6 +96,14 @@ function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}
   </span>;
 }
 
+function readiness(plan: TripPlan) {
+  return [
+    {label:"去程",ready:!!plan.legs[0] && hasOrder(plan.legs[0])},
+    ...(plan.nights.length ? [{label:"住宿",ready:plan.nights.every(hasOrder)}] : []),
+    {label:"返程",ready:plan.legs.length>1 && hasOrder(plan.legs[plan.legs.length-1])},
+  ];
+}
+
 export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign, unified = false, home, cities, trips, selected, selectedEventIds, mapIndices, onHome, plans, onPreferences, onTrip, onBack, onEvent, onDay, onOverview, onBoundary, connections, commute, commuteKey, onSchedule, timeline, actions = [], onAction, openConnections, now = Date.now() }: Props) {
   const panel = usePanelFocus(true);
   const details = useRef<HTMLDetailsElement>(null);
@@ -125,6 +134,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
     else generalActions.push(action);
   }
   const handleRisk = (action:TripAction) => {
+    if(action.bookingId && revealBooking(panel.current,action.bookingId))return;
     if (onAction) { onAction(action); return; }
     const id = action.eventIds.find(value => timelineIds.has(value));
     if (id && action.nextStep.kind === "review-calendar") {
@@ -170,11 +180,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
     });
   };
   const plan = selected && plans?.get(selected.id);
-  const preparation = plan ? [
-    {label:"去程",ready:plan.legs[0] && hasOrder(plan.legs[0])},
-    ...(plan.nights.length ? [{label:"住宿",ready:plan.nights.every(hasOrder)}] : []),
-    {label:"返程",ready:plan.legs.at(-1) && hasOrder(plan.legs.at(-1)!)}
-  ] : [];
+  const preparation = plan ? readiness(plan) : [];
   return (
     <section className={`workspace-panel business-trips-panel ${styles.story}`} ref={panel} aria-label="行程">
       {grip}
@@ -214,7 +220,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           const plan = plans?.get(trip.id);
           const orders = [...new Map([...(plan?.legs ?? []), ...(plan?.nights ?? [])]
             .flatMap(part => part.orders)
-            .filter(order => order.state !== "cancelled" && order.state !== "changed" && order.state !== "review")
+            .filter(order => !order.refunded && order.state !== "cancelled" && order.state !== "changed" && order.state !== "review")
             .map(order => [order.id, order])).values()];
           const transport = orders.filter(order => order.kind !== "stay").length;
           const stays = orders.length - transport;
@@ -223,11 +229,15 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           return <li key={trip.id}>
             <button type="button" className={`business-trip-row ${styles.row}`} onClick={() => onTrip(trip.id)}>
               <span className="v2-trip-destination"><strong>{trip.cities.join(" → ")}</strong><small>{rangeLabel(trip)} · {trip.days.reduce((total,day) => total + day.events.length,0)} 项安排</small></span>
-              {plans && <span className="v2-trip-coverage">
+              {unified && plan ? <span className="trip-readiness" aria-label="出行准备">
+                {readiness(plan).map(({label,ready})=><span key={label} data-ready={ready}>
+                  {ready?<CircleCheck size={15} aria-hidden="true"/>:<CircleDashed size={15} aria-hidden="true"/>}
+                  {label} {ready?"已记录":"待核对"}</span>)}
+              </span> : plans && <span className="v2-trip-coverage">
                 <small>{transport ? `交通 ${transport} 条` : "暂无交通记录"}</small>
                 {((plan?.nights.length ?? 0) > 0 || stays > 0) && <small>{stays ? `住宿 ${stays} 条` : "暂无住宿记录"}</small>}
               </span>}
-              {pending && <span className="v2-trip-status">{plan?.legs[0] && !hasOrder(plan.legs[0]) ? "去程待核对" : plan?.nights.some(night=>!hasOrder(night)) ? "住宿待核对" : "交通衔接待核对"}</span>}
+              {pending && (!unified || plan?.legs.slice(1,-1).some(leg=>!hasOrder(leg))) && <span className="v2-trip-status">{plan?.legs[0] && !hasOrder(plan.legs[0]) ? "去程待核对" : plan?.nights.some(night=>!hasOrder(night)) ? "住宿待核对" : "交通衔接待核对"}</span>}
               <ChevronRight size={16} aria-hidden="true" />
               {unified && <TripPreview trip={trip} orders={orders} />}
             </button>

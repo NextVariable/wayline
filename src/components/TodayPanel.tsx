@@ -34,6 +34,7 @@ interface Props {
   featuredId?: string;
   heading: string;
   stops: TodayStop[];
+  rides?: ReadonlyMap<string,{label:string;confirmed:boolean}>;
   segments: TodaySegment[];
   loading: boolean;
   focused: string | null;
@@ -60,7 +61,7 @@ interface Props {
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onAlternative, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
+export function TodayPanel({ rides, otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onAlternative, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
   if (!stops.length && !conflicts.length && !otherEvents.length) return null;
   const fromEvent = new Map(segments.map(segment => [segment.pair.from.event.id, segment]));
   const ordered = [...stops.map(stop => ({id:stop.event.id,start:stop.event.start,stop})), ...otherEvents]
@@ -82,6 +83,7 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
       ? featured ? featuredInbound : segments.find(item => item.pair.to.event.id === event.id)
       : undefined;
     const plan = featured ? inbound?.plan : undefined;
+    const ride = rides?.get(event.id);
     const outgoing = fromEvent.get(event.id);
     const segment = outgoing && outgoing !== featuredInbound ? outgoing : undefined;
     const nav = next && !readDemoMode() ? destinationNavigation(place) : null;
@@ -138,6 +140,9 @@ export function TodayPanel({ otherEvents = [], featuredId, heading, stops, segme
             </div>
           </li>
         )}
+        {ride && <li className="timeline-item is-leg"><span/><span className="tl-rail" />
+          <div className="tl-body"><strong className={ride.confirmed ? "scheduled-ride" : "scheduled-ride pending"}>{ride.label}</strong></div>
+        </li>}
         {segment && (
           <li className="timeline-item is-leg">
             <span className="tl-time" aria-hidden="true" />

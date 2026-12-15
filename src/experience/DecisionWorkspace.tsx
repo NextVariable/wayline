@@ -27,10 +27,10 @@ import { useWorkspaceBack } from "../lib/useWorkspaceBack";
 import { Wordmark } from "./WorkspaceHeader";
 import { chosenReading, loadReference, referenceModes, useReferences } from "../lib/exampleRoutes";
 import { demoLegResults, DEMO_NOW } from "../lib/demoWorkspace";
-import { commuteFor, decide, delayedLeg, type Settings } from "./decisionPlan";
+import { arrivalSummary, commuteFor, decide, delayedLeg, type Settings } from "./decisionPlan";
 import { legClock, TIGHT_REMAINING_MINUTES } from "../lib/smartRoutes";
 import { presentRoute } from "../lib/routePresentation";
-import { modeName, placePairKey, type TodayLegPair, type TodayStop } from "../lib/todayMap";
+import { modeName, placePairKey, type TravelMode, type TodayLegPair, type TodayStop } from "../lib/todayMap";
 import type { City } from "../types/place";
 import { useRouteSelection } from "./useRouteSelection";
 import "./Passage.css";
@@ -66,7 +66,7 @@ export default function DecisionWorkspace({
   settings: Settings;
   day: TodayLegPair[];
   city: City;
-  onExit: () => void;
+  onExit: (pair:TodayLegPair, mode:TravelMode, index:number) => void;
 }) {
   const params = new URLSearchParams(location.search);
   const palette = palettes.find((p) => p === params.get("basemap")) ?? "sky";
@@ -83,11 +83,13 @@ export default function DecisionWorkspace({
   const [leg, open] = useState(entry.id);
   const pair = day.find((l) => l.id === leg) ?? entry;
   const [delayed, delay] = useState<string | null>(null);
+  const [minutes, setMinutes] = useState(15);
+  const [custom, setCustom] = useState("");
   const [question, ask] = useState(false);
   const hypothetical = delayed === pair.id;
-  const scenario = delayedLeg(pair, hypothetical ? 15 : 0);
+  const scenario = useMemo(()=>delayedLeg(pair, hypothetical ? minutes : 0),[pair,hypothetical,minutes]);
   const scroll = useRef(new Map<string, number>());
-  const data = useReferences(false);
+  const data = useReferences();
   const catalog = useMemo(() => {
     const results = demoLegResults(day, DEMO_NOW, congested);
     return new Map(day.map((l) => [l.id, referenceModes(l, results[l.id], data)]));
@@ -107,6 +109,17 @@ export default function DecisionWorkspace({
   );
   const original = hypothetical ? decide(pair, options, { mode, choice }, settings, DEMO_NOW).plan : null;
   const margin = plan.remainingMinutes;
+  const short = margin !== null && margin < 0 && !plan.bufferPending;
+  const arrival = arrivalSummary(margin,plan.bufferMinutes);
+  const suggest = best && (best.mode !== mode || best.choice !== choice) &&
+    (margin == null || best.margin > margin) ? best : undefined;
+  const exit = () => onExit(pair,mode,choice);
+  const preview = (n:number) => {
+    setMinutes(n);
+    delay(pair.id);
+    ask(false);
+    revealDecision();
+  };
   const leave = legClock(plan.latestDeparture);
   const simulated = reading.source === "synthetic";
   const sourceLabel = simulated ? "模拟用时" : "参考用时";
@@ -190,8 +203,8 @@ export default function DecisionWorkspace({
   }
   useWorkspaceBack(
     "candidate:" + entry.id,
-    JSON.stringify([view, leg, stop?.event.id, question, hypothetical]),
-    { view, leg, stop, question, delayed },
+    JSON.stringify([view, leg, stop?.event.id, question, hypothetical, hypothetical && minutes]),
+    { view, leg, stop, question, delayed, minutes },
     (snapshot) => {
       if (snapshot.view !== view || snapshot.leg !== leg) changeView(snapshot.view);
       if (pending) select(mode);
@@ -199,6 +212,7 @@ export default function DecisionWorkspace({
       focus(snapshot.stop);
       ask(snapshot.question);
       delay(snapshot.delayed);
+      setMinutes(snapshot.minutes);
     },
   );
   function inspect(s: TodayStop) {
@@ -277,7 +291,7 @@ export default function DecisionWorkspace({
       >
         <ArrowLeft size={18} />
       </button>
-      <Wordmark onHome={onExit} />
+      <Wordmark onHome={exit} />
       <span>{title} · 示例</span>
     </header>
   );
@@ -440,7 +454,7 @@ export default function DecisionWorkspace({
                   </div>
                 );
               })}
-              <button onClick={onExit}>
+              <button onClick={exit}>
                 打开完整工作台 <ArrowUpRight size={16} />
               </button>
             </div>
@@ -468,7 +482,7 @@ export default function DecisionWorkspace({
               )}
               {hypothetical && (
                 <button className="scenario-note" onClick={() => delay(null)}>
-                  假设晚结束 15 分钟 · {origin} 离开 <span>恢复原安排</span>
+                  假设晚结束 {minutes} 分钟 · {origin} 离开 <span>恢复原安排</span>
                 </button>
               )}
               {ready ? (
@@ -480,8 +494,8 @@ export default function DecisionWorkspace({
                           ? "车站预留"
                           : plan.status === "overlap"
                             ? "日程重叠"
-                            : margin !== null && margin < 0
-                              ? "需提前离场"
+                            : short
+                              ? arrival
                               : tight
                                 ? "最晚出发 · 时间紧"
                                 : stage
@@ -489,7 +503,7 @@ export default function DecisionWorkspace({
                                   : "建议最晚出发"}
                       </small>
                       <strong key={leave}>
-                        {leave || (plan.status === "overlap" ? plan.shortBy + " 分" : "待确认")}
+                        {short && plan.estimatedArrival ? legClock(plan.estimatedArrival) : leave || (plan.status === "overlap" ? plan.shortBy + " 分" : "待确认")}
                       </strong>
                     </div>
                     <div>
@@ -497,7 +511,7 @@ export default function DecisionWorkspace({
                       <b key={plan.doorToDoorMinutes}>{plan.doorToDoorMinutes ?? "—"}</b> 分
                     </div>
                     <div>
-                      <small>{margin !== null && margin < 0 ? "时间不足" : "可用余量"}</small>
+                      <small>{plan.bufferPending ? "预留待定" : short ? "缓冲缺口" : "扣缓冲后余"}</small>
                       <b key={margin}>{margin === null ? "—" : Math.abs(margin)}</b> 分
                     </div>
                   </div>
@@ -557,7 +571,7 @@ export default function DecisionWorkspace({
                     <span>
                       <Clock3 size={14} />
                       {plan.estimatedArrival
-                        ? origin + " 离开 · 约 " + legClock(plan.estimatedArrival) + " 到"
+                        ? origin + " 离开 · " + legClock(plan.estimatedArrival) + " 到" + (!short && margin!=null && !plan.bufferPending ? " · " + arrival : "")
                         : "先核对两场时间"}
                     </span>
                     {stop ? (
@@ -582,6 +596,12 @@ export default function DecisionWorkspace({
                       </span>
                     )}
                   </div>
+                  {suggest && <button className="route-suggestion" onClick={()=>{
+                    if(suggest.mode!==mode) select(suggest.mode,suggest.choice);
+                    else choose(suggest.choice);
+                    revealDecision();
+                  }}><span>{modeName(suggest.mode)}路线 {suggest.choice+1} · {suggest.minutes} 分{suggest.incomplete?" · 路线不完整":""}</span>
+                    <strong>留足缓冲后余 {suggest.margin} 分</strong><ChevronRight size={15}/></button>}
                   <div
                     className="decision-guide"
                     data-risk={tight || plan.bufferPending || margin === null}
@@ -596,10 +616,10 @@ export default function DecisionWorkspace({
                               ? "原余 " + original.remainingMinutes + " 分。"
                               : "") +
                             (margin < 0
-                              ? "按当前安排，留足缓冲还差 " + -margin + " 分。"
+                              ? "留足 " + plan.bufferMinutes + " 分缓冲，需在 " + leave + " 前走。"
                               : tight
                                 ? "结束后尽快出发，避免耽误" + pair.to.event.title + "。"
-                                : best?.mode === mode
+                                : best?.mode === mode && best.choice === choice
                                   ? best.preferred
                                     ? "符合出行偏好，已计入缓冲。"
                                     : best.transfers
@@ -610,16 +630,6 @@ export default function DecisionWorkspace({
                                           ? "按模拟车程，时间充足。"
                                           : "按当前参考，时间充足。"
                                   : "可比较其他方式。")}
-                      {best && best.mode !== mode && (
-                        <button
-                          onClick={() => {
-                            select(best.mode);
-                            revealDecision();
-                          }}
-                        >
-                          看{modeName(best.mode)} · 余 {best.margin} 分
-                        </button>
-                      )}
                     </span>
                     <button aria-expanded={question} aria-label="问这段路" onClick={() => ask(!question)}>
                       <MessageCircle size={16} />
@@ -628,17 +638,14 @@ export default function DecisionWorkspace({
                   </div>
                   {question && (
                     <div className="scenario-actions">
-                      <span>本地推演 · 沿用当前耗时，不修改日程</span>
-                      <button
-                        onClick={() => {
-                          delay(hypothetical ? null : pair.id);
-                          ask(false);
-                          revealDecision();
-                        }}
-                      >
-                        {hypothetical ? "恢复原时间" : "活动晚结束 15 分钟会怎样？"}
-                        <ChevronRight size={15} />
-                      </button>
+                      <span>活动晚结束多久？沿用当前耗时，不改日程。</span>
+                      <div className="delay-presets">{[5,10,15,30].map(n=>
+                        <button key={n} aria-label={"活动晚结束 "+n+" 分钟会怎样？"} onClick={()=>preview(n)}>{n} 分</button>)}</div>
+                      <form onSubmit={e=>{e.preventDefault();if(+custom>=1 && +custom<=180 && Number.isInteger(+custom))preview(+custom)}}>
+                        <input type="number" inputMode="numeric" min="1" max="180" required value={custom}
+                          aria-label="自定义延迟分钟" placeholder="自定义分钟" onChange={e=>setCustom(e.target.value)}/>
+                        <button type="submit">查看影响</button>
+                      </form>
                     </div>
                   )}
                   <div className="decision-choices" role="group" aria-label="比较路线">

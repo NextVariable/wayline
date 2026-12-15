@@ -34,7 +34,7 @@ export function CopilotPanel({
   embedded = false,
   onOpenChange,
   status,
-  context, day, now, supplement,
+  context, day, now, supplement, localRides,
   owner,
   demo,
   seed,
@@ -45,6 +45,7 @@ export function CopilotPanel({
   onOpenChange: (open: boolean) => void;
   status: AiStatus;
   context: CopilotContext;
+  localRides?: {start:string;end:string;label:string}[];
   supplement:CopilotContext["commutes"];
   day:string;
   now:number;
@@ -85,7 +86,7 @@ export function CopilotPanel({
       setDraft("");
       return;
     }
-    const local = itineraryAnswer(text,{...context,commutes:[...context.commutes,...supplement]},now,day);
+    const local = itineraryAnswer(text,{...context,commutes:[...context.commutes,...supplement]},now,day,localRides);
     if (local || demo || !status.enabled) {
       push({role:"user", content:text, localOnly:true});
       push({role:"assistant", content:local ?? "我可以在本机核对下一站、当天安排、酒店和通勤提醒。", localOnly:true});

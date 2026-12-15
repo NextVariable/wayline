@@ -115,7 +115,9 @@ export function Sidebar(props: Props) {
   const activeFilter: UserFilter = ["status", "category", "combined", "routes"].includes(props.activeFilter.kind) ? props.activeFilter : filters[0];
   const [recent, setRecent] = useState<Place[]>(() => readRecentPlaceSearches(props.ownerId));
   
-  const [query, setQuery] = useState("");
+  const [searchText, setQuery] = useState("");
+  // A dismissed search must not replace the timeline with its result list.
+  const query = props.unified && !props.workspaceSearch ? "" : searchText;
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [results, setResults] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
@@ -128,7 +130,7 @@ export function Sidebar(props: Props) {
   useEffect(() => {
     setBrowsingAll(false);
     setQuery("");
-  }, [props.overviewRequest]);
+  }, [props.overviewRequest, props.workspaceSearch]);
   const input = useRef<HTMLInputElement>(null);
   const suggestionsId = useId();
   const openSearch = useRef(props.onSearchShortcut ?? props.onOpenSearch);
@@ -238,7 +240,7 @@ export function Sidebar(props: Props) {
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const scrollPositions = useRef(new Map<string, number>());
   const detailReturn = useRef<{ key: string; top: number; trigger: HTMLElement; search: boolean } | null>(null);
-  const scrollKey = JSON.stringify([props.ownerId, guideHome || query.trim() ? selectedCities : null, guideHome ? "home" : [activeFilter.kind, activeFilter.value], query.trim()]);
+  const scrollKey = JSON.stringify([props.ownerId, props.workspaceSearch, guideHome || query.trim() ? selectedCities : null, guideHome ? "home" : [activeFilter.kind, activeFilter.value], query.trim()]);
   useLayoutEffect(() => {
     if (scrollArea.current) scrollArea.current.scrollTop = scrollPositions.current.get(scrollKey) ?? 0;
   }, [scrollKey]);
@@ -402,7 +404,7 @@ export function Sidebar(props: Props) {
             </button>
           ) : null}
         </div>
-        {props.onCloseSearch && <button type="button" className="search-dismiss icon-button" aria-label="关闭搜索" onClick={props.onCloseSearch}><X size={18} aria-hidden="true" /></button>}
+        {props.onCloseSearch && <button type="button" className="search-dismiss text-action" aria-label="关闭搜索" onClick={props.onCloseSearch}>取消</button>}
  {props.onOpenWorkspace && <AccountEntry status={props.accountStatus ?? "unavailable"} email={props.accountEmail} onOpen={props.onOpenWorkspace} />}
       </div>
       

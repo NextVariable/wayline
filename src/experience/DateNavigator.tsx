@@ -1,5 +1,5 @@
 import { CalendarDays, ChevronDown } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Control } from "./Controls";
 
 export function DateNavigator({ date, today, label, dates, onChange, onManage }: {
@@ -8,6 +8,14 @@ export function DateNavigator({ date, today, label, dates, onChange, onManage }:
   onChange: (date: string) => void; onManage: () => void;
 }) {
   const popover = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss=(event:PointerEvent)=>{
+      const menu=popover.current;
+      if(menu?.open && !event.composedPath().includes(menu))menu.open=false;
+    };
+    document.addEventListener("pointerdown",dismiss,true);
+    return ()=>document.removeEventListener("pointerdown",dismiss,true);
+  },[]);
   const choose = (key: string) => {
     if (popover.current) popover.current.open = false;
     onChange(key);

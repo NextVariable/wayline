@@ -107,7 +107,7 @@ export function PlaceCard({
       </div>
       <div className="detail-title">
         <h1>{place.name}</h1>
-        {(schedule || place.city !== place.name) && <p>
+        {(schedule ? !!place.distanceText : !!place.city && place.city !== place.name) && <p>
           {schedule
             ? place.distanceText
             : [place.city, place.category !== "custom" && categoryLabels[place.category]].filter(Boolean).join(" · ")}

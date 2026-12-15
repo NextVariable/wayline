@@ -3,7 +3,7 @@ const { chromium } = require(process.env.WAYLINE_PLAYWRIGHT_MODULE || "playwrigh
 const assert = require("node:assert/strict");
 const dir = process.env.WAYLINE_SCREENSHOTS;
 const url = "http://127.0.0.1:19031/?route=plus";
-const viewportHeights = { 360: 780, 375: 812, 390: 844, 430: 932, 1280: 800, 1440: 900 };
+const viewportHeights = { 360: 780, 375: 812, 390: 844, 430: 932, 768: 1024, 1024: 768, 1920: 1080, 1280: 800, 1440: 900 };
 const edges = (paths) =>
   new Set(
     paths.flatMap((path) => path.slice(1).map((p, i) => [...path[i], ...p].map((x) => x.toFixed(6)).join(","))),
@@ -127,7 +127,7 @@ async function run(b, width) {
     await shot("what-if");
     await tap("模拟拥堵");
     await margin(8);
-    assert.match(await p.locator(".deadline").innerText(), /时间不足/);
+    assert.match(await p.locator(".deadline").innerText(), /提前 2 分[\s\S]*17:18[\s\S]*缓冲缺口/);
     await shot("short");
     await press(p.locator(".scenario-note"));
     await wait(840);

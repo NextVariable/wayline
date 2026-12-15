@@ -34,7 +34,7 @@ it("keeps the default leg to mode, duration and the necessary risk", () => {
   const transit = render("transit");
   expect(transit).toContain(">查看日程<");
   expect(transit).toContain("地铁公交约 38 分钟");
-  expect(transit).toContain("时间不足 3 分钟");
+  expect(transit).toContain("缓冲不足 3 分钟");
   expect(transit).toContain('data-status="insufficient"');
   const taxi = render("driving");
   expect(taxi).toContain("打车约 28 分钟");

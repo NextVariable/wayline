@@ -298,6 +298,11 @@
   font-size: 14px;
   color: var(--muted);
 }
+@media (min-width:701px) and (max-width:970px) {
+  .decision .passage-panel {width:clamp(290px,40vw,360px);left:14px;--inset:15px}
+  .decision .passage-tools {right:14px}
+  .decision .deadline b {font-size:clamp(28px,4.3vw,40px)}
+}
 @media (max-width: 700px) {
   .passage.decision {
     --inset: 19px;
@@ -348,7 +353,7 @@
     min-height: 66px;
   }
   .decision .minute-key {
-    font-size: 11px;
+    font-size: 12px;
   }
   .decision .decision-choices button {
     gap: 8px;
@@ -395,15 +400,15 @@
   .decision .passage-head > span {
     padding-left: 6px;
     margin-left: 6px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .decision .decision-choices span small {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 @media (max-width: 360px) {
   .decision .decision-choices time {
-    font-size: 11px;
+    font-size: 12px;
   }
   .decision .decision-choices button {
     gap: 5px;
@@ -590,3 +595,19 @@
   color: var(--muted);
   margin-bottom: 8px;
 }
+
+.decision .route-suggestion {
+  display:flex;align-items:center;gap:5px;width:100%;text-align:left;
+  border-block:1px solid var(--rule);min-height:46px;
+  color:var(--accent);font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;
+}
+.decision .route-suggestion strong {margin-inline-start:auto;font-weight:600}
+.decision .delay-presets,.decision .scenario-actions form {display:flex;gap:6px;margin-top:8px}
+.decision .scenario-actions :is(.delay-presets,form) button {
+  flex:1;justify-content:center;background:var(--hint);border-radius:12px;min-height:44px;font-weight:550
+}
+.decision .scenario-actions input {background:transparent;color:var(--text);padding:0 10px;min-width:0;width:58%;border-radius:12px;border:1px solid var(--rule);font-size:16px}
+.decision .deadline,.decision .minute-key,.decision .passage-modes { font-variant-numeric:tabular-nums }
+.decision .decision-guide>span {line-height:1.4}
+.decision .minute-key {font-size:12px}
+.decision .scenario-actions button:active,.decision .route-suggestion:active {opacity:.72}

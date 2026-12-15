@@ -5,10 +5,16 @@ import { legClock } from "./smartRoutes";
 type Facts = Pick<CopilotContext, "events" | "bookings" | "actions" | "commutes">;
 
 // These answers and the matching questions stay in the local thread.
-export function itineraryAnswer(text: string, facts: Facts, now: number, day: string) {
+export function itineraryAnswer(text: string, facts: Facts, now: number, day: string, rides: {start:string;end:string;label:string}[] = []) {
   const q = text.replace(/[？?。，！!\s]/g, "");
   const today = localDateKey(now);
   const date = q.includes("今天") ? today : day;
+  if (/^(今天|当天|这天)?(火车|高铁|航班|城际交通)(几点|几点出发|几点到|坐多久|要多久|多长时间|安排)?$/.test(q)) {
+    const kind=q.includes("航班")?"航班":q.includes("城际")?"":"铁路";
+    const entries=rides.filter(r=>localDateKey(r.start)===date && r.label.startsWith(kind));
+    return entries.map(r=>legClock(r.start)+"–"+legClock(r.end)+" · "+r.label).join("；") ||
+      "当前视图没有可核对的这段交通，请在行程中查看订单。";
+  }
   const events = facts.events
     .filter((e) => !e.stale && Number.isFinite(Date.parse(e.start)))
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
@@ -36,7 +42,7 @@ export function itineraryAnswer(text: string, facts: Facts, now: number, day: st
       leg.latestDeparture && "建议 " + legClock(leg.latestDeparture) + " 前出发",
       leg.remainingMinutes != null &&
         leg.remainingMinutes < 0 &&
-        (leg.reference ? "可能差 " : "时间不足 ") + -leg.remainingMinutes + " 分钟",
+        (leg.reference ? "计入缓冲后可能差 " : "计入缓冲后差 ") + -leg.remainingMinutes + " 分钟",
     ]
       .filter(Boolean)
       .join(" · ");

@@ -52,6 +52,7 @@ export interface TravelRisk {
   status: "confirmed" | "uncertain";
   eventIds: string[];
   segmentId?: string;
+  bookingId?: string;
   evidence: SourceProvenance[];
   basis: string;
   title: string;

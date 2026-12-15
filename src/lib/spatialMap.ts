@@ -88,12 +88,12 @@ export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number, dire
       direction && alt ? dark?"#8293a8":"#8799af" : alt ? dark?"#a8c8ff":"#799dde" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
     strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?direction?Math.max(6, Math.min(11, 8.5+(zoom-12)*1.1)):width:5,
     lineJoin:"round",lineCap:"round",
-    isOutline:!past,borderWeight:active&&!link?direction?1.25:2:1,outlineColor:direction && active && !link && !walk ?
+    isOutline:!past,borderWeight:active&&!link?direction?1.65:2:1,outlineColor:direction && active && !link && !walk ?
       dark?"#102237":direction==="A"?"#083889":"#a03512":dark?"#0e1b35":"#fff",
     strokeStyle: link || walk ? "dashed":"solid",
     strokeDasharray: link?[6,8]:[2,5],
     showDir: !direction && !walk && !link && active && zoom>=11,
-    strokeOpacity:past ? .28 : quiet ? .5 : alt ? .9 : active ? 1 : link ? .8 : .92,
+    strokeOpacity:past ? .28 : quiet ? .48 : alt ? .78 : active ? 1 : link ? .8 : .92,
     zIndex:stroke.traffic?92:active?90:alt?82:link?55:70,
     bubble: true,
   };

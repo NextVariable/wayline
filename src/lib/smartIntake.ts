@@ -42,6 +42,8 @@ export interface IntakeScheduleOptions {
   now?: Date;
 }
 
+const spokenClock = /(?:(上午|下午|晚上|中午|早上|凌晨)\s*)?(?:([0-9]{1,2})[:：]([0-9]{2})|([零〇一二两三四五六七八九十\d]{1,3})[点时](?:(半|一刻|三刻)|([零〇一二两三四五六七八九十\d]{1,3})分?)?)/;
+const finish = new RegExp("^(次日|第二天)?\\s*" + spokenClock.source + "\\s*(?:结束|散会|结束会议|结束活动)[。！\\s]*$");
 const temporalStart =
   /^(?:然后|接着|再|之后|随后|另外|还有|明早|明晚|今早|今晚|明天|后天|大后天|今天|下周|本周|这周|周[一二三四五六日天]|星期[一二三四五六日天]|\d{1,2}[月/.年-]|\d{1,2}\s*[点时]|上午|下午|晚上|中午|早上|凌晨)/;
 
@@ -57,7 +59,9 @@ export function splitIntakeText(text: string): string[] {
         const clean = part
           .trim()
           .replace(/^(然后|接着|再|之后|随后|另外|还有)\s*/, "");
-        if (temporalStart.test(clean)) {
+        if (finish.test(clean) && spokenClock.test(current)) {
+          current += "，" + clean;
+        } else if (temporalStart.test(clean) || /^\d{1,2}[:：]\d{2}|^[一二两三四五六七八九十]{1,3}点/.test(clean)) {
           if (current.trim()) segments.push(current);
           current = clean;
         } else {
@@ -135,9 +139,9 @@ function clockText(period: string | undefined, hourText: string, minute: string 
 }
 
 const numericRange =
-  /(?<!\d)(\d{1,2})[:：](\d{2})\s*(?:到|至|~|～|-|—)\s*(\d{1,2})[:：](\d{2})(?!\d)/;
+  /(?<!\d)(\d{1,2})[:：](\d{2})\s*(?:到|至|~|～|-|–|—)\s*(\d{1,2})[:：](\d{2})(?!\d)/;
 const spokenRange =
-  /(?:(上午|下午|晚上|中午|早上|凌晨)\s*)?([零〇一二两三四五六七八九十\d]{1,3})[点时](?:(半|一刻|三刻)|([零〇一二两三四五六七八九十\d]{1,3})分?)?\s*(?:到|至|~|～|-|—)\s*(?:(上午|下午|晚上|中午|早上|凌晨)\s*)?([零〇一二两三四五六七八九十\d]{1,3})[点时](?:(半|一刻|三刻)|([零〇一二两三四五六七八九十\d]{1,3})分?)?/;
+  /(?:(上午|下午|晚上|中午|早上|凌晨)\s*)?([零〇一二两三四五六七八九十\d]{1,3})[点时](?:(半|一刻|三刻)|([零〇一二两三四五六七八九十\d]{1,3})分?)?\s*(?:到|至|~|～|-|–|—)\s*(?:(上午|下午|晚上|中午|早上|凌晨)\s*)?([零〇一二两三四五六七八九十\d]{1,3})[点时](?:(半|一刻|三刻)|([零〇一二两三四五六七八九十\d]{1,3})分?)?/;
 
 /**
  * Reads an explicit start and end time. The matched phrase is removed from the
@@ -145,6 +149,29 @@ const spokenRange =
  * Unknown parts stay empty.
  */
 export function extractIntakeRange(segment: string) {
+  const parts = segment.split(/[，,]/);
+  const suffix = parts.at(-1)!.trim();
+  const endClock = suffix.match(finish);
+  const duration = suffix.match(/^持续([一二两三四五六七八九十\d]+)个?(半)?小时$/);
+  if (parts.length > 1 && (endClock || duration)) {
+    const head = parts.slice(0,-1).join("，");
+    const times = [...head.matchAll(new RegExp(spokenClock.source,"g"))];
+    if (times.length !== 1) return null;
+    const t = times[0];
+    const start = clockText(t[1],t[2] || t[4],t[3] || t[6],t[5]);
+    if (!start) return null;
+    let end = "";
+    if (endClock) {
+      end = clockText(endClock[2] ?? (endClock[1] || endClock[3] ? undefined : t[1]),
+        endClock[3] || endClock[5],endClock[4] || endClock[7],endClock[6]);
+      if (endClock[1] && end > start) return null;
+    } else if (duration) {
+      const minutes = clockNumber(duration[1])*60 + (duration[2] ? 30 : 0);
+      if (!(minutes > 0 && minutes < 1440)) return null;
+      end = new Date(Date.parse("2000-01-01T"+start+":00Z")+minutes*60000).toISOString().slice(11,16);
+    }
+    if (end && end !== start) return {start,end,rest:head.replace(t[0]," ").replace(/开始\s*$/,"")};
+  }
   const numeric = segment.match(numericRange);
   if (numeric) {
     const start = `${numeric[1].padStart(2, "0")}:${numeric[2]}`;
@@ -187,7 +214,7 @@ export function intakeEndDate(item: Pick<IntakeItem, "date" | "time" | "endTime"
 function intakeTimezone(segment: string) {
   const warnings: string[] = [];
   if (/(?:东京|日本)时间|UTC\+9|GMT\+9/.test(segment))
-    warnings.push("时区暂只支持北京时间，已按 Asia/Shanghai 解析");
+    warnings.push("时区暂只支持北京时间，已按北京时间解析");
   return { timezone: "Asia/Shanghai", warnings };
 }
 
@@ -217,7 +244,7 @@ export function parseIntakeText(
     else if (!endTime) pending.push("end");
     if (!place) pending.push("place");
     const endDate = date && endTime ? intakeEndDate({ date, time, endTime, endDate: "" }) : "";
-    const title = titleFromSegment(segment, place?.name ?? placeQuery);
+    const title = titleFromSegment(range?.rest ?? segment, place?.name ?? placeQuery);
     items.push({
       id: `${prefix}-${index}`,
       raw: segment,

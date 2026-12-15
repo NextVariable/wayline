@@ -110,8 +110,8 @@ export function AuthPanel({
           <button type="button" className="text-action account-sign-out" onClick={onSignOut}><LogOut size={15} />退出</button>
  </> : accountStatus === "loading" ? <p className="field-help" role="status">正在确认登录…</p> : <>
           <button type="button" className="primary-action" disabled={accountStatus === "unavailable"} onClick={onSignIn}>{accountStatus === "unavailable" ? "登录暂不可用" : "用 Google 登录"}</button>
-          {onDemo && <button type="button" className="secondary-action" onClick={() => { onDemo(); onClose(); }}>体验演示工作区</button>}
-          <p className="field-help">登录后可跨设备恢复资料，并在日历来源中连接 Google 日历。无需登录即可试用示例安排。</p>
+          {onDemo && !demoSpace && <button type="button" className="secondary-action" onClick={() => { onDemo(); onClose(); }}>体验演示工作区</button>}
+          <p className="field-help">{demoSpace ? "当前查看示例行程。登录不会把示例写入你的账号。" : "登录后可跨设备恢复资料，并在日历来源中连接 Google 日历。无需登录即可试用示例安排。"}</p>
         </>}
       </div>
       {user.method === "google" && syncState === "conflict" && onUseCloudVersion &&

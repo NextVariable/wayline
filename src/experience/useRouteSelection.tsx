@@ -32,9 +32,9 @@ export function useRouteSelection(leg: string, options: Modes, initial: TravelMo
     if (request.shapeState === "loading" && request.referenceKey) loadReference(request.referenceKey);
     if (pending && request.shapeState === "reference") commit(pending, 0);
   }, [request.shapeState, request.referenceKey, pending, commit]);
-  const select = (target: TravelMode) => {
+  const select = (target: TravelMode, index = 0) => {
     if (target === mode) want(null);
-    else if (active.shapeState !== "reference" || options[target]?.shapeState === "reference") commit(target, 0);
+    else if (active.shapeState !== "reference" || options[target]?.shapeState === "reference") commit(target, index);
     else want({ leg, mode: target });
   };
   const choose = useCallback((n: number) => commit(mode, n), [mode, commit]);

@@ -11,9 +11,9 @@ import { copilotCommute, type CopilotCommuteInput } from "../lib/aiContext";
 import { demoLegResults, isDemoCongestionLeg } from "../lib/demoWorkspace";
 import { RouteLeg } from "./RouteLeg";
 
-export type CommuteChoice = { id:string; mode:TravelMode };
+export type CommuteChoice = { id:string; mode:TravelMode; index?:number };
 
-export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment, renderRows, demoCongestion = false, onDemoCongestion }: {
+export function BusinessTripCommute({ trip, onRoute, preferred, initialChoice, onChoice, onNavigate, freshness, owner, bufferOverrides = {}, accessOverrides, onBufferChange, onAccessChange, onAssessment, renderRows, demoCongestion = false, onDemoCongestion }: {
   trip: Trip;
   demoCongestion?: boolean;
   onDemoCongestion?: () => void;
@@ -25,6 +25,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   onAccessChange?: (mode:RoadAccessMode, minutes:number | undefined) => void;
   onBufferChange?: (pair:TodayLegPair, minutes:number | undefined) => void;
   initialChoice?: CommuteChoice;
+  preferred?: (pair: TodayLegPair)=>CommuteChoice;
   onChoice?:(choice:CommuteChoice|undefined)=>void;
   onNavigate: (choice:CommuteChoice) => void;
   onRoute: (route: import("../lib/spatialMap").MapRoute | null) => void;
@@ -44,14 +45,15 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   const demo = owner.startsWith("demo:");
   const demonstration = useMemo(() => pair && demo ? demoLegResults([pair],freshness.now,demoCongestion)[pair.id] : undefined, [pair,demo,freshness.now,demoCongestion]);
   const refs=useReferences(demo);
-  const [choice,choose]=useState({key:"",index:0});
-  const choiceKey=pair?.id+":"+selection?.mode;
+  const choose=(index:number)=>{if(selection)setSelection({...selection,index});};
+  const latestChoice=useRef(choose);
+  latestChoice.current=choose;
   const values=useMemo(()=>{
     if(!pair)return;
     const all=demonstration ? referenceModes(pair,demonstration,refs) : legs[pair.id];
     const active=selection && all?.[selection.mode];
-    return active && selection && choice.key===choiceKey ? {...all,[selection.mode]:chosenReading(active,choice.index)} : all;
-  },[pair,demonstration,refs,legs,choice,choiceKey,selection]);
+    return active && selection?.index ? {...all,[selection.mode]:chosenReading(active,selection.index)} : all;
+  },[pair,demonstration,refs,legs,selection]);
   const result = selection && (values?.[selection.mode] ?? values?.[routeProviderMode(selection.mode)]);
   useEffect(()=>{
     if(result?.referenceKey && result.shapeState==="loading")loadReference(result.referenceKey);
@@ -74,8 +76,8 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
   useEffect(() => {
     if(selection && (!result && loading || result?.shapeState==="loading"))return;
     latestRoute.current(result && pair && selection && activeId && (routeState === "fresh" || routeState === "reference")
-      ? {...presentRoute(pair,result,selection.mode,late,demo), selectOption:index=>choose({key:choiceKey,index})} : null);
-  }, [result, activeId, late, routeState, pair, selection, demo,loading,choiceKey]);
+      ? {...presentRoute(pair,result,selection.mode,late,demo), selectOption:index=>latestChoice.current(index)} : null);
+  }, [result, activeId, late, routeState, pair, selection, demo,loading]);
   const links = trip.segments.flatMap(segment => segment.kind === "commute" && !segment.pair.sameSpot ? [segment.pair] : []);
   const rows = new Map(links.map(pair => {
       const current = selection?.id === pair.id ? selection : undefined;
@@ -104,7 +106,7 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
             accessMinutes: roadAccessMode(mode) ? accessOverrides?.[mode] : 0,
             minutes: current ? (values?.[mode] ?? values?.[routeProviderMode(mode)])?.minutes : undefined,
           }))}
-          onAlternative={index=>choose({key:choiceKey,index})}
+          onAlternative={choose}
           onChooseMode={mode => { setSelection({ id: pair.id, mode }); }}
           accessOverride={current && roadAccessMode(current.mode) ? accessOverrides?.[current.mode] : undefined}
           onBufferChange={onBufferChange && (minutes => onBufferChange(pair,minutes))}
@@ -115,7 +117,10 @@ export function BusinessTripCommute({ trip, onRoute, initialChoice, onChoice, on
             else { setSelection({ id: pair.id, mode: current?.mode ?? pair.defaultMode }); setRetry(value => value+1); }
           }}
           onToggle={open => {
-            if (open && !current) setSelection({id:pair.id,mode:pair.defaultMode});
+            if (open && !current) {
+              setSelection(preferred?.(pair) ?? {id:pair.id,mode:pair.defaultMode});
+              window.dispatchEvent(new CustomEvent("wayline:trip-open",{detail:pair.id}));
+            }
             if (!open && current) { setSelection(undefined); onRoute(null); }
           }}
           navigation={link ? { href: link.href, label: "导航", target: link.target } : null}

@@ -56,7 +56,7 @@ export default function Passage({
   const [fit, refit] = useState(0);
   const [phase, stage] = useState<"plan" | "origin" | "route">("route");
   const [congested, simulate] = useState(false);
-  const data = useReferences(false);
+  const data = useReferences();
   const places = useMemo(() => [pair.from.place, pair.to.place], [pair]);
   const options = useMemo(
     () => referenceModes(pair, demoLegResults([pair], DEMO_NOW, congested)[pair.id], data),
