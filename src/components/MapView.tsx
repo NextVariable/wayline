@@ -342,15 +342,9 @@ export function MapView({
       // Only the fixed local glyph is markup. Imported names and times are text.
       const glyph = document.createElement("span");
       glyph.className = "atlas-glyph";
-      glyph.innerHTML = pinGlyph(state==="start" || state==="end" ? state : pinKind(place));
+      glyph.innerHTML = pinGlyph(state==="start" ? state : pinKind(place));
       element.append(glyph);
-      if (order !== undefined && state!=="start" && state!=="end" && state!=="selected" && state!=="next") {
-        const index = document.createElement("span");
-        index.className = "atlas-index";
-        index.textContent = String(order+1);
-        index.setAttribute("aria-hidden","true");
-        glyph.replaceChildren(index);
-      }
+      if (order !== undefined) element.dataset.sequence=String(order+1);
       if (warning) {
         const alert = document.createElement("span");
         alert.className="atlas-alert";
@@ -655,17 +649,17 @@ export function MapView({
       const p = mapPadding(useDetailPadding);
       const inset=direction ? 0 : matchMedia("(max-width:700px)").matches ? 9 : 55;
       p.left+=inset;p.right+=inset;
-      if(inset>9){p.top+=50;p.bottom+=70;}else if(inset){p.top+=42;p.bottom+=10;}
+      if(inset>9){p.top+=38;p.bottom+=100;}else if(inset){p.top+=42;p.bottom+=10;}
       map.__smoothZoom?.stop();
       const immediate=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const padding=[p.top,p.bottom,p.left,p.right];
-      const target=reviewPalette&&map.getFitZoomAndCenterByOverlays?.(corners,padding,17);
+      const target=map.getFitZoomAndCenterByOverlays?.(corners,padding,17);
       if(target)map.setZoomAndCenter(target[0],target[1],immediate,280);
       else map.setFitView(corners,immediate,padding,17);
     };
     // SDK touch-end cancels camera motion begun inside a marker tap.
     // Defer only this camera intent, never the selection or the route layer.
-    const delay = reviewPalette && matchMedia("(pointer: coarse)").matches
+    const delay = matchMedia("(pointer: coarse)").matches
       ? pinTapAt.current + 100 - performance.now() : 0;
     if (delay > 0) {
       const timer = window.setTimeout(fit, delay);

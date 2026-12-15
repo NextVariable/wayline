@@ -161,3 +161,40 @@
 .route-variants button {transition:background-color var(--work-motion),color var(--work-motion);}
 .route-variants button:focus-visible {outline:2px solid var(--blue);outline-offset:1px}
 .route-variants button:hover:not([aria-pressed=true]) {background:var(--canvas)}
+.unified-workspace .connection-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;line-height:1.5}
+.connection-pair span{display:flex;flex-direction:column;font-size:12px}
+.connection-pair time{display:block;font-size:25px;letter-spacing:-.04em;font-weight:540;line-height:1.2;color:var(--ink)}
+.connection-verdict{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font-weight:550;color:var(--brand)}
+.connection-verdict[data-risk=true]{color:var(--danger)}
+.connection-verdict small{font-size:12px;font-weight:420;color:var(--muted)}
+.route-leg .delay-reading{display:flex;align-items:center;min-height:44px;color:var(--brand);font-size:13px}
+.unified-workspace #today-next-commute .tl-body{grid-column:1/-1;grid-row:1;margin:0}
+.unified-workspace #today-next-commute>:is(.tl-rail,.tl-time){display:none}
+.unified-workspace .route-variants button>span small{display:block;white-space:normal;color:var(--muted)}
+.unified-workspace .route-variants button{grid-template-columns:18px minmax(0,1fr) auto auto}
+.unified-workspace .route-variants button[aria-pressed=true]{background:var(--selection);color:var(--ink)}
+.unified-workspace .leg-detail .leg-modes button[aria-pressed=true]{background:var(--ink);color:var(--surface);box-shadow:none}
+.unified-workspace .leg-detail .leg-modes button{border-radius:12px}
+.unified-workspace .route-leg .leg-detail .route-reading{position:static;background:none;gap:8px}
+.unified-workspace .today-timeline .featured-commute.text-action{background:none;color:var(--ink);padding:11px 0 12px;border-radius:0;border-bottom:1px solid var(--line);gap:6px}
+.unified-workspace .featured-commute .commute-head{justify-content:space-between;align-items:center}
+.unified-workspace .featured-commute .commute-toggle{display:inline-flex;align-items:center;font-weight:530;gap:3px}
+.unified-workspace .featured-commute .commute-depart time{font-size:23px;color:var(--brand);font-weight:550}
+.unified-workspace .featured-commute .commute-facts{font-size:14px;line-height:1.6;font-weight:450}
+.arrival-estimate{display:flex;gap:24px;align-items:baseline}
+.arrival-estimate>span{display:grid;color:var(--muted);font-size:12px;font-weight:420;gap:1px}
+.arrival-estimate time{color:var(--ink);font-size:24px;line-height:1.2;letter-spacing:-.04em;font-weight:520}
+.arrival-estimate>span:first-child time{color:var(--brand)}
+.route-reading button.text-action{text-align:left;color:var(--brand);min-height:36px;font-weight:510}
+.unified-workspace .today-panel .leg-state[data-tone=reference]{color:var(--muted)}
+.unified-workspace .today-panel .leg-state[data-tone=reference][data-short=true]{color:var(--danger)}
+.arrival-estimate>span.arrival-margin{align-self:end;color:var(--danger);font-size:13px;line-height:1.5;padding-bottom:2px}
+.unified-workspace .route-variants button>span small{font-size:12px;line-height:1.45;font-weight:430}
+.unified-workspace .leg-detail .leg-modes [aria-pressed=true] small{color:inherit}
+@media(max-width:400px){.arrival-estimate{gap:16px}}
+.arrival-estimate>span.arrival-margin{align-self:center;color:var(--muted);font-weight:420;font-size:12px;max-width:9em}
+.arrival-estimate>span:first-child{position:relative;padding-right:14px}
+.arrival-estimate>span:first-child:after{content:"";position:absolute;right:-12px;bottom:13px;width:18px;border-bottom:1px dashed var(--muted)}
+@media(prefers-reduced-motion:no-preference){
+ .connection-pair time,.connection-verdict,.arrival-estimate{animation:wayline-reading .18s var(--ease-out)}
+}

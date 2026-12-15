@@ -66,9 +66,6 @@ const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short", timeZone: "
 const hasOrder = (part: {orders: TripBooking[]}) => part.orders.some(order => !order.refunded && (!order.state || order.state === "confirmed"));
 
 const startAt = (start: string) => Date.parse(start.length === 10 ? start + "T00:00:00+08:00" : start);
-const duration = (event: {start: string; end: string}) => Date.parse(event.end) - Date.parse(event.start);
-
-// Fold confirmed reservations and daily anchors into a single chronological preview.
 function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}) {
   const points = [
     ...orders.map(order => ({
@@ -77,11 +74,11 @@ function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}
         [order.number, [order.from?.name, order.to.name].filter(Boolean).join(" → ")].filter(Boolean).join(" · "),
       icon: order.kind, note: order.kind !== "stay" && order.end && Number.isFinite(Date.parse(order.end)) ? timeLabel.format(new Date(order.end)) + " 抵达" : undefined,
     })),
-    ...trip.days.flatMap(day => [...day.events].sort((a,b) => duration(b) - duration(a)).slice(0, trip.days.length<=2?3:1).map(event => ({
-      id: "event-" + event.id, start: event.start, label: event.title, icon: "event" as const, note:event.place?.name !== event.title ? event.place?.name : undefined,
+    ...trip.days.flatMap(day => day.events.map(event => ({
+      id: "event-" + event.id, start: event.start, label: event.title, icon: /餐|饭/.test(event.title) ? "meal" as const : "event" as const, note:event.place?.name !== event.title ? event.place?.name : undefined,
     }))),
   ].sort((a,b) => startAt(a.start) - startAt(b.start));
-  const preview=points.length>10?[...points.slice(0,6),...points.slice(-3)]:points;
+  const preview=points.length>10 && trip.days.length>2?[...points.slice(0,6),...points.slice(-3)]:points;
   const dates=[...new Set(preview.map(p=>localDateKey(p.start)))];
   return <span className={styles.itinerary}>
     {dates.map(day=><span key={day} className={styles.sequence}>
@@ -195,7 +192,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
         <strong>{rangeLabel(selected)}</strong> · {selected.days.reduce((total, day) => total + day.events.length, 0)} 项安排
       </p>}
       {selected && plan && <div className="trip-readiness" aria-label="出行准备">
-        {preparation.map(({label,ready}) => <span key={label} data-ready={Boolean(ready)}>{ready ? <CircleCheck size={14} aria-hidden="true" /> : <CircleDashed size={14} aria-hidden="true" />}{label} {ready ? "已记录" : "待核对"}</span>)}
+        {preparation.map(({label,ready}) => <span key={label} data-ready={Boolean(ready)}>{ready ? <CircleCheck size={14} aria-hidden="true" /> : <CircleDashed size={14} aria-hidden="true" />}{label}{ready ? <span className="sr-only">已记录</span> : "待核对"}</span>)}
       </div>}
       {selected ? <>
         {(urgent || generalActions.length > 0) && <details className="trip-first-risk">
@@ -236,7 +233,7 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
               {unified && plan ? <span className="trip-readiness" aria-label="出行准备">
                 {readiness(plan).map(({label,ready})=><span key={label} data-ready={ready}>
                   {ready?<CircleCheck size={15} aria-hidden="true"/>:<CircleDashed size={15} aria-hidden="true"/>}
-                  {label} {ready?"已记录":"待核对"}</span>)}
+                  {label}{ready?<span className="sr-only">已记录</span>:"待核对"}</span>)}
               </span> : plans && <span className="v2-trip-coverage">
                 <small>{transport ? `交通 ${transport} 条` : "暂无交通记录"}</small>
                 {((plan?.nights.length ?? 0) > 0 || stays > 0) && <small>{stays ? `住宿 ${stays} 条` : "暂无住宿记录"}</small>}

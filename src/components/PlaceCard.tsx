@@ -33,13 +33,17 @@ type Props = {
   /** Calendar events held at this place, shown with their time and its source. */
   calendarEvents?: { id: string; title: string; start: string; end: string; allDay: boolean }[];
 };
-const eventTime = (e: { start: string; end: string; allDay: boolean }) => {
-  const start = new Date(e.start), end = new Date(e.end);
-  const day = `${start.getMonth() + 1}/${start.getDate()}`;
-  if (e.allDay) return `${day} 全天`;
-  const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return `${day} ${hm(start)}–${hm(end)}`;
-};
+const dayFormat = new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric"});
+const timeFormat = new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+export function eventTime(e: {start:string;end:string;allDay:boolean}) {
+  const start=new Date(e.start),end=new Date(e.end);
+  if(!Number.isFinite(start.valueOf()))return "时间待确认";
+  const day=dayFormat.format(start);
+  if(e.allDay)return day+" 全天";
+  if(!Number.isFinite(end.valueOf()))return day+" "+timeFormat.format(start);
+  const next=dayFormat.format(end);
+  return day+" "+timeFormat.format(start)+"–"+(day===next?"":next+" ")+timeFormat.format(end);
+}
 export function PlaceCard({
   place,
   onClose,

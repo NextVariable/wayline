@@ -792,13 +792,14 @@ export default function App() {
   const showTodayOnMap = todayVisible && calendarLayer && todayStops.length > 0;
   const todayRoutes = useMemo<MapRoute[]|undefined>(() => showTodayOnMap ? [...todaySegments.flatMap(({ pair, result, plan, mode }) =>
     result && (plan.routeState === "fresh" || plan.routeState === "reference") ? [{...presentRoute(pair,result,mode,plan.status === "insufficient" || plan.status === "overlap",demoActive),
+      comparing:compareLeg===pair.id,
       completed:Date.parse(pair.to.event.end)<freshness.now,
       selectOption:(index:number)=>{setTodayVariant({owner:activeUser.id,id:pair.id,mode,index});rememberLegFocus(pair.id);setCompareLeg(pair.id);}
     }] : []
   ), ...Array.from(model.rides.values()).filter(r=>r.confirmed).map(({pair}):MapRoute=>({
     id:pair.id,intercity:true,late:false,endpoints:[pair.from.place,pair.to.place],
     points:[pair.from,pair.to].map(({place})=>({latitude:place.lat,longitude:place.lng})),
-  }))] : undefined, [showTodayOnMap, model.rides, todaySegments, demoActive,freshness.now,activeUser.id,rememberLegFocus]);
+  }))] : undefined, [showTodayOnMap, model.rides, todaySegments, compareLeg, demoActive,freshness.now,activeUser.id,rememberLegFocus]);
   const selectedTodayStop = todayVisible && todayPin?.owner === activeUser.id
     ? todayStops.find(stop => stop.event.id === todayPin.event) : undefined;
   const todayPlaces = useMemo(() => showTodayOnMap ? todayStops
@@ -2569,6 +2570,14 @@ export default function App() {
                   <button className="secondary-action" type="button" onClick={() => enterDemoWorkspace(true)}>重置演示</button>
                 </> : <>
                   <p className="space-context">{demoActive ? "演示空间 · 示例行程只保存在此浏览器" : activeUser.method==="google" ? "账号空间 · 与本机资料分开保存" : "本机空间 · 登录不会自动迁移资料"}</p>
+                  <section className="space-facts">
+                    <h2>{demoActive?"演示空间":account.status==="signed-in"?"账号空间":"本机空间"}</h2>
+                    <dl>
+                      <div><dt>常驻城市</dt><dd>{effectiveBusinessSettings.home||"未设置"}</dd></div>
+                      <div><dt>日程与订单</dt><dd>{demoActive?"示例数据":account.status==="signed-in"?"分别授权":"仅本机"}</dd></div>
+                      <div><dt>日历与邮件</dt><dd>{demoActive?"未读取":"只读"}</dd></div>
+                    </dl>
+                  </section>
                   <nav aria-label="设置项目">
                     <button type="button" onClick={() => openAccountPage("account")}><UserRound size={20} aria-hidden="true"/><strong>账号与空间</strong><small>登录、切换空间和管理账号</small></button>
                     <button type="button" onClick={() => openAccountPage("preferences")}><TrainFront size={20} aria-hidden="true"/><strong>出行偏好</strong><small>常驻城市与行程归组</small></button>

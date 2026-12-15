@@ -42,10 +42,10 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
     const el=host.current;
     if(!el || !alternatives || !map.lngLatToContainer)return;
     const anchor=map.getContainer();
-    const bearing=el.closest("[data-direction]") ? el.querySelector<HTMLElement>(".course-arrow"):null;
+    const bearing=el.querySelector<HTMLElement>(".course-arrow");
     const nodes=Array.from(el.querySelectorAll<HTMLButtonElement>(".map-callout"));
     // Sample only for label collision checks, never to generate geometry.
-    const paths=alternatives.map(shape=>labelSamples(shape.segments));
+    const paths=alternatives.map((shape,i)=>route.comparing===false && i!==choice?[]:labelSamples(shape.segments));
     const guard=paths[choice]??[];
     const samples=paths.map(path=>[50,42,58,34,66,26,74,18,82,12,88,6,94].map(i=>path[i]));
     const positions=new Map<HTMLElement,{point:[number,number];dx:number;dy:number;w:number;h:number}>();
@@ -154,7 +154,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
     if(sheet)resize.observe(sheet);
     queue();
     return ()=>{map.off("mapmove",follow);map.off("zoomchange",follow);cancelAnimationFrame(tracking);resize.disconnect();observer.disconnect();cancelAnimationFrame(raf);events.forEach(e=>map.off(e,queue));window.removeEventListener("wayline:sheet-settled",queue)};
-  },[map,alternatives,choice,route.minutes]);
+  },[map,alternatives,choice,route.minutes,route.comparing]);
   if(!alternatives || !travelMode)return null;
 
   return <div ref={host} className="route-annotations">
@@ -164,7 +164,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
       const simulated=i===0 && route.exampleMinutes!=null;
       const duration=simulated?route.exampleMinutes:selected?route.minutes:Math.ceil(shape.duration/60);
       const km=(shape.distance/1000).toFixed(1);
-      if(!selected && !route.selectOption)return null;
+      if(!selected && (route.comparing===false || !route.selectOption))return null;
       return <button type="button" key={route.id+travelMode+i} data-choice={i} aria-pressed={selected}
         disabled={selected} className="map-callout" aria-label={modeName(travelMode)+"路线 "+(i+1)+" · "+duration+" 分钟 · "+km+" 公里"}
         onClick={()=>route.selectOption?.(i)}>

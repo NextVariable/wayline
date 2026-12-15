@@ -53,7 +53,11 @@ const assert=require('node:assert/strict');
       await commute.locator('.leg-summary').click();
 
       await commute.getByRole('button',{name:/^打车/}).click();
+      await commute.locator('.connection-pair time').first().filter({hasText:'16:34'}).waitFor();
+      await commute.locator('.connection-verdict').filter({hasText:/模拟|参考/}).waitFor();
+      await commute.locator('.leg-evidence summary').click();
       await commute.getByText('建议 16:34 前出发（参考）').waitFor();
+      await commute.locator('.leg-evidence summary').click();
       await screen('commute');
       await commute.getByRole('button',{name:'模拟拥堵',exact:true}).click();
       await commute.getByText(/道路耗时 28 → 40 分钟.*16:34 → 16:22.*约余 7 分钟/).waitFor();

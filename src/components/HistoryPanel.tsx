@@ -125,7 +125,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
           {(!!trips.length || !!looseOrders.length) && !visible.length && !visibleOrders.length && <ViewMessage>当前筛选范围内没有行程或订单。</ViewMessage>}
           <ul className="business-trip-list">{groupByMonth(visible,monthFilter).map(([month, group]) => (
             <li key={month} className="history-month">
-              <h2>{months.format(new Date(month + "-01T12:00:00"))}</h2>
+              <h2 className="archive-month">{months.format(new Date(month + "-01T12:00:00"))}<small>{group.length} 趟计划</small></h2>
               <ul>{group.map(trip => (
                 <li key={trip.id}>
                   <button type="button" className={`business-trip-row ${styles.row} ${styles.archived}`} onClick={() => onTrip(trip.id)}>
@@ -133,8 +133,8 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
                       <strong>{trip.cities.join(" → ")}</strong>
                       <small>{rangeLabel(trip)} · {trip.days.reduce((total, day) => total + day.events.length, 0)} 项安排</small>
                     </span>
-                    <span className={styles.highlights}>{trip.days.filter(day=>day.events.length).slice(0,3).map(day=>
-                      <span key={day.date}><time dateTime={day.date}>{dateLabel(day.date)}</time><span>{day.events[0].title}{day.events[0].place?.name && day.events[0].place.name!==day.events[0].title && <small>{day.events[0].place.name}</small>}</span></span>)}</span>
+                    <span className={styles.highlights}>{trip.days.filter(day=>day.events.length).map(day=>
+                      <span key={day.date}><time dateTime={day.date}>{dateLabel(day.date)}</time><span>{day.events.map(event=><span key={event.id} className="archive-event">{!event.allDay && <time>{timeLabel.format(new Date(event.start))}</time>}{event.title}{event.place?.name && event.place.name!==event.title && <small>{event.place.name}</small>}</span>)}</span></span>)}</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </button>
                 </li>

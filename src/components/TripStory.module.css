@@ -130,3 +130,37 @@
  .story .row.archived>svg{grid-column:2;grid-row:1}
  .story .row .highlights{grid-column:1/-1;padding:0;border:0}
 }
+
+/* A destination index beside a chronological itinerary, wrapping on compact screens. */
+.story button.row:not(.archived) {
+  border-radius:0;background:transparent;box-shadow:none;color:var(--ink);
+  border-top:1px solid var(--line);padding:22px 0;align-items:start
+}
+.story button.row:not(.archived):hover .cover strong{color:var(--brand)}
+.story button.row .cover {background:none;color:var(--ink);padding:0 0 8px;align-items:center}
+.story button.row .cover small{color:var(--muted);font-size:13px}
+.story button.row :global(.trip-readiness){background:none;padding:8px 0 16px;gap:10px 16px}
+.story button.row .itinerary{padding:0}
+.story button.row .point{padding-block:7px}
+.story button.row .point[data-kind=event] svg{color:var(--muted)}
+.story button.row .point[data-kind=meal] svg{color:var(--signal)}
+.story button.row .point small{display:block;line-height:1.6}
+.story button.row .sequence{grid-template-columns:95px minmax(0,1fr)}
+@media(min-width:950px){
+ .story button.row:not(.archived){grid-template-columns:26% minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:28px}
+ .story button.row .itinerary{grid-column:2;grid-row:1/5}
+ .story button.row .cover{grid-column:1}
+ .story button.row .cover strong{font-size:34px;font-weight:550}
+ .story button.row :global(.trip-readiness){grid-column:1;flex-direction:column;align-items:start}
+ .story button.row .point{grid-template-columns:54px 22px minmax(0,1fr)}
+ .story button.row .point::after{left:71px}
+}
+@media(max-width:700px){
+ .story button.row:not(.archived){padding-top:14px}
+ .story button.row .point{padding-block:4px}
+ .story button.row .point>span{font-size:14px}
+ .story button.row .point small{font-size:12px;line-height:1.35}
+ .story button.row .itinerary{gap:6px}
+ .story button.row .day{padding-block:2px;color:var(--brand)}
+ .story button.row .cover{padding-bottom:0}
+}

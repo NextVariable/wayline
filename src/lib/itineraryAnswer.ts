@@ -1,3 +1,4 @@
+import { connectionOutcome } from "../experience/connection";
 import type { CopilotContext } from "./aiContext";
 import { localDateKey, modeName, type TravelMode } from "./todayMap";
 import { legClock } from "./smartRoutes";
@@ -40,6 +41,7 @@ export function itineraryAnswer(text: string, facts: Facts, now: number, day: st
       leg.source === "synthetic" ? "模拟" : leg.reference ? "参考" : "预计",
       "门到门约 " + (leg.routeMinutes + (leg.accessMinutes ?? 0)) + " 分钟",
       showDeparture && leg.latestDeparture && Number.isFinite(Date.parse(leg.latestDeparture)) && "建议 " + legClock(leg.latestDeparture) + " 前出发",
+      leg.remainingMinutes != null && leg.bufferMinutes != null && leg.remainingMinutes < 0 && connectionOutcome(leg.remainingMinutes,leg.bufferMinutes),
       leg.remainingMinutes != null &&
         leg.remainingMinutes < 0 &&
         (leg.reference ? "计入缓冲后可能差 " : "计入缓冲后差 ") + -leg.remainingMinutes + " 分钟",
@@ -48,7 +50,7 @@ export function itineraryAnswer(text: string, facts: Facts, now: number, day: st
       .join(" · ");
   };
   // Never extrapolate from an incomplete transfer or a previous day's leg.
-  if (/^(我)?(现在|这会儿)(应该|要|该|需要)?(出发|走)(了)?(吗|么)?$|^下一场(活动|会议)?(能)?赶得上吗$/.test(q)) {
+  if (/^(我)?(什么时候|几点|最晚几点|何时)(该|要|应该)?(走|出发)$/.test(q) || /^(我)?(现在|这会儿)(应该|要|该|需要)?(出发|走)(了)?(吗|么)?$|^下一场(活动|会议)?(能)?赶得上吗$/.test(q)) {
     if (date !== today) return "当前查看的日期不是今天。回到今天，再核对出发时间。";
     const next = remaining.find(e=>!e.allDay && Date.parse(e.start)>=now);
     if(!next) return "今天没有待开始的定时安排。";

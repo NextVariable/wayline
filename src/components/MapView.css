@@ -60,14 +60,14 @@
 .map-marker-button {
   --paper: #fff;
   --ink: #132740;
-  --pin: #314764;
+  --pin: #495958;
   --rim: #fff;
   --shadow: 0 1px 3px #09274d26, 0 3px 9px #09274d24;
 }
 .amap-container[data-map-style="business"] .map-marker-button {
-  --paper: #19283d;
+  --paper: #292e30;
   --ink: #f4f8ff;
-  --pin: #243e61;
+  --pin: #4b6060;
   --rim: #94aac4;
   --shadow: 0 1px 4px #06112766;
 }
@@ -77,7 +77,7 @@
 .map-marker-button[data-state="past"] { --pin: #607184; }
 .map-marker-button[data-state="start"] { --pin: #102640; }
 .map-marker-button:is([data-state="selected"], [data-state="next"], [data-state="end"]) {
-  --pin: #124fdb;
+  --pin: #075f77;
   --rim: white;
 }
 .atlas-glyph, .atlas-index, .atlas-caption, .atlas-alert {
@@ -92,14 +92,15 @@
 }
 .atlas-glyph {
   inset: 8px;
+  border-radius:50%;
   background: var(--pin);
   border: 1.5px solid var(--rim);
   transition: transform .17s ease-out, background-color .17s ease-out;
 }
 .map-marker-button[data-state="past"] .atlas-glyph { inset: 9px; }
 .map-marker-button:is([data-state="next"],[data-state="selected"],[data-state="end"]) .atlas-glyph {
-  inset: 6px;
-  border-radius: 11px;
+  inset: 5px;
+  border-radius: 50%;
   box-shadow: var(--shadow);
 }
 .map-marker-button:is(:hover,:focus-visible) .atlas-glyph { transform: scale(1.09); }
@@ -139,7 +140,7 @@
   color: var(--ink);
   font: 550 13px/18px system-ui,sans-serif;
 }
-.map-marker-button:is([data-state="selected"],[data-state="end"]) .atlas-caption { color: white; background: var(--pin); }
+.map-marker-button:is([data-state="selected"],[data-state="end"]) .atlas-caption { color: var(--ink); background: var(--paper);font-weight:600; }
 .map-marker-button[data-side="left"] .atlas-caption { right: 43px; left: auto; }
 .map-marker-button:is([data-side="above"], [data-side="below"]) .atlas-caption {
   left: calc(22px + var(--caption-shift,0px));

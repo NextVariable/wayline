@@ -22,7 +22,7 @@ const toolLabels: Record<string, string> = {
   get_insights: "待核对事项", find_place: "地点查询",
 };
 
-const SUGGESTIONS = ["我现在应该出发吗？", "今天还有哪些安排？", "哪段路最紧张？", "酒店到会议地点要多久？"];
+const SUGGESTIONS = ["我现在应该出发吗？", "哪段路最紧张？", "今天还有哪些安排？"];
 
 const statusLine = (status: AiStatus, demo: boolean) => {
   if (demo) return "本机回答 · 示例行程";
@@ -176,6 +176,7 @@ export function CopilotPanel({
         {entries.length === 0 && (
           <div className="copilot-empty">
 
+            <p className="context-answer">{itineraryAnswer("下一站去哪？",{...context,commutes:[...context.commutes,...supplement]},now,day,localRides)}</p>
             <div className="copilot-suggestions">
               {SUGGESTIONS.map((suggestion) => (
                 <button key={suggestion} type="button" className="text-action" onClick={() => { void send(suggestion); }}>

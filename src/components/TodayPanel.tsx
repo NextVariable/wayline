@@ -1,3 +1,4 @@
+import { connectionOutcome } from "../experience/connection";
 import { ChevronDown, Navigation } from "lucide-react";
 import { TimelineRow } from "../experience/TimelineRow";
 import { outsideMainlandStop } from "../lib/todayMap";
@@ -120,15 +121,20 @@ export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, 
               <span className="commute-toggle">比较交通<ChevronDown aria-hidden="true" size={14} /></span>
             </span>
             {plan.latestDeparture && <small className="commute-origin">{inbound.pair.from.place.name} 出发</small>}
+            {plan.bufferPending && plan.estimatedArrival && plan.doorToDoorMinutes!=null && <span className="arrival-estimate">
+              <span>预计抵达 <time>{legClock(plan.estimatedArrival)}</time></span>
+              <span>安排开始 <time>{legClock(event.start)}</time></span>
+              <span className="arrival-margin">未计{plan.bufferParts[0]?.label??"接驳预留"}</span>
+            </span>}
             <small key={plan.mode + plan.doorToDoorMinutes} className="commute-facts">
             {plan.latestDeparture && plan.doorToDoorMinutes !== null ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes} 分钟${plan.reference ? "（参考）" : ""}`
               : plan.status === "overlap" ? "与上一项安排时间重叠"
               : plan.status === "stale" ? "路线已过期 · 查看路线"
-              : plan.bufferPending ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes ?? "—"} 分钟 · ${plan.bufferParts[0]?.label ?? "预留时间"}待确认`
+              : plan.bufferPending ? `${modeName(plan.mode)}约 ${plan.doorToDoorMinutes ?? "—"} 分钟 · 预留时间待确认`
               : "暂无可用路线 · 查看详情"}
             {plan.estimatedArrival && !plan.bufferPending && <span> · 预计 {legClock(plan.estimatedArrival)} 抵达</span>}
             {plan.latestDeparture && plan.remainingMinutes !== null &&
-              <span data-tight={plan.remainingMinutes < 0 || plan.status === "tight"}> · {plan.remainingMinutes < 0 ? plan.reference ? "可能差" : "少" : "余"} {Math.abs(plan.remainingMinutes)} 分钟</span>}
+              <span data-tight={plan.remainingMinutes < 0 || plan.status === "tight"}> · {connectionOutcome(plan.remainingMinutes,plan.bufferMinutes)}</span>}
             </small>
           </button>}
         </TimelineRow>
@@ -211,7 +217,7 @@ function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onAlte
   const navigation = !pair.sameSpot ? routeMapLink(pair.from.place, pair.to.place, mode) : null;
   const failed = !pair.sameSpot && !result && !loading;
   return (
-    <RouteLeg endpoints={pair.from.place.name+" → "+pair.to.place.name}
+    <RouteLeg previousEnd={pair.from.event.end} endpoints={pair.from.place.name+" → "+pair.to.place.name}
       onAlternative={onAlternative?index=>onAlternative(pair,mode,index):undefined}
       mode={mode}
       minutes={result?.minutes}

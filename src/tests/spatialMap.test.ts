@@ -25,7 +25,8 @@ describe("spatial route scene",()=>{
     expect(strokePaint(late,false,12).strokeColor).not.toEqual(strokePaint({...late,traffic:"拥堵"},false,12).strokeColor);
     const [demo] = routeStrokes([{...road,segments:undefined,source:"estimate"}],road.id);
     expect(strokePaint(demo,false,13)).toMatchObject({showDir:false,strokeStyle:"dashed"});
-    expect(strokePaint(normal,false,13)).toMatchObject({showDir:true,strokeStyle:"solid"});
+    expect(strokePaint(normal,false,13).showDir).toBe(false);
+    expect(strokePaint(normal,false,16)).toMatchObject({showDir:true,strokeStyle:"solid"});
     expect(strokePaint({...normal,kind:"walk"},true,14)).toMatchObject({showDir:false,strokeStyle:"dashed"});
   });
   it("reuses attached lines and tears down zoom listeners",()=>{
@@ -82,7 +83,7 @@ describe("route hierarchy",()=>{
     expect(lines[0]).toMatchObject({option:1,focus:"alternative",path:alt.segments[0].path});
     expect(lines.at(-1)?.focus).toBe("past");
     for(const dark of [true,false]){
-      expect([9,11,14].map(z=>strokePaint(lines[1],dark,z).strokeWeight)).toEqual([6,9,12]);
+      expect([9,11,14].map(z=>strokePaint(lines[1],dark,z).strokeWeight)).toEqual([4.5,5.5,7.5]);
       expect(strokePaint(lines[0],dark,12).zIndex).toBeLessThan(strokePaint(lines[1],dark,12).zIndex);
     }
   });

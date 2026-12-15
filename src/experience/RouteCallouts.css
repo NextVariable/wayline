@@ -5,11 +5,11 @@
   font:500 13px/1 system-ui;font-variant-numeric:tabular-nums;
   opacity:1;--callout:var(--surface);filter:drop-shadow(0 2px 3px #10264238);
 }
-.map-callout span {display:flex;align-items:center;gap:4px;white-space:nowrap;padding:8px 10px;border-radius:11px;background:var(--callout)}
+.map-callout span {display:flex;align-items:center;gap:4px;white-space:nowrap;padding:8px 10px;border-radius:14px;background:var(--callout)}
 .map-callout b {font-size:16px;font-weight:580}
 .map-callout small {font-size:12px;margin-left:4px}
-.map-callout[aria-pressed=true] {opacity:1;pointer-events:none;color:white;--callout:#073e82;cursor:default}
-.map-callout[aria-pressed=true] span {box-shadow:0 0 0 1.5px white;padding:10px 12px}
+.map-callout[aria-pressed=true] {opacity:1;pointer-events:none;color:white;--callout:#19383f;cursor:default}
+.map-callout[aria-pressed=true] span {box-shadow:0 0 0 1px #ffffffaa;padding:9px 12px}
 .map-callout[aria-pressed=true] b {font-size:21px}
 .map-callout::after {content:"";position:absolute;bottom:1px;left:calc(var(--pointer,50%) - 5px);width:10px;height:10px;transform:rotate(45deg);background:var(--callout)}
 .map-callout[data-side=below]::after{top:1px;bottom:auto}
@@ -24,3 +24,5 @@
  .map-callout span {animation:route-arrive .26s var(--ease-out)}
  @keyframes route-arrive {from {opacity:.1;transform:translateY(4px) scale(.93)}}
 }
+.unified-workspace .course-arrow{position:absolute;top:0;left:0;z-index:2;pointer-events:none}
+.unified-workspace .course-arrow::before{position:absolute;content:"";top:-3px;left:-4px;width:6px;height:6px;border:solid white;border-width:2px 2px 0 0;transform:rotate(45deg);filter:drop-shadow(0 0 1px #284465)}

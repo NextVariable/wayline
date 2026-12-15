@@ -34,7 +34,7 @@ interface HeaderProps {
 }
 
 export function WorkspaceHeader({ current, onArea, onSearch, onAdd, onAsk, onSettings, settingsOpen, searching, asking, loading, assistantRef, children }: HeaderProps) {
-  return <header className="workspace-header experience-header">
+  return <header className="workspace-header experience-header waypoint">
     {loading && <span className="workspace-loading-indicator" role="status"><span className="sr-only">正在打开页面</span></span>}
     <Wordmark onHome={() => onArea("today")} />
     <nav className="workspace-nav" aria-label="工作区">
@@ -46,10 +46,10 @@ export function WorkspaceHeader({ current, onArea, onSearch, onAdd, onAsk, onSet
     </nav>
     {children}
     <div className="workspace-main-actions">
-      <Control tone="icon" className="workspace-search-entry" aria-label="搜索与收藏" aria-pressed={searching} onClick={onSearch}><JourneyIcon name="search" /></Control>
+      <Control tone="icon" className="workspace-search-entry" aria-label="搜索与收藏" aria-pressed={searching} onClick={onSearch}><JourneyIcon name="search" /><span>搜索</span></Control>
       <Control tone="accent" className="workspace-add" aria-label="添加安排" onClick={onAdd}><JourneyIcon name="add" /><span>添加安排</span></Control>
-      <Control ref={assistantRef} tone="icon" className="workspace-assistant-entry" aria-label="问 Wayline" aria-expanded={asking} onClick={onAsk}><JourneyIcon name="ask" /></Control>
-      <Control tone="icon" className="workspace-settings" aria-label="设置" aria-expanded={settingsOpen} onClick={onSettings}><JourneyIcon name="settings" /></Control>
+      <Control ref={assistantRef} tone="icon" className="workspace-assistant-entry" aria-label="问 Wayline" aria-expanded={asking} onClick={onAsk}><JourneyIcon name="ask" /><span>助手</span></Control>
+      <Control tone="icon" className="workspace-settings" aria-label="设置" aria-expanded={settingsOpen} onClick={onSettings}><JourneyIcon name="settings" /><span>设置</span></Control>
     </div>
   </header>;
 }

@@ -87,7 +87,7 @@ export function BusinessTripCommute({ trip, onRoute, preferred, initialChoice, o
       const link = current && currentResult ? routeMapLink(pair.from.place, pair.to.place, current.mode) : null;
       return [pair.from.event.id, <div className="trip-leg-row" data-trip-segment={pair.id}>
         <p className="trip-leg-route">{pair.from.place.name}<span aria-hidden="true"> → </span>{pair.to.place.name}</p>
-        <RouteLeg endpoints={pair.from.place.name+" → "+pair.to.place.name}
+        <RouteLeg previousEnd={pair.from.event.end} endpoints={pair.from.place.name+" → "+pair.to.place.name}
           mode={current?.mode ?? "transit"}
           minutes={currentResult?.minutes}
           plan={currentPlan}

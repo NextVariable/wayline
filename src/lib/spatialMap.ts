@@ -12,6 +12,7 @@ export interface MapRoute {
   source?: "amap" | "synthetic" | "estimate";
   selectOption?:(index:number)=>void;
   completed?:boolean;
+  comparing?:boolean;
   intercity?:boolean;
   travelMode?: TravelMode;
   alternatives?:import("./routeShapes").RouteShape[];
@@ -57,7 +58,7 @@ export function routeStrokes(routes: MapRoute[], focused?: string | null): MapSt
           }
         });
       }
-      if(focus==="active")route.alternatives?.forEach((opt,i)=>{
+      if(focus==="active" && route.comparing!==false)route.alternatives?.forEach((opt,i)=>{
         if(i!==(route.choice??0))append(opt.segments,route.id+":alt"+i,"alternative",i);
       });
       // The same alternative keeps its overlay when promoted or demoted.
@@ -80,21 +81,21 @@ export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number, dire
   const active = stroke.focus === "active", quiet = stroke.focus === "quiet";
   const walk = stroke.kind === "walk", link = stroke.kind === "relation";
   const alt=stroke.focus==="alternative", past=stroke.focus==="past";
-  const width=zoom<10?6:zoom<13?9:12;
+  const width=Math.round(Math.max(4.5,Math.min(7.5,5.5+(zoom-11)*0.64))*2)/2;
   const road = direction==="B" ? (dark?"#ff935c":"#de4920") : (stroke.kind==="transit"?(dark?"#77dcfa":"#0078af"):(dark?"#63bdff":"#066aec"));
   const pigment = stroke.traffic ? trafficColors[stroke.traffic] : walk ? dark?"#b5dcff":"#275296" :
-    stroke.kind==="transit" ? dark?"#49caff":"#006bdf" : dark?"#76baff":"#0562de";
+    stroke.kind==="transit" ? dark?"#79ccec":"#1164aa" : dark?"#89bdfe":"#2458b5";
   return {
     strokeColor: direction && !stroke.traffic && !link && !walk && active ? road :
       direction && alt ? dark?"#8293a8":"#8799af" : alt ? dark?"#a8c8ff":"#728ca6" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
-    strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?direction?Math.max(6, Math.min(11, 8.5+(zoom-12)*1.1)):width:5,
+    strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?3.5:walk?active?4:3:active?direction?Math.max(6, Math.min(11, 8.5+(zoom-12)*1.1)):width:5,
     lineJoin:"round",lineCap:"round",
-    isOutline:!past,borderWeight:active&&!link?direction?1.35:1.6:1,outlineColor:direction && active && !link && !walk ?
+    isOutline:!past,borderWeight:active&&!link?direction?1.35:1.15:1,outlineColor:direction && active && !link && !walk ?
       dark?"#102237":direction==="A"?"#083889":"#a03512":dark?"#0e1b35":"#fff",
     strokeStyle: link || walk ? "dashed":"solid",
     strokeDasharray: link?[6,8]:[2,5],
-    showDir: !direction && !walk && !link && active && zoom>=13,
-    strokeOpacity:past ? .28 : quiet ? .48 : alt ? .68 : active ? 1 : link ? .8 : .92,
+    showDir: !direction && !walk && !link && active && zoom>=16 && stroke.kind==="road",
+    strokeOpacity:past ? .28 : quiet ? .30 : alt ? .64 : active ? 1 : link ? .8 : .92,
     zIndex:stroke.traffic?92:active?90:alt?82:link?55:70,
     bubble: true,
   };
@@ -124,7 +125,7 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk, direction?:"A"|"
     for (const layer of items) if (layer.click) layer.shape.off?.("click",layer.click);
     map.remove(items.map(l=>l.shape));
     for (const layer of items) {
-      if (direction && !closing && idle.length < 48) idle.push(layer);
+      if (!closing && idle.length < (direction ? 48 : 12)) idle.push(layer);
       else layer.shape.destroy?.();
     }
   }
@@ -156,7 +157,7 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk, direction?:"A"|"
         if (old) removed.push(old);
         const style = strokePaint(stroke,dark,zoom,direction);
         const match = idle.findIndex(l => same(l.stroke.path, stroke.path));
-        const spare = match >= 0 ? idle.splice(match,1)[0] : idle.length >= 48 ? idle.pop() : undefined;
+        const spare = match >= 0 ? idle.splice(match,1)[0] : idle.length >= (direction ? 48 : 12) ? idle.pop() : undefined;
         const shape = spare?.shape ?? new sdk.Polyline({ path: stroke.path,...style });
         if (spare) {
           if (match < 0) shape.setPath(stroke.path);
