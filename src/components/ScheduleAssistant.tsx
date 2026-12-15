@@ -704,9 +704,10 @@ export function ScheduleAssistant({
             )}
             <div className="form-grid">
               <label htmlFor="schedule-date">
-                日期
+                <span>日期<small aria-hidden="true">北京时间</small></span>
                 <input
                   id="schedule-date"
+                  aria-description="北京时间"
                   type="date"
                   value={effectiveDate}
                   onChange={(event) => setDate(event.target.value)}
@@ -731,7 +732,6 @@ export function ScheduleAssistant({
                 />
               </label>
             </div>
-            <p className="field-help">北京时间</p>
             <fieldset>
               <legend>类型</legend>
               <div className="segmented-control">

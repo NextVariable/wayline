@@ -102,6 +102,12 @@ const assert=require('node:assert/strict');
       assert.doesNotMatch(await page.locator('#schedule-content').inputValue(),/结束/);
       await page.getByText('当前地点：长江商学院上海校区',{exact:true}).waitFor();
       await page.locator('#schedule-content').fill('团队合作确认');
+      if(width<700){
+        const kind=await page.locator('.quick-schedule-form .segmented-control').boundingBox();
+        const save=await button('保存安排').boundingBox();
+        assert.ok(kind && save && kind.y+kind.height<=save.y, 'save must not cover the schedule type');
+        assert.ok(save.y+save.height<=page.viewportSize().height, 'save must remain visible');
+      }
       await screen('intake-resolved');
       await button('保存安排').click();
       await page.getByText('团队合作确认',{exact:true}).first().waitFor();

@@ -553,8 +553,11 @@
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
+.workspace-v2 .smart-options-body .form-grid label {color:var(--muted)}
+.workspace-v2 .smart-options-body .form-grid label:first-child span {display:flex;justify-content:space-between;gap:6px}
+.workspace-v2 .smart-options-body .form-grid label:first-child small {font-size:12px}
 .workspace-v2.v2-task .quick-schedule-form > .primary-action { margin-top: 16px; min-height: 44px; }
-@media(max-width:700px) and (max-height:815px){
+@media(max-width:700px) and (max-height:900px){
   .workspace-v2.v2-task > .schedule-assistant-panel:has(.quick-schedule-form) > .panel-heading{
     margin-bottom:0;padding-bottom:0;
   }
@@ -572,7 +575,8 @@
     scroll-padding-block: 16px 68px;
   }
   .workspace-v2.v2-task .v2-create-actions {margin-block:0 8px;padding-block:0}
-  .workspace-v2.v2-task .quick-schedule-form {row-gap:10px}
+  .workspace-v2.v2-task .quick-schedule-form {row-gap:8px}
+  .workspace-v2.v2-task .quick-schedule-form .segmented-control {scroll-margin-bottom:70px}
   .workspace-v2.v2-task .quick-schedule-form > .primary-action {
     position:sticky;bottom:0;z-index:2;margin-top:4px;opacity:1;
     box-shadow:0 6px 0 6px var(--surface);
