@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 
 /** Browser history contains only opaque numbers. View state never leaves this tab. */
-export function useWorkspaceBack<T>(owner:string, view:string, snapshot:T, restore:(state:T)=>void) {
+export function useWorkspaceBack<T>(owner:string, view:string, snapshot:T, restore:(state:T)=>void, enabled=true) {
   const current = useRef({snapshot,restore});
   current.current = {snapshot,restore};
   const stack = useRef<{owner:string; nonce:string; index:number; entries:{view:string; state:T}[]} | null>(null);
   useEffect(() => {
+    if(!enabled)return;
     const state = {owner,nonce:crypto.randomUUID(),index:0,entries:[{view,state:current.current.snapshot}]};
     stack.current = state;
     const mark = (index:number) => ({...history.state,waylineView:{nonce:state.nonce,index}});
@@ -20,7 +21,7 @@ export function useWorkspaceBack<T>(owner:string, view:string, snapshot:T, resto
     return () => {window.removeEventListener("popstate",back);stack.current=null;};
     // A different owner starts a separate in-memory navigation history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[owner]);
+  },[owner,enabled]);
   useEffect(() => {
     const state = stack.current;
     if (!state || state.owner !== owner) return;

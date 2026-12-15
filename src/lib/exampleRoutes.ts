@@ -20,6 +20,9 @@ export function referenceKey(a:Place,b:Place,mode:TravelMode){
   const id=match(a)+"-"+match(b);
   return Object.hasOwn(links,id)?id+"/"+routeProviderMode(mode):undefined;
 }
+export function referenceLife(observed:number, now:number) {
+  return Number.isFinite(observed) ? Math.max(0,Math.min(1800000,observed+1800000-now)) : 0;
+}
 export function loadReference(k:string,retry=false){
   if(!localExample || !Object.hasOwn(links,k.split("/")[0]) || !/^[a-z-]+\/(driving|transit|walking)$/.test(k))return;
   if(entries[k] && !(retry && entries[k]==="failed"))return;
@@ -28,11 +31,17 @@ export function loadReference(k:string,retry=false){
     if(!r.ok)throw Error();
     const v=await r.json();
     if(v.id+"/"+v.mode!==k||v.source!=="amap"||!Number.isFinite(v.observedAt)||!validShapes(v.alternatives)||!v.alternatives.length)throw Error();
+    const life=referenceLife(v.observedAt, Date.now());
+    if(!life)throw Error();
     publish(k,v);
+    // An expired example is not evidence. No polling or background renewal.
+    setTimeout(()=>{ if(entries[k]===v)publish(k,"failed"); },life);
   }).catch(()=>publish(k,"failed"));
 }
-export function useReferences(enabled:boolean){
-  const value=useSyncExternalStore(subscribe,()=>entries);
+const detached = () => () => {};
+const empty = {};
+export function useReferences(enabled:boolean,listen=true){
+  const value=useSyncExternalStore<Record<string,RecordState>>(listen?subscribe:detached,()=>listen?entries:empty);
   useEffect(()=>{
     if(enabled && localExample)for(const id of Object.keys(links))loadReference(id+"/transit");
   },[enabled]);

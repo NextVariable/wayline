@@ -144,6 +144,7 @@ export function MapView({
 
   // ── 稳定化回调引用，避免每次渲染触发 effect ──
   const onSelectPlaceRef = useRef(onSelectPlace);
+  const pinTapAt = useRef(-Infinity);
   onSelectPlaceRef.current = onSelectPlace;
 
   const amapKey = (import.meta.env.VITE_AMAP_KEY as string) || "";
@@ -426,14 +427,19 @@ export function MapView({
         marker.__visual = visual;
         marker.__button = button;
         marker.__priority = priority;
-        marker.on("click", () => onSelectPlaceRef.current(marker.__place ?? place));
+        marker.on("click", () => {
+          pinTapAt.current = performance.now();
+          onSelectPlaceRef.current(marker.__place ?? place);
+        });
         map.add(marker);
         existing.set(key, marker);
       }
     });
     let pending = 0;
+    const widths=new WeakMap<HTMLButtonElement,number>();
     const layout = () => {
       pending = 0;
+      const offscreen: HTMLButtonElement[]=[];
       if (!map.lngLatToContainer || mapRef.current!==map) return;
       const {clientWidth:width,clientHeight:height}=map.getContainer();
       const inset=mapPadding(true);
@@ -444,12 +450,19 @@ export function MapView({
         const pixel=map.lngLatToContainer([p.lng,p.lat]);
         const {x,y}=pixel;
         if (x < -20 || y < -20 || x > width+20 || y > height+20) {
-          button.dataset.side="icon";continue;
+          offscreen.push(button);continue;
         }
-        visible.push({x,y,button,priority:m.__priority??0,labelWidth:Math.max(32,(button.querySelector<HTMLElement>(".atlas-caption")?.offsetWidth || 0)+4)});
+        let labelWidth=widths.get(button);
+        if(!labelWidth){
+          const width=button.querySelector<HTMLElement>(".atlas-caption")?.offsetWidth;
+          labelWidth=Math.max(32,(width||0)+4);
+          if(width)widths.set(button,labelWidth);
+        }
+        visible.push({x,y,button,priority:m.__priority??0,labelWidth});
       }
       const layout = arrangePins(visible,{left:Math.max(6,inset.left-30),top:width<=700 && focused && !direction?144:Math.max(10,inset.top-38),
         right:width-Math.max(8,inset.right-25),bottom:height-Math.max(8,inset.bottom-28)},map.getZoom()<11, Boolean(direction));
+      for(const button of offscreen)if(button.dataset.side!=="icon")button.dataset.side="icon";
       for (const item of visible) {
         const side=layout.get(item);
         if(direction)item.button.style.setProperty("--caption-shift",(item.shift??0)+"px");
@@ -458,11 +471,17 @@ export function MapView({
     };
     const settle=()=>{if(!pending) pending=requestAnimationFrame(layout);};
     settle();
-    const events=["mapmove","zoomchange","moveend","zoomend","rotateend","pitchend","resize"];
+    // SDK markers already track the camera. Resolve labels on settle; throttle
+    // edge checks during a gesture so they do not synchronously measure every frame.
+    let movement=0;
+    const follow=()=>{if(!movement)movement=window.setTimeout(()=>{movement=0;settle()},112)};
+    map.on("mapmove",follow);map.on("zoomchange",follow);
+    const events=["moveend","zoomend","rotateend","pitchend","resize"];
     events.forEach(event=>map.on(event,settle));
     window.addEventListener("wayline:sheet-settled",settle);
     return ()=>{
       cancelAnimationFrame(pending);
+      clearTimeout(movement);map.off("mapmove",follow);map.off("zoomchange",follow);
       events.forEach(event=>map.off(event,settle));
       window.removeEventListener("wayline:sheet-settled",settle);
     };
@@ -477,7 +496,7 @@ export function MapView({
   const { id: selectedId, lat: selectedLat, lng: selectedLng } = selectedPlace ?? {};
   const { name: cityName, lat: cityLat, lng: cityLng, zoom: cityZoom } = city;
   const intent=todayRoutes?.find(route=>route.id===todayFocus);
-  const cameraCommand = JSON.stringify([intent?.travelMode,intent?.choice??0,takeover,cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
+  const cameraCommand = JSON.stringify([reviewPalette?cameraKey:intent?.travelMode,reviewPalette?0:intent?.choice??0,takeover,cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
   const manualCamera = useMapCameraIntent(mapReady ? mapRef.current : null, cameraCommand);
   // Re-entering the same route can also re-enter its last manual command.
   // Restore before any auto-fit starts, otherwise that fit may finish over the saved viewport.
@@ -532,7 +551,9 @@ export function MapView({
           padding.right,
         ];
         map.__smoothZoom?.stop();
-        map.setFitView([marker], !transition, avoid, 15);
+        const target = reviewPalette && map.getFitZoomAndCenterByOverlays?.([marker],avoid,15);
+        if(target)map.setZoomAndCenter(15,target[1],!transition,260);
+        else map.setFitView([marker], !transition, avoid, 15);
       };
       // A touch-end can stop a camera animation started inside the SDK's own tap handler.
       if (reviewPalette && matchMedia("(pointer: coarse)").matches && animate) {
@@ -616,11 +637,13 @@ export function MapView({
   // line across disconnected segments or resetting on every ETA update.
   const activeArea = useMemo(()=>{
     if(reviewPalette && selectedId)return "";
+    if(reviewPalette&&todayFocus&&!focusRoute&&routePlaces.length===2)
+      return activeBounds([{id:"waiting",kind:"relation",focus:"active",path:routePlaces.map(p=>[p.lng,p.lat])}]);
     if(!focusRoute?.endpoints)return activeBounds(strokes);
     const path=focusRoute.endpoints.map<[number,number]>(p=>[p.lng,p.lat]);
     const fitted=direction ? strokes.map(s=>s.focus==="alternative"?{...s,focus:"active" as const}:s):strokes;
     return activeBounds([...fitted,{id:"bounds",kind:"relation",path,focus:"active"}]);
-  },[strokes,focusRoute,direction,reviewPalette,selectedId]);
+  },[strokes,focusRoute,direction,reviewPalette,selectedId,todayFocus,routePlaces]);
   const useDetailPadding = !todayRoutes;
   useEffect(() => {
     const map = mapRef.current, AMap = amapRef.current;
@@ -634,11 +657,24 @@ export function MapView({
       p.left+=inset;p.right+=inset;
       if(inset>9){p.top+=50;p.bottom+=70;}else if(inset){p.top+=42;p.bottom+=10;}
       map.__smoothZoom?.stop();
-      map.setFitView(corners, window.matchMedia("(prefers-reduced-motion: reduce)").matches, [p.top,p.bottom,p.left,p.right],17);
+      const immediate=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const padding=[p.top,p.bottom,p.left,p.right];
+      const target=reviewPalette&&map.getFitZoomAndCenterByOverlays?.(corners,padding,17);
+      if(target)map.setZoomAndCenter(target[0],target[1],immediate,280);
+      else map.setFitView(corners,immediate,padding,17);
     };
+    // SDK touch-end cancels camera motion begun inside a marker tap.
+    // Defer only this camera intent, never the selection or the route layer.
+    const delay = reviewPalette && matchMedia("(pointer: coarse)").matches
+      ? pinTapAt.current + 100 - performance.now() : 0;
+    if (delay > 0) {
+      const timer = window.setTimeout(fit, delay);
+      const dispose = onMapResize(fit,map);
+      return () => { window.clearTimeout(timer); dispose(); };
+    }
     fit();
     return onMapResize(fit,map);
-  }, [direction, activeArea, useDetailPadding, mapReady, cameraCommand, manualCamera]);
+  }, [direction, reviewPalette, activeArea, useDetailPadding, mapReady, cameraCommand, manualCamera]);
 
   const routeBoundsKey = JSON.stringify([
     roadPoints?.map(leg=>[leg[0],leg.at(-1)]),routePlaces
@@ -646,7 +682,7 @@ export function MapView({
       .sort((a, b) => a[0] - b[0] || a[1] - b[1]),
   ]);
   const routeSceneReady = useRef<AMapInstance | null>(null);
-  const envelope=useMemo(()=>!todayFocus && !frameCity && todayRoutes ? activeBounds(strokes.map(s=>({...s,focus:"active"}))) : "",[strokes,frameCity,todayFocus,todayRoutes]);
+  const envelope=useMemo(()=>!reviewPalette && !todayFocus && !frameCity && todayRoutes ? activeBounds(strokes.map(s=>({...s,focus:"active"}))) : "",[strokes,frameCity,todayFocus,todayRoutes,reviewPalette]);
   const routeFitInput = useRef({ routePlaces, todayRoutes });
   routeFitInput.current = { routePlaces, todayRoutes };
   useEffect(() => {
@@ -930,7 +966,7 @@ export function MapView({
   const selectedShape=focusRoute?.alternatives?.[focusRoute.choice??0];
   useEffect(()=>{
     const map=mapRef.current,sdk=amapRef.current;
-    if(map && sdk && mapReady && todayFocus && selectedShape)return scene.current ? traceSelection(map,scene.current,motionInput.current) : undefined;
+    if(map && sdk && mapReady && todayFocus && selectedShape)return scene.current ? traceSelection(map,motionInput.current) : undefined;
   },[mapReady,todayFocus,selectedShape]);
   const hasLinks = strokes.some(s=>s.kind==="relation" && (!focusRoute || s.focus==="active"));
   const transfers=!todayFocus && todayRoutes?.flatMap(r=>{

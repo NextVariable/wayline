@@ -37,9 +37,13 @@ http.createServer(async(req,res)=>{
   if(p==='/'){
     res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Strict; Path=/');
     res.setHeader('Content-Type','text/html;charset=utf-8');
-    return res.end(fs.readFileSync('dist/index.html','utf8').replace('<head>','<head><meta name="wayline-example" content="local">'));
+    const hint=url.searchParams.get("route")==="plus" ? '<link rel="preconnect" href="https://webapi.amap.com">' : '';
+    return res.end(fs.readFileSync('dist/index.html','utf8').replace('<head>','<head>'+hint+'<meta name="wayline-example" content="local">'));
   }
   if(!/^\/(assets\/)?[\w-]+\.(css|js|jpg|svg|png|webp|woff2)$/.test(p)||!fs.existsSync('dist'+p))return deny(404);
+  // The candidate build excludes publicDir. Match only Vite fingerprinted chunks.
+  if(/^\/assets\/[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]{8}\.(js|css|woff2)$/.test(p))
+    res.setHeader('Cache-Control','private, max-age=86400, immutable');
   res.setHeader('Content-Type',({css:'text/css',js:'text/javascript',jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp',woff2:'font/woff2'})[p.split('.').at(-1)]);
   fs.createReadStream('dist'+p).pipe(res);
 }).listen(port,'127.0.0.1',()=>console.log(origin));

@@ -1,4 +1,4 @@
-import { isPublicPreview,localExample } from "./lib/publicPreview";
+import { isPublicPreview,localExample,preparePublicMapKey } from "./lib/publicPreview";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -13,6 +13,12 @@ Object.assign(window, { _AMapSecurityConfig: isPublicPreview || localExample
   ? { serviceHost: new URL("/_AMapService", window.location.origin).href }
   : { securityJsCode: import.meta.env.VITE_AMAP_SECURITY_CODE as string }
 });
+
+if (import.meta.env.MODE==="candidate" && localExample && new URLSearchParams(location.search).get("route")==="plus") {
+  // Parallel with initial workspace rendering. Only the candidate reads this chunk.
+  preparePublicMapKey();
+  void import("./experience/DecisionWorkspace");
+}
 
 const SpatialShowcase = import.meta.env.MODE === "public-preview" ? null : lazy(() =>
   import("./components/SpatialShowcase").then(({ SpatialShowcase }) => ({ default: SpatialShowcase })),

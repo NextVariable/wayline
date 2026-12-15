@@ -740,7 +740,7 @@ export default function App() {
   const direction=!reviewClosed && localExample && demoActive && Passage && new URLSearchParams(location.search).get("route");
   const passage=useMemo(()=>(direction==="plus" || direction==="A" || direction==="B") && legPairs(workspaceEvents,effectiveTodayKey,eventDay).find(isDemoCongestionLeg),
     [direction,workspaceEvents,effectiveTodayKey]);
-  const referenceData=useReferences(demoActive && !passage);
+  const referenceData=useReferences(demoActive && !passage, !passage);
   const [todayVariant,setTodayVariant]=useState({owner:"",id:"",mode:"",index:0});
   useEffect(()=>{
     if(!demoActive || passage)return;
@@ -1837,7 +1837,7 @@ export default function App() {
       setHistoryMap(view.historyMap); setAccountView(view.accountView); setPickedDay(view.pickedDay); setTodayPin(view.todayPin);
       setCompareLeg(view.compareLeg); rememberLegFocus(view.focusedTodayLeg); setSearchView(view.searchView); setSearchResult(view.searchResult);
       setSelectedPlace(view.selectedPlace); setDetailOrigin(view.detailOrigin); setScheduleOrigin(view.scheduleOrigin); setCopilotOpen(view.copilotOpen);
-    });
+    },!(passage && direction==="plus"));
   const changeHome = (home: string) => {
     if (cityKey(home) === cityKey(businessSettings.home) && (home || !effectiveBusinessSettings.home)) return;
     saveBusinessSettings({ ...businessSettings, home, boundaries: {}, inferHome: !!home });
@@ -1872,7 +1872,7 @@ export default function App() {
   };
 
   if(DecisionWorkspace && passage && direction==="plus")return <Suspense fallback="正在打开路线…">
-    <DecisionWorkspace key={passage.id} pair={passage} day={legPairs(workspaceEvents,effectiveTodayKey,eventDay)}
+    <DecisionWorkspace settings={{preferences,buffers:bufferOverrides,access:roadAccessMinutes}} key={passage.id} pair={passage} day={legPairs(workspaceEvents,effectiveTodayKey,eventDay)}
       city={allCities.find(c=>c.name===passage.from.place.city)??city} onExit={leaveReview}/>
   </Suspense>;
   if(Passage && passage && (direction==="A" || direction==="B"))return <Suspense fallback="正在打开路线…">

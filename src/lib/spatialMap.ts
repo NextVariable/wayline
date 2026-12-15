@@ -59,7 +59,10 @@ export function routeStrokes(routes: MapRoute[], focused?: string | null): MapSt
       if(focus==="active")route.alternatives?.forEach((opt,i)=>{
         if(i!==(route.choice??0))append(opt.segments,route.id+":alt"+i,"alternative",i);
       });
-      append(route.segments,route.id,focus);
+      // The same alternative keeps its overlay when promoted or demoted.
+      // Selection changes paint and hit testing, not geometry or ownership.
+      const stable=focus==="active" && route.alternatives?.length;
+      append(route.segments,stable?route.id+":alt"+(route.choice??0):route.id,focus);
       if(focus==="active" && route.traffic)append(route.traffic,route.id+":traffic",focus);
       return strokes;
     }
@@ -77,15 +80,15 @@ export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number, dire
   const walk = stroke.kind === "walk", link = stroke.kind === "relation";
   const alt=stroke.focus==="alternative", past=stroke.focus==="past";
   const width=zoom<10?6:zoom<13?9:12;
-  const road = direction==="B" ? (dark?"#ff935c":"#de4920") : (dark?"#5ac9ff":"#1064db");
+  const road = direction==="B" ? (dark?"#ff935c":"#de4920") : (stroke.kind==="transit"?(dark?"#77dcfa":"#0078af"):(dark?"#63bdff":"#1468ec"));
   const pigment = stroke.traffic ? trafficColors[stroke.traffic] : walk ? dark?"#b5dcff":"#275296" :
     stroke.kind==="transit" ? dark?"#49caff":"#006bdf" : dark?"#659fff":"#1355ed";
   return {
     strokeColor: direction && !stroke.traffic && !link && !walk && active ? road :
       direction && alt ? dark?"#8293a8":"#8799af" : alt ? dark?"#a8c8ff":"#799dde" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
-    strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?direction?Math.max(6, Math.min(11, 8+(zoom-12)*1.25)):width:5,
+    strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?direction?Math.max(6, Math.min(11, 8.5+(zoom-12)*1.1)):width:5,
     lineJoin:"round",lineCap:"round",
-    isOutline:!past,borderWeight:active&&!link?direction?1.6:2:1,outlineColor:direction && active && !link && !walk ?
+    isOutline:!past,borderWeight:active&&!link?direction?1.25:2:1,outlineColor:direction && active && !link && !walk ?
       dark?"#102237":direction==="A"?"#083889":"#a03512":dark?"#0e1b35":"#fff",
     strokeStyle: link || walk ? "dashed":"solid",
     strokeDasharray: link?[6,8]:[2,5],
@@ -98,7 +101,7 @@ export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number, dire
 
 /** Keep geometry across zoom, selection, panel changes and theme switches. */
 export function createRouteScene(map:AMapInstance, sdk:AMapSdk, direction?:"A"|"B") {
-  type StrokeLayer = { shape: InstanceType<AMapSdk["Polyline"]>; stroke: MapStroke; paint: string };
+  type StrokeLayer = { shape: InstanceType<AMapSdk["Polyline"]>; stroke: MapStroke; paint: string; click?:()=>void };
   const layers = new Map<string, StrokeLayer>();
   let dark = false;
   let select:MapRoute["selectOption"];
@@ -108,6 +111,20 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk, direction?:"A"|"
     if (key !== layer.paint) {
       layer.shape.setOptions(style);
       layer.paint = key;
+    }
+  }
+  // AMap retains removed overlays until map teardown. Keep a bounded,
+  // map-local set for the candidate, never a process-wide geometry cache.
+  const idle: StrokeLayer[] = [];
+  const same = (a: Coord[], b: Coord[]) =>
+    a === b || (a.length === b.length && a.every(([x,y],i) => x===b[i][0] && y===b[i][1]));
+  function retire(items:StrokeLayer[], closing=false) {
+    if (!items.length) return;
+    for (const layer of items) if (layer.click) layer.shape.off?.("click",layer.click);
+    map.remove(items.map(l=>l.shape));
+    for (const layer of items) {
+      if (direction && !closing && idle.length < 48) idle.push(layer);
+      else layer.shape.destroy?.();
     }
   }
   const zoomEnd = () => {
@@ -121,39 +138,49 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk, direction?:"A"|"
       select=onSelect;
       dark = night;
       const next = new Set(strokes.map(s=>s.id));
-      const removed: StrokeLayer["shape"][] = [], added: StrokeLayer["shape"][] = [];
+      const removed: StrokeLayer[] = [], added: StrokeLayer["shape"][] = [];
       layers.forEach((layer,key)=>{
         if (next.has(key)) return;
-        removed.push(layer.shape);
+        removed.push(layer);
         layers.delete(key);
       });
       const zoom = map.getZoom();
       for (const stroke of strokes) {
         const old = layers.get(stroke.id);
-        if (old && (old.stroke.path === stroke.path || (
-          old.stroke.path.length === stroke.path.length &&
-          stroke.path.every(([x,y],i) => old.stroke.path[i][0]===x && old.stroke.path[i][1]===y)))) {
+        if (old && same(old.stroke.path, stroke.path)) {
           old.stroke = stroke;
           paint(old,zoom);
           continue;
         }
-        if (old) removed.push(old.shape);
+        if (old) removed.push(old);
         const style = strokePaint(stroke,dark,zoom,direction);
-        const shape = new sdk.Polyline({ path: stroke.path,...style });
-        if(stroke.option!==undefined){
-          const index=stroke.option;
-          shape.on?.("click",()=>select?.(index));
+        const match = idle.findIndex(l => same(l.stroke.path, stroke.path));
+        const spare = match >= 0 ? idle.splice(match,1)[0] : idle.length >= 48 ? idle.pop() : undefined;
+        const shape = spare?.shape ?? new sdk.Polyline({ path: stroke.path,...style });
+        if (spare) {
+          if (match < 0) shape.setPath(stroke.path);
+          shape.setOptions(style);
         }
-        layers.set(stroke.id,{shape,stroke,paint:JSON.stringify(style)});
+        const layer:StrokeLayer={shape,stroke,paint:JSON.stringify(style)};
+        if(stroke.focus==="alternative"||stroke.focus==="active"){
+          layer.click=()=>{
+            const index=layer.stroke.option;
+            if(index!==undefined && layers.get(stroke.id)===layer)select?.(index);
+          };
+          shape.on?.("click",layer.click);
+        }
+        layers.set(stroke.id,layer);
         added.push(shape);
       }
-      if (removed.length) map.remove(removed);
+      retire(removed);
       if (added.length) map.add(added);
       return Array.from(layers.values(),l=>l.shape);
     },
     destroy() {
       map.off("zoomend",zoomEnd);
-      if (layers.size) map.remove(Array.from(layers.values(),l=>l.shape));
+      retire(Array.from(layers.values()), true);
+      for (const layer of idle) layer.shape.destroy?.();
+      idle.length = 0;
       layers.clear();
     },
   };

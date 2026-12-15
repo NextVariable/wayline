@@ -41,6 +41,30 @@ describe("spatial route scene",()=>{
     expect(map.off).toHaveBeenCalledWith("zoomend",map.on.mock.calls[0][1]);
     expect(map.remove).toHaveBeenCalledTimes(1);
   });
+  it("reuses detached candidate lines only for matching geometry and releases click handlers",()=>{
+    class Line {
+      on=vi.fn(); off=vi.fn(); destroy=vi.fn(); setOptions=vi.fn(); setPath=vi.fn();
+    }
+    const map = {on:vi.fn(),off:vi.fn(),getZoom:()=>12,add:vi.fn(),remove:vi.fn()};
+    const scene = createRouteScene(map as unknown as AMapInstance,{Polyline:Line} as unknown as AMapSdk,"A");
+    const [stroke] = routeStrokes([road],road.id);
+    const select=vi.fn();
+    const [original] = scene.update([{...stroke,option:1}],false,select) as unknown as Line[];
+    const listener = original.on.mock.calls[0][1];
+    const [other] = scene.update([{...stroke,path:[[121,31],[121,32]]}],false);
+    expect(other).not.toBe(original);
+    expect(original.off).toHaveBeenCalledWith("click",listener);
+    const [restored] = scene.update([{...structuredClone(stroke),option:2}],true,select);
+    expect(restored).toBe(original);
+    listener();
+    expect(select).not.toHaveBeenCalled();
+    original.on.mock.calls[1][1]();
+    expect(select).toHaveBeenCalledWith(2);
+    expect(original.setPath).not.toHaveBeenCalled();
+    scene.destroy();
+    expect(original.destroy).toHaveBeenCalledOnce();
+    expect(other.destroy).toHaveBeenCalledOnce();
+  });
   it("protects the selected stop and flips its caption away from the edge",()=>{
     const a={x:260,y:110,priority:6,labelWidth:80},b={...a,x:270,priority:1};
     const layout=arrangePins([b,a],{left:0,right:290,top:20,bottom:220},true);

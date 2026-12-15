@@ -434,3 +434,159 @@
     display: none;
   }
 }
+
+.decision .route-cursor {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 2px #ffffff38;
+  pointer-events: none;
+  z-index: 3;
+}
+.decision .time-window {
+  font-variant-numeric: tabular-nums;
+  background: #132b44;
+}
+.decision .deadline strong {
+  padding-right: 3px;
+  letter-spacing: -0.045em;
+}
+.decision .deadline b {
+  display: inline-block;
+}
+.decision .time-window[data-tight="true"] {
+  background: #342f2b;
+}
+.decision .time-window[data-tight="true"] .deadline small {
+  color: #e7dcd2;
+}
+.decision .decision-guide,
+.decision .scenario-note,
+.decision .scenario-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.decision .decision-guide {
+  margin-top: -5px;
+  color: var(--muted);
+  min-height: 44px;
+}
+.decision [data-risk="true"],
+.decision .scenario-note {
+  color: #9b4b0b;
+}
+.decision[data-night="true"] [data-risk="true"],
+.decision[data-night="true"] .scenario-note {
+  color: #ffd09a;
+}
+.decision .decision-guide button,
+.decision .scenario-note span,
+.decision .scenario-actions button {
+  color: var(--accent);
+  font-size: 13px;
+  min-height: 44px;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.decision .scenario-actions,
+.decision .place-context {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 6px 0;
+}
+.decision .scenario-actions button {
+  justify-content: flex-start;
+  font-size: 14px;
+}
+.decision .route-credit summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.decision .route-credit {
+  line-height: 1.6;
+  padding: 0 0 3px;
+}
+.decision .journey-day .connection,
+.decision .journey-day .resume,
+.decision .rail-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--muted);
+  border-left: 2px dotted var(--rule);
+}
+.decision .journey-day button.resume {
+  border-left: 2px solid var(--accent);
+  border-radius: 0 12px 12px 0;
+}
+.decision .journey-day .connection small,
+.decision .journey-day .resume small {
+  font-size: 12px;
+  margin-left: auto;
+}
+.decision .journey-day :is(.connection, .resume) svg:last-child {
+  margin-left: 0;
+}
+.decision :is(button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.decision .decision-choices button,
+.decision .decision-points button {
+  min-width: 0;
+}
+.decision .decision-choices button time,
+.decision .decision-choices button strong {
+  white-space: nowrap;
+}
+.decision .decision-choices span,
+.decision .decision-points span {
+  min-width: 0;
+}
+.decision .decision-modes button[aria-busy="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+@media (hover: hover) {
+  .decision .connection:hover,
+  .decision .decision-choices button:hover,
+  .decision .decision-points button:hover {
+    background: var(--hint);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .decision .deadline b {
+    animation: passage-in 0.19s ease-out;
+  }
+  .decision .time-window {
+    transition: background-color 0.24s ease;
+  }
+  .decision .course-arrow::before {
+    animation: direction-nudge 0.48s ease-out;
+  }
+  @keyframes direction-nudge {
+    from {
+      transform: translateX(-4px) rotate(45deg);
+      opacity: 0.3;
+    }
+  }
+}
+.decision .day-legend {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}

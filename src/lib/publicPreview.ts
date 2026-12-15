@@ -8,7 +8,16 @@ export const previewClock = TIME_AWARE_CLOCK;
 export const localExample=typeof document!=="undefined" && typeof document.querySelector==="function" && !!document.querySelector('meta[name="wayline-example"][content="local"]');
 let publicMapKey: Promise<string> | undefined;
 
-export function readPublicMapKey() {
+// Hand the first bootstrap result (including failure) to the map exactly once.
+// A failed preload must not trigger an implicit retry before the user can recover.
+let prepared: Promise<string> | undefined;
+export function preparePublicMapKey(){
+  if(!localExample || prepared)return;
+  prepared=readPublicMapKey();
+  void prepared.catch(()=>undefined);
+}
+export function readPublicMapKey():Promise<string> {
+  if(prepared){const result=prepared;prepared=undefined;return result;}
   publicMapKey ??= fetch("/_AMapService/config", { signal: AbortSignal.timeout(9500) })
     .then(async response => {
       if (!response.ok) throw new Error("Map configuration unavailable");

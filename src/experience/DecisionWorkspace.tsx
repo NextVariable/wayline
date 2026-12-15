@@ -13,6 +13,7 @@ import {
   Minus,
   Clock3,
   MapPin,
+  MessageCircle,
   CalendarDays,
   ChevronRight,
   Check,
@@ -22,13 +23,14 @@ import {
 } from "lucide-react";
 import { MapView, type CameraMemory } from "../components/MapView";
 import { TodaySheetHandle } from "../components/TodaySheetHandle";
+import { useWorkspaceBack } from "../lib/useWorkspaceBack";
 import { Wordmark } from "./WorkspaceHeader";
-import { chosenReading, loadReference, referenceModes, useReferences, referenceKey } from "../lib/exampleRoutes";
+import { chosenReading, loadReference, referenceModes, useReferences } from "../lib/exampleRoutes";
 import { demoLegResults, DEMO_NOW } from "../lib/demoWorkspace";
-import { assessCommute } from "../lib/tripFeasibility";
+import { commuteFor, decide, delayedLeg, type Settings } from "./decisionPlan";
 import { legClock, TIGHT_REMAINING_MINUTES } from "../lib/smartRoutes";
 import { presentRoute } from "../lib/routePresentation";
-import { modeName, type TodayLegPair, type TodayStop } from "../lib/todayMap";
+import { modeName, placePairKey, type TodayLegPair, type TodayStop } from "../lib/todayMap";
 import type { City } from "../types/place";
 import { useRouteSelection } from "./useRouteSelection";
 import "./Passage.css";
@@ -50,16 +52,18 @@ const stamp = new Intl.DateTimeFormat("zh-CN", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-const freshness = { calendarCurrent: true, mailboxCurrent: true, now: DEMO_NOW };
+
 const isNarrow = () => matchMedia("(max-width:700px)").matches;
 
 export default function DecisionWorkspace({
-  pair,
+  pair: entry,
+  settings,
   day,
   city,
   onExit,
 }: {
   pair: TodayLegPair;
+  settings: Settings;
   day: TodayLegPair[];
   city: City;
   onExit: () => void;
@@ -73,25 +77,45 @@ export default function DecisionWorkspace({
   const [view, show] = useState<"day" | "leg">("leg");
   const [stop, focus] = useState<TodayStop | null>(null);
   const [congested, simulate] = useState(false);
+  const picked = useRef<string | null>(null);
   const cameras = useRef<CameraMemory>(new Map());
   const body = useRef<HTMLDivElement>(null);
-  const scroll = useRef<{ day?: number; leg: number }>({ leg: 0 });
+  const [leg, open] = useState(entry.id);
+  const pair = day.find((l) => l.id === leg) ?? entry;
+  const [delayed, delay] = useState<string | null>(null);
+  const [question, ask] = useState(false);
+  const hypothetical = delayed === pair.id;
+  const scenario = delayedLeg(pair, hypothetical ? 15 : 0);
+  const scroll = useRef(new Map<string, number>());
   const data = useReferences(false);
-  const options = useMemo(
-    () => referenceModes(pair, demoLegResults([pair], DEMO_NOW, congested)[pair.id], data),
-    [pair, data, congested],
+  const catalog = useMemo(() => {
+    const results = demoLegResults(day, DEMO_NOW, congested);
+    return new Map(day.map((l) => [l.id, referenceModes(l, results[l.id], data)]));
+  }, [day, data, congested]);
+  const options = catalog.get(pair.id)!;
+  const initial = (p: TodayLegPair) => settings.preferences[placePairKey(p)] ?? "driving";
+  const { mode, choice, choose, select, notice, pending, saved } = useRouteSelection(
+    pair.id,
+    options,
+    initial(pair),
   );
-  const { mode, choice, choose, select, notice, pending } = useRouteSelection(pair.id, options);
   const base = options[mode]!;
   const ready = base.shapeState === "reference";
-  const reading = chosenReading(base, choice);
-  const assess = (r: typeof base) => assessCommute(pair, [r], r.mode, freshness).verdict;
-  const plan = assess(reading);
+  const { reading, assess, plan, best } = useMemo(
+    () => decide(scenario, options, { mode, choice }, settings, DEMO_NOW),
+    [scenario, options, mode, choice, settings],
+  );
+  const original = hypothetical ? decide(pair, options, { mode, choice }, settings, DEMO_NOW).plan : null;
   const margin = plan.remainingMinutes;
   const leave = legClock(plan.latestDeparture);
   const simulated = reading.source === "synthetic";
   const sourceLabel = simulated ? "模拟用时" : "参考用时";
-  const origin = legClock(pair.departure ?? pair.from.event.end);
+  const start = Date.parse(scenario.departure ?? scenario.from.event.end);
+  const origin = legClock(
+    DEMO_NOW > start && DEMO_NOW < Date.parse(pair.to.event.start)
+      ? new Date(DEMO_NOW).toISOString()
+      : (scenario.departure ?? scenario.from.event.end),
+  );
   const due = legClock(pair.to.event.start);
   const overview = view === "day";
   const stops = useMemo(
@@ -103,15 +127,33 @@ export default function DecisionWorkspace({
       Array.from(new Map((overview ? stops : [pair.from, pair.to]).map((s) => [s.place.id, s.place])).values()),
     [pair, stops, overview],
   );
-  const later = day
-    .slice(day.findIndex((l) => l.id === pair.id) + 1)
-    .find((l) => !l.sameSpot && !l.crossCity && referenceKey(l.from.place, l.to.place, "transit"));
-  const laterKey = later && referenceKey(later.from.place, later.to.place, "transit");
+  const segments = useMemo(
+    () =>
+      !overview
+        ? []
+        : day
+            .filter((l) => !l.sameSpot)
+            .map((l) => {
+              const pick = saved[l.id] ?? { mode: settings.preferences[placePairKey(l)] ?? "driving", choice: 0 };
+              const r = catalog.get(l.id)![pick.mode]!;
+              const valid = pick.choice && !r.alternatives?.[pick.choice] ? { ...pick, choice: 0 } : pick;
+              return { leg: l, ...decide(l, catalog.get(l.id)!, valid, settings, DEMO_NOW) };
+            }),
+    [day, saved, catalog, settings, overview],
+  );
+  // The day view fills one missing leg at a time. Leaving it immediately stops scheduling.
+  const next = overview
+    ? segments.find((s) => !s.leg.crossCity && s.reading.shapeState === "loading")?.reading.referenceKey
+    : null;
   useEffect(() => {
-    if (laterKey) loadReference(laterKey);
-  }, [laterKey]);
+    if (next) loadReference(next);
+  }, [next]);
   const routes = useMemo(() => {
-    const items = ready
+    if (overview)
+      return segments.flatMap(({ leg: l, reading: r }) =>
+        l.crossCity || r.shapeState === "reference" ? [presentRoute(l, r, r.mode, false, true)] : [],
+      );
+    return ready
       ? [
           {
             ...presentRoute(pair, chosenReading(base, choice), mode, plan.status === "insufficient", true),
@@ -119,22 +161,46 @@ export default function DecisionWorkspace({
           },
         ]
       : [];
-    if (later && overview) {
-      const route = referenceModes(later, demoLegResults([later])[later.id], data).transit;
-      if (route?.shapeState === "reference") return [...items, presentRoute(later, route, "transit", false, true)];
-    }
-    return items;
-  }, [pair, base, choice, mode, plan.status, choose, ready, later, data, overview]);
-  const cameraKey =
-    pair.id + ":" + (overview ? "day" : ready ? mode + choice : "loading") + ":" + (stop?.event.id ?? "");
+  }, [segments, overview, ready, pair, base, choice, mode, plan.status, choose]);
+  const cameraKey = (overview ? "day" : pair.id + ":" + mode + choice) + ":" + (stop?.event.id ?? "");
+  const scrollKey = overview ? "day" : pair.id;
   const reveal = () => window.dispatchEvent(new Event("wayline:reveal-today"));
   function changeView(next: typeof view) {
     if (pending) select(mode);
-    scroll.current[view] = body.current?.scrollTop ?? 0;
+    scroll.current.set(scrollKey, body.current?.scrollTop ?? 0);
+    ask(false);
+    delay(null);
     focus(null);
     show(next);
     reveal();
   }
+  function revealDecision() {
+    body.current?.scrollTo(0, 0);
+    if (mobile) window.dispatchEvent(new Event("wayline:decision-open"));
+  }
+  function visit(s: TodayStop) {
+    const route = commuteFor(day, s.event.id);
+    if (!route) {
+      inspect(s);
+      return;
+    }
+    open(route.id);
+    changeView("leg");
+    window.dispatchEvent(new Event("wayline:decision-open"));
+  }
+  useWorkspaceBack(
+    "candidate:" + entry.id,
+    JSON.stringify([view, leg, stop?.event.id, question, hypothetical]),
+    { view, leg, stop, question, delayed },
+    (snapshot) => {
+      if (snapshot.view !== view || snapshot.leg !== leg) changeView(snapshot.view);
+      if (pending) select(mode);
+      open(snapshot.leg);
+      focus(snapshot.stop);
+      ask(snapshot.question);
+      delay(snapshot.delayed);
+    },
+  );
   function inspect(s: TodayStop) {
     focus(stop?.event.id === s.event.id ? null : s);
     reveal();
@@ -146,10 +212,14 @@ export default function DecisionWorkspace({
   }, []);
   useLayoutEffect(() => {
     if (!body.current) return;
-    const saved = scroll.current[view];
+    const saved = scroll.current.get(scrollKey);
     if (saved != null) body.current.scrollTop = saved;
-    else body.current.querySelector(".resume")?.scrollIntoView({ block: "center" });
-  }, [view]);
+    else if (overview) body.current.querySelector(".resume")?.scrollIntoView({ block: "center" });
+    else body.current.scrollTop = 0;
+  }, [overview, scrollKey]);
+  useEffect(() => {
+    if (question) body.current?.querySelector(".scenario-actions")?.scrollIntoView({ block: "nearest" });
+  }, [question]);
   useEffect(() => {
     if (stop && overview)
       body.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest" });
@@ -158,6 +228,8 @@ export default function DecisionWorkspace({
     function escape(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
       if (pending) select(mode);
+      else if (question) ask(false);
+      else if (hypothetical) delay(null);
       else if (stop) focus(null);
       else changeView(overview ? "leg" : "day");
     }
@@ -179,6 +251,23 @@ export default function DecisionWorkspace({
   const endpoints = [pair.from, pair.to];
   const title = dateLabel.format(new Date(pair.from.event.start));
   const selected = stop?.place ?? null;
+  const available = segments.filter((s) => !s.leg.crossCity && s.reading.shapeState === "reference");
+  const urgent = available.filter(
+    (s) =>
+      s.plan.bufferPending ||
+      s.plan.remainingMinutes === null ||
+      s.plan.remainingMinutes < TIGHT_REMAINING_MINUTES,
+  );
+  const imminent = Date.parse(plan.latestDeparture ?? "") - DEMO_NOW;
+  const stage = hypothetical
+    ? "假设"
+    : imminent >= 0 && imminent <= 15 * 60000
+      ? "即将出发"
+      : choice
+        ? "备选路线"
+        : "";
+  const compare =
+    Object.values(options).filter((r) => r.shapeState === "reference" && r.source === reading.source).length > 1;
   const toggle = () => changeView(overview ? "leg" : "day");
   const header = (
     <header className="passage-head">
@@ -199,7 +288,15 @@ export default function DecisionWorkspace({
       data-night={night}
       data-phase={overview ? "plan" : "route"}
     >
-      <div className="passage-map">
+      <div
+        className="passage-map"
+        onPointerDownCapture={() => {
+          picked.current = null;
+        }}
+        onKeyDownCapture={() => {
+          picked.current = null;
+        }}
+      >
         <MapView
           demo
           direction="A"
@@ -212,16 +309,21 @@ export default function DecisionWorkspace({
           routePlaces={places}
           todayRoutes={routes}
           nextPlaceId={overview ? pair.to.place.id : undefined}
-          todayFocus={!overview ? routes[0]?.id : undefined}
+          todayFocus={!overview ? pair.id : undefined}
           selectedPlace={selected}
           onSelectPlace={(p) => {
             const match = (overview ? stops : endpoints).find((s) => s.place.id === p.id);
-            // One touch can deliver two SDK selection events. A pin selects; only
-            // the panel and explicit back action toggle out of the selection.
-            if (match) {
-              focus(match);
-              reveal();
+            // The SDK may replay the same touch after the overview has
+            // switched to a leg. A fresh press may immediately select again.
+            if (!match || picked.current === p.id) return;
+            picked.current = p.id;
+            if (overview) {
+              visit(match);
+              return;
             }
+            focus(match);
+            revealDecision();
+            reveal();
           }}
           cameraMemory={cameras.current}
           cameraKey={cameraKey}
@@ -273,29 +375,71 @@ export default function DecisionWorkspace({
                 <CalendarDays size={19} />
                 {title} · 全天行程
               </div>
-              {stops.map((s) => (
-                <div key={s.event.id}>
-                  <button
-                    aria-current={stop?.event.id === s.event.id ? "location" : undefined}
-                    onClick={() => inspect(s)}
-                  >
-                    <time>{legClock(s.event.start)}</time>
-                    <span>
-                      {s.event.title}
-                      <small>{s.place.name}</small>
-                    </span>
-                    <MapPin size={16} />
-                  </button>
-                  {s.event.id === pair.from.event.id && (
-                    <button className="resume" onClick={toggle}>
-                      <ArrowUpRight size={16} />
-                      返回通勤 · {modeName(mode)}
-                      {ready ? "约 " + plan.doorToDoorMinutes + " 分钟" : ""}
-                      <ChevronRight size={16} />
+              <div className="day-legend">
+                已显示 {available.length} 段市内路线{urgent.length > 0 ? " · " + urgent.length + " 段需留意" : ""}
+              </div>
+              {stops.map((s) => {
+                const step = segments.find((item) => item.leg.from.event.id === s.event.id);
+                const target = commuteFor(day, s.event.id);
+                const current = step?.leg.id === pair.id;
+                const slack = step?.plan.remainingMinutes;
+                const loaded = step?.reading.shapeState === "reference";
+                const note = step?.plan.bufferPending
+                  ? "车站预留待确认"
+                  : slack == null
+                    ? "时间待核对"
+                    : slack < 0
+                      ? "差 " + -slack + " 分"
+                      : slack < TIGHT_REMAINING_MINUTES
+                        ? "仅余 " + slack + " 分"
+                        : "余 " + slack + " 分";
+                return (
+                  <div key={s.event.id}>
+                    <button
+                      aria-current={stop?.event.id === s.event.id ? "location" : undefined}
+                      onClick={() => visit(s)}
+                    >
+                      <time>{legClock(s.event.start)}</time>
+                      <span>
+                        {s.event.title}
+                        <small>{s.place.name}</small>
+                      </span>
+                      {target ? <ChevronRight size={16} /> : <MapPin size={16} />}
                     </button>
-                  )}
-                </div>
-              ))}
+                    {step &&
+                      (step.leg.crossCity ? (
+                        <small className="rail-link">城际 · 虚线仅连接车站</small>
+                      ) : (
+                        <button
+                          className={current ? "resume" : "connection"}
+                          data-id={step.leg.id}
+                          onClick={() => visit(step.leg.to)}
+                        >
+                          <ArrowUpRight size={15} />
+                          {modeName(step.reading.mode)}
+                          {loaded ? (
+                            <>
+                              {step.plan.doorToDoorMinutes} 分 ·{" "}
+                              {step.reading.source === "synthetic" ? "模拟" : "参考"}
+                              <small
+                                data-risk={
+                                  step.plan.bufferPending || (slack != null && slack < TIGHT_REMAINING_MINUTES)
+                                }
+                              >
+                                {note}
+                              </small>
+                            </>
+                          ) : step.reading.shapeState === "loading" ? (
+                            "查询中…"
+                          ) : (
+                            "路线待核对"
+                          )}
+                          <ChevronRight size={14} />
+                        </button>
+                      ))}
+                  </div>
+                );
+              })}
               <button onClick={onExit}>
                 打开完整工作台 <ArrowUpRight size={16} />
               </button>
@@ -317,23 +461,47 @@ export default function DecisionWorkspace({
                   </button>
                 ))}
               </div>
+              {stop && (
+                <p className="place-context">
+                  {legClock(stop.event.start)} · {stop.event.title}　{stop.place.address}
+                </p>
+              )}
+              {hypothetical && (
+                <button className="scenario-note" onClick={() => delay(null)}>
+                  假设晚结束 15 分钟 · {origin} 离开 <span>恢复原安排</span>
+                </button>
+              )}
               {ready ? (
                 <div className="time-window" data-tight={tight} aria-live="polite">
                   <div className="deadline">
                     <div>
-                      <small>{margin !== null && margin < 0 ? "需提前离场" : "建议最晚出发"}</small>
-                      <strong key={leave}>{leave || "待确认"}</strong>
+                      <small>
+                        {plan.bufferPending
+                          ? "车站预留"
+                          : plan.status === "overlap"
+                            ? "日程重叠"
+                            : margin !== null && margin < 0
+                              ? "需提前离场"
+                              : tight
+                                ? "最晚出发 · 时间紧"
+                                : stage
+                                  ? stage + " · 最晚"
+                                  : "建议最晚出发"}
+                      </small>
+                      <strong key={leave}>
+                        {leave || (plan.status === "overlap" ? plan.shortBy + " 分" : "待确认")}
+                      </strong>
                     </div>
                     <div>
                       <small>门到门 · {simulated ? "模拟" : "参考"}</small>
-                      <b>{plan.doorToDoorMinutes}</b> 分
+                      <b key={plan.doorToDoorMinutes}>{plan.doorToDoorMinutes ?? "—"}</b> 分
                     </div>
                     <div>
                       <small>{margin !== null && margin < 0 ? "时间不足" : "可用余量"}</small>
-                      <b>{margin === null ? "—" : Math.abs(margin)}</b> 分
+                      <b key={margin}>{margin === null ? "—" : Math.abs(margin)}</b> 分
                     </div>
                   </div>
-                  {margin !== null && margin >= 0 && (
+                  {margin !== null && (
                     <div className="minute-scale" aria-hidden>
                       {parts.map((p) => (
                         <i key={p.tone} data-tone={p.tone} style={{ flex: p.value }} />
@@ -372,11 +540,12 @@ export default function DecisionWorkspace({
                       onClick={() => {
                         focus(null);
                         select(m);
+                        revealDecision();
                       }}
                     >
                       <Icon size={19} />
                       <span>{modeName(m)}</span>
-                      <small>{mins != null ? mins + " 分" : "查询"}</small>
+                      <small>{m === pending ? "查询中" : mins != null ? mins + " 分" : "查询"}</small>
                     </button>
                   );
                 })}
@@ -387,7 +556,9 @@ export default function DecisionWorkspace({
                   <div className="decision-footnote">
                     <span>
                       <Clock3 size={14} />
-                      {origin} 离开 · 约 {legClock(plan.estimatedArrival)} 到
+                      {plan.estimatedArrival
+                        ? origin + " 离开 · 约 " + legClock(plan.estimatedArrival) + " 到"
+                        : "先核对两场时间"}
                     </span>
                     {stop ? (
                       <button onClick={() => focus(null)}>
@@ -395,7 +566,13 @@ export default function DecisionWorkspace({
                         回到路线
                       </button>
                     ) : simulated ? (
-                      <button onClick={() => simulate((v) => !v)} aria-pressed={congested}>
+                      <button
+                        onClick={() => {
+                          simulate((v) => !v);
+                          revealDecision();
+                        }}
+                        aria-pressed={congested}
+                      >
                         <Repeat2 size={15} />
                         {congested ? "恢复模拟" : "模拟拥堵"}
                       </button>
@@ -405,12 +582,64 @@ export default function DecisionWorkspace({
                       </span>
                     )}
                   </div>
-                  {tight && margin !== null && (
-                    <p role="status" className="decision-alert">
-                      {margin < 0
-                        ? "留足缓冲还差 " + -margin + " 分钟，建议换一种方式。"
-                        : "余量只剩 " + margin + " 分钟，建议结束后尽快出发。"}
-                    </p>
+                  <div
+                    className="decision-guide"
+                    data-risk={tight || plan.bufferPending || margin === null}
+                    role="status"
+                  >
+                    <span>
+                      {plan.bufferPending
+                        ? "核对车站预留后再决定出发时间。"
+                        : margin === null
+                          ? "请先核对两场安排的起止时间。"
+                          : (original?.remainingMinutes != null
+                              ? "原余 " + original.remainingMinutes + " 分。"
+                              : "") +
+                            (margin < 0
+                              ? "按当前安排，留足缓冲还差 " + -margin + " 分。"
+                              : tight
+                                ? "结束后尽快出发，避免耽误" + pair.to.event.title + "。"
+                                : best?.mode === mode
+                                  ? best.preferred
+                                    ? "符合出行偏好，已计入缓冲。"
+                                    : best.transfers
+                                      ? "需换乘 " + best.transfers + " 次，时间够用。"
+                                      : compare
+                                        ? "已查方式中，" + modeName(mode) + "可优先考虑。"
+                                        : simulated
+                                          ? "按模拟车程，时间充足。"
+                                          : "按当前参考，时间充足。"
+                                  : "可比较其他方式。")}
+                      {best && best.mode !== mode && (
+                        <button
+                          onClick={() => {
+                            select(best.mode);
+                            revealDecision();
+                          }}
+                        >
+                          看{modeName(best.mode)} · 余 {best.margin} 分
+                        </button>
+                      )}
+                    </span>
+                    <button aria-expanded={question} aria-label="问这段路" onClick={() => ask(!question)}>
+                      <MessageCircle size={16} />
+                      问这段路
+                    </button>
+                  </div>
+                  {question && (
+                    <div className="scenario-actions">
+                      <span>本地推演 · 沿用当前耗时，不修改日程</span>
+                      <button
+                        onClick={() => {
+                          delay(hypothetical ? null : pair.id);
+                          ask(false);
+                          revealDecision();
+                        }}
+                      >
+                        {hypothetical ? "恢复原时间" : "活动晚结束 15 分钟会怎样？"}
+                        <ChevronRight size={15} />
+                      </button>
+                    </div>
                   )}
                   <div className="decision-choices" role="group" aria-label="比较路线">
                     {shapes.map((shape, i) => {
@@ -426,6 +655,7 @@ export default function DecisionWorkspace({
                           onClick={() => {
                             focus(null);
                             choose(i);
+                            revealDecision();
                           }}
                         >
                           <i>{choice === i ? <Check size={15} /> : i + 1}</i>
@@ -439,16 +669,21 @@ export default function DecisionWorkspace({
                               {shape.missing ? " · 部分路段缺失" : ""}
                             </small>
                           </span>
-                          <time>{legClock(r.latestDeparture)} 前出发</time>
+                          <time>{r.latestDeparture ? legClock(r.latestDeparture) + " 前出发" : "待核对"}</time>
                           <strong>{r.doorToDoorMinutes} 分</strong>
                         </button>
                       );
                     })}
                   </div>
-                  <div className="route-credit">
-                    高德路线{reading.shapeAt ? " · " + stamp.format(reading.shapeAt) + " 查询" : ""} ·{" "}
-                    {sourceLabel}，非实时
-                  </div>
+                  <details className="route-credit">
+                    <summary>高德路线 · {sourceLabel}，非实时</summary>
+                    {plan.accessEstimated && <div>{mode === "driving" ? "等车" : "取车与停车"}按预估值计算</div>}
+                    {reading.shapeDeparture && (
+                      <div>公交参考出发 {stamp.format(new Date(reading.shapeDeparture))}</div>
+                    )}
+                    {simulated && <div>车程 28 → 40 分钟为模拟拥堵，不代表实际路况。</div>}
+                    高德路线{reading.shapeAt ? " · " + stamp.format(reading.shapeAt) + " 查询" : ""}
+                  </details>
                 </>
               )}
               <button className="open-day" onClick={toggle}>

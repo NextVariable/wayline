@@ -43,7 +43,28 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
     const paths=alternatives.map(shape=>labelSamples(shape.segments));
     const guard=paths[choice]??[];
     const samples=paths.map(path=>[50,42,58,34,66,26,74,18,82,12,88,6,94].map(i=>path[i]));
-    let raf=0;
+    const positions=new Map<HTMLElement,{point:[number,number];dx:number;dy:number;w:number;h:number}>();
+    let bounds={left:0,right:0,top:0,bottom:0};
+    let raf=0, tracking=0;
+    function follow(){
+      if(raf||tracking)return;
+      tracking=requestAnimationFrame(()=>{
+        tracking=0;
+        if(raf||!el?.isConnected||!map.lngLatToContainer)return;
+        const occupied:Box[]=[];
+        for(const [n,{point,dx,dy,w,h}] of positions){
+          const p=map.lngLatToContainer(point),left=Math.round(p.x+dx),top=Math.round(p.y+dy);
+          const box={left,top,right:left+w,bottom:top+h};
+          const visible=left>=bounds.left && top>=bounds.top && box.right<=bounds.right && box.bottom<=bounds.bottom&&!occupied.some(b=>hits(box,b));
+          n.style.visibility=visible?"visible":"hidden";
+          if(visible){
+            n.style.transform="translate3d("+left+"px,"+top+"px,0)";
+            occupied.push(box);
+          }
+        }
+        if(bearing)bearing.hidden=true;
+      });
+    }
     function layout(){
       raf=0;
       if(!el?.isConnected||!map.lngLatToContainer)return;
@@ -53,6 +74,8 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
       const left=mobile?8:padding.left-(review?60:16),top=review?(mobile?72:98):mobile?145:94;
       const bottom=frame.height-padding.bottom+(mobile?36:0);
       const right=frame.width-(mobile?8:76);
+      positions.clear();
+      bounds={left,right,top,bottom};
       const used:Box[]=[];
       for(const item of (review??anchor.parentElement)?.querySelectorAll(".passage-tools,.passage-modes,.passage-panel,.map-controls,.atlas-key,.workspace-route-overview")??[]){
         const r=item.getBoundingClientRect();
@@ -79,6 +102,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
             const box={left:l,top:t,right:l+w,bottom:t+h};
             if(l<left||l+w>right||t<top||t+h>bottom||used.some(b=>hits(b,box)))continue;
             if(!pass && blocked(box))continue;
+            positions.set(n,{point,dx:l-x,dy:t-y,w,h});
             used.push(box);
             n.style.setProperty("--pointer",Math.round(x-l)+"px");
             n.style.transform='translate3d('+l+'px,'+t+'px,0)';
@@ -92,7 +116,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
       if(bearing){
         // Point along one real uninterrupted span, never across a transfer gap.
         let best=0;
-        bearing.hidden=true;
+        let transform="";
         for(const part of alternatives?.[choice]?.segments??[]){
           if(part.kind==="walk")continue;
           const step=Math.max(1,Math.floor(part.path.length/110));
@@ -105,14 +129,16 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
             const mid=project(part.path[i-Math.floor(step/2)]);
             if(step>1 && Math.abs((mid.x-a.x)*(b.y-a.y)-(mid.y-a.y)*(b.x-a.x))/length>1.5)continue;
             best=length;
-            bearing.hidden=false;
-            bearing.style.transform="translate("+x+"px,"+y+"px) rotate("+Math.atan2(b.y-a.y,b.x-a.x)+"rad)";
+            transform="translate("+x+"px,"+y+"px) rotate("+Math.atan2(b.y-a.y,b.x-a.x)+"rad)";
           }
         }
+        bearing.hidden=!transform;
+        if(transform)bearing.style.transform=transform;
       }
     }
     function queue(){if(!raf)raf=requestAnimationFrame(layout)}
-    const events=["mapmove","zoomchange","zoomend","moveend","resize","pitchend","rotateend"];
+    const events=["zoomend","moveend","resize","pitchend","rotateend"];
+    map.on("mapmove",follow);map.on("zoomchange",follow);
     events.forEach(e=>map.on(e,queue));
     const observer=new MutationObserver(queue);
     observer.observe(anchor,{subtree:true,attributes:true,attributeFilter:["data-side"]});
@@ -122,7 +148,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
     const sheet=el.closest("[data-direction], .workspace")?.querySelector(".passage-panel,.business-trips-panel,.workspace-sidebar");
     if(sheet)resize.observe(sheet);
     queue();
-    return ()=>{resize.disconnect();observer.disconnect();cancelAnimationFrame(raf);events.forEach(e=>map.off(e,queue));window.removeEventListener("wayline:sheet-settled",queue)};
+    return ()=>{map.off("mapmove",follow);map.off("zoomchange",follow);cancelAnimationFrame(tracking);resize.disconnect();observer.disconnect();cancelAnimationFrame(raf);events.forEach(e=>map.off(e,queue));window.removeEventListener("wayline:sheet-settled",queue)};
   },[map,alternatives,choice,route.minutes]);
   if(!alternatives || !travelMode)return null;
   const Icon=travelMode==="walking"?Footprints:travelMode==="transit"?TrainFront:travelMode==="driving"?CarTaxiFront:CarFront;
