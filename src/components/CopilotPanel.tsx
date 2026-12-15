@@ -22,7 +22,7 @@ const toolLabels: Record<string, string> = {
   get_insights: "待核对事项", find_place: "地点查询",
 };
 
-const SUGGESTIONS = ["今天还有哪些安排？", "当前出行的通勤风险？", "酒店到会议地点要多久？"];
+const SUGGESTIONS = ["我现在应该出发吗？", "今天还有哪些安排？", "哪段路最紧张？", "酒店到会议地点要多久？"];
 
 const statusLine = (status: AiStatus, demo: boolean) => {
   if (demo) return "本机回答 · 示例行程";
@@ -69,7 +69,9 @@ export function CopilotPanel({
   }, [open, seed, embedded]);
 
   useEffect(() => {
-    if (open) requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
+    if (!open) return;
+    const frame=requestAnimationFrame(() => listRef.current?.scrollTo({ top: entries.length ? listRef.current.scrollHeight : 0 }));
+    return ()=>cancelAnimationFrame(frame);
   }, [entries, open]);
 
   const push = (entry: Omit<ChatEntry, "id">) => {
@@ -173,7 +175,7 @@ export function CopilotPanel({
       <div className="copilot-thread" ref={listRef} aria-live="polite">
         {entries.length === 0 && (
           <div className="copilot-empty">
-            <p>可以问今天去哪、怎么走，或哪段行程需要核对。</p>
+
             <div className="copilot-suggestions">
               {SUGGESTIONS.map((suggestion) => (
                 <button key={suggestion} type="button" className="text-action" onClick={() => { void send(suggestion); }}>
@@ -188,6 +190,7 @@ export function CopilotPanel({
           const state = proposal ? confirmed[proposal.proposalId] : undefined;
           return (
           <div key={entry.id} className={`copilot-entry copilot-${entry.role}`} data-tone={entry.tone}>
+            {entry.localOnly && entry.role==="assistant" && <small className="answer-source">{demo?"示例行程 · 本机核对":"本机行程"}</small>}
             <p>{entry.content}</p>
             {entry.trace && entry.trace.length > 0 && (
               <details className="copilot-trace">
@@ -244,7 +247,7 @@ export function CopilotPanel({
           <Send size={16} aria-hidden="true" />
         </Control>
       </form>
-      <p className="copilot-foot field-help">Google 日历和 Gmail 只读。</p>
+      <p className="copilot-foot field-help">{demo?"示例问答仅在本机处理。":"Google 日历和 Gmail 只读。"}</p>
     </aside>
   );
 }

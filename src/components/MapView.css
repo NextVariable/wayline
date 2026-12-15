@@ -85,25 +85,29 @@
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  border-radius: 50%;
+  border-radius: 10px;
   box-shadow: var(--shadow);
   color: white;
   pointer-events: none;
 }
 .atlas-glyph {
-  inset: 7px;
+  inset: 8px;
   background: var(--pin);
-  border: 2px solid var(--rim);
+  border: 1.5px solid var(--rim);
   transition: transform .17s ease-out, background-color .17s ease-out;
 }
 .map-marker-button[data-state="past"] .atlas-glyph { inset: 9px; }
 .map-marker-button:is([data-state="next"],[data-state="selected"],[data-state="end"]) .atlas-glyph {
-  inset: 4px;
-  box-shadow: 0 0 0 5px #1674ff26, var(--shadow);
+  inset: 6px;
+  border-radius: 11px;
+  box-shadow: var(--shadow);
 }
 .map-marker-button:is(:hover,:focus-visible) .atlas-glyph { transform: scale(1.09); }
 .map-marker-button:active .atlas-glyph { transform: scale(.92); }
-.atlas-index, .atlas-alert {
+.atlas-glyph:has(.atlas-index) {inset:10px;border-radius:9px}
+.atlas-glyph .atlas-index {position:static;font:600 12px/1 system-ui;box-shadow:none}
+.map-marker-button[data-state="start"] .atlas-glyph {border-radius:50%;background:var(--ink);color:var(--paper)}
+.atlas-alert {
   width: 17px;
   height: 17px;
   top: 1px;
@@ -138,13 +142,13 @@
 .map-marker-button:is([data-state="selected"],[data-state="end"]) .atlas-caption { color: white; background: var(--pin); }
 .map-marker-button[data-side="left"] .atlas-caption { right: 43px; left: auto; }
 .map-marker-button:is([data-side="above"], [data-side="below"]) .atlas-caption {
-  left: 22px;
-  top: 58px;
+  left: calc(22px + var(--caption-shift,0px));
+  top: 62px;
   transform: translate(-50%,-50%);
 }
-.map-marker-button[data-side="above"] .atlas-caption { top: -14px; }
+.map-marker-button[data-side="above"] .atlas-caption { top: -18px; }
 .map-marker-button:is([data-side="dot"], [data-side="stack"]):not(:focus-visible) .atlas-glyph {
-  inset: 16px;
+  inset: 16px;border-radius:50%;
 }
 .map-marker-button:is([data-side="dot"],[data-side="stack"]):not(:focus-visible) :is(.atlas-index,.atlas-alert,svg),
 .map-marker-button:is([data-side="icon"],[data-side="dot"],[data-side="stack"]):not(:focus-visible) .atlas-caption {
@@ -176,3 +180,16 @@
 }
 @media (prefers-reduced-motion:reduce) { .atlas-glyph { transition:none; } }
 button.map-tile-status {pointer-events:auto; min-height:44px;}
+
+:is(.decision,.spatial-workspace) .route-cursor {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 2px #ffffff38;
+  pointer-events: none;
+  z-index: 3;
+}

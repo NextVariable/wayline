@@ -1,3 +1,4 @@
+import { symbols } from "../experience/symbols";
 import type { Place } from "../types/place";
 import type { TravelMode } from "./todayMap";
 import type { AMapInstance, AMapSdk } from "./amapTypes";
@@ -80,20 +81,20 @@ export function strokePaint(stroke: MapStroke, dark: boolean, zoom: number, dire
   const walk = stroke.kind === "walk", link = stroke.kind === "relation";
   const alt=stroke.focus==="alternative", past=stroke.focus==="past";
   const width=zoom<10?6:zoom<13?9:12;
-  const road = direction==="B" ? (dark?"#ff935c":"#de4920") : (stroke.kind==="transit"?(dark?"#77dcfa":"#0078af"):(dark?"#63bdff":"#1468ec"));
+  const road = direction==="B" ? (dark?"#ff935c":"#de4920") : (stroke.kind==="transit"?(dark?"#77dcfa":"#0078af"):(dark?"#63bdff":"#066aec"));
   const pigment = stroke.traffic ? trafficColors[stroke.traffic] : walk ? dark?"#b5dcff":"#275296" :
-    stroke.kind==="transit" ? dark?"#49caff":"#006bdf" : dark?"#659fff":"#1355ed";
+    stroke.kind==="transit" ? dark?"#49caff":"#006bdf" : dark?"#76baff":"#0562de";
   return {
     strokeColor: direction && !stroke.traffic && !link && !walk && active ? road :
-      direction && alt ? dark?"#8293a8":"#8799af" : alt ? dark?"#a8c8ff":"#799dde" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
+      direction && alt ? dark?"#8293a8":"#8799af" : alt ? dark?"#a8c8ff":"#728ca6" : quiet || past || link ? dark?"#aabdd6":"#566982":pigment,
     strokeWeight: link ? active?3:2 : past?2:quiet?3:alt?5:walk?active?6:4:active?direction?Math.max(6, Math.min(11, 8.5+(zoom-12)*1.1)):width:5,
     lineJoin:"round",lineCap:"round",
-    isOutline:!past,borderWeight:active&&!link?direction?1.65:2:1,outlineColor:direction && active && !link && !walk ?
+    isOutline:!past,borderWeight:active&&!link?direction?1.35:1.6:1,outlineColor:direction && active && !link && !walk ?
       dark?"#102237":direction==="A"?"#083889":"#a03512":dark?"#0e1b35":"#fff",
     strokeStyle: link || walk ? "dashed":"solid",
     strokeDasharray: link?[6,8]:[2,5],
-    showDir: !direction && !walk && !link && active && zoom>=11,
-    strokeOpacity:past ? .28 : quiet ? .48 : alt ? .78 : active ? 1 : link ? .8 : .92,
+    showDir: !direction && !walk && !link && active && zoom>=13,
+    strokeOpacity:past ? .28 : quiet ? .48 : alt ? .68 : active ? 1 : link ? .8 : .92,
     zIndex:stroke.traffic?92:active?90:alt?82:link?55:70,
     bubble: true,
   };
@@ -186,17 +187,6 @@ export function createRouteScene(map:AMapInstance, sdk:AMapSdk, direction?:"A"|"
   };
 }
 
-const glyphs = {
-  rail:"M5 16V6Q5 3 8 3H16Q19 3 19 6V16Q19 18 17 18H7Q5 18 5 16ZM5 11H19M8 15H8.2M16 15H16.2M9 18L6 21M15 18L18 21M12 3V11",
-  flight:"M10 4Q12 0 14 4V9L21 14V16L14 14V18L16 20V21L12 20L8 21V20L10 18V14L3 16V14L10 9Z",
-  stay:"M3 18V6M21 18V13Q21 10 18 10H12V15M3 15H21M8 9A2 2 0 1 0 8 13A2 2 0 1 0 8 9",
-  school:"M2 9L12 4L22 9L12 14ZM6 11V17Q12 21 18 17V11M22 9V16",
-  work:"M4 8H20Q21 8 21 9V18Q21 19 20 19H4Q3 19 3 18V9Q3 8 4 8ZM8 8V5H16V8M3 12Q12 16 21 12M12 13V15",
-  event:"M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7M9 15L11 17L15 13",
-  meal:"M4 3V9Q7 13 10 9V3M7 3V21M18 21V3Q13 6 14 14H18",
-  saved:"M5 5Q5 3 7 3H17Q19 3 19 5V21L12 16L5 21Z",
-  search:"M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21",
-};
 export function pinKind(p:Place) {
   if (/机场|航站楼/.test(p.name)) return "flight";
   if (/酒店|宾馆|旅馆/.test(p.name)) return "stay";
@@ -208,8 +198,8 @@ export function pinKind(p:Place) {
   if (p.category==="business") return "work";
   return p.calendarEventIds?.length ? "event" : "search";
 }
-export function pinGlyph(kind:keyof typeof glyphs) {
-  return '<svg aria-hidden="true" width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+glyphs[kind]+'"/></svg>';
+export function pinGlyph(kind:keyof typeof symbols) {
+  return '<svg aria-hidden="true" width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+symbols[kind]+'"/></svg>';
 }
 
 export type PinAnchor = { x:number; y:number; priority:number; labelWidth:number; shift?:number };

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'feat/uiux-v2', 'feat/wayline-v3-frontend', 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
+    branches: [main, 'codex/wayline-v5', 'feat/uiux-v2', 'feat/wayline-v3-frontend', 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
   pull_request:
     branches: [main]
   workflow_dispatch:

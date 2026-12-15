@@ -34,7 +34,7 @@ export function routeCursor(strokes: MapStroke[]) {
 export function traceSelection(map: AMapInstance, strokes: MapStroke[]) {
   const panel = map.getContainer().parentElement;
   if (
-    !panel?.closest(".decision") ||
+    !panel?.closest(".decision, .spatial-workspace") ||
     !map.lngLatToContainer ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
   )

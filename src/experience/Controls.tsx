@@ -4,7 +4,7 @@ import { ChevronLeft } from "lucide-react";
 type ControlProps = ComponentPropsWithRef<"button"> & { tone?: "quiet" | "accent" | "icon" };
 
 export function Control({ tone = "quiet", className, type = "button", title, ...props }: ControlProps) {
-  return <button {...props} type={type} title={title ?? (tone === "icon" ? props["aria-label"] : undefined)} className={className} data-control={tone} />;
+  return <button {...props} type={type} title={title} className={className} data-control={tone} />;
 }
 
 export function SurfaceHeading({ title, back, children, titleRef }: {

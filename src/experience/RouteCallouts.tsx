@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef} from "react";
-import {CarFront,Footprints,TrainFront,CarTaxiFront} from "lucide-react";
+import { JourneyIcon } from "./JourneyIcon";
 import type {AMapInstance} from "../lib/amapTypes";
 import type {MapRoute} from "../lib/spatialMap";
 import {modeName} from "../lib/todayMap";
@@ -156,7 +156,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
     return ()=>{map.off("mapmove",follow);map.off("zoomchange",follow);cancelAnimationFrame(tracking);resize.disconnect();observer.disconnect();cancelAnimationFrame(raf);events.forEach(e=>map.off(e,queue));window.removeEventListener("wayline:sheet-settled",queue)};
   },[map,alternatives,choice,route.minutes]);
   if(!alternatives || !travelMode)return null;
-  const Icon=travelMode==="walking"?Footprints:travelMode==="transit"?TrainFront:travelMode==="driving"?CarTaxiFront:CarFront;
+
   return <div ref={host} className="route-annotations">
     <i className="course-arrow" aria-hidden="true" hidden/>
     {alternatives.map((shape,i)=>({shape,i})).sort((a,b)=>Number(b.i===choice)-Number(a.i===choice) || a.shape.duration-b.shape.duration).map(({shape,i})=>{
@@ -168,7 +168,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
       return <button type="button" key={route.id+travelMode+i} data-choice={i} aria-pressed={selected}
         disabled={selected} className="map-callout" aria-label={modeName(travelMode)+"路线 "+(i+1)+" · "+duration+" 分钟 · "+km+" 公里"}
         onClick={()=>route.selectOption?.(i)}>
-        <span><Icon size={selected?18:14}/>{selected && (travelMode==="driving"||travelMode==="selfDrive") && <small>{simulated?"模拟":"车程"}</small>}<b>{duration}</b> 分{selected && <small>{km} km</small>}{!selected && <small>{simulated?"示例":"路线 "+(i+1)}</small>}</span>
+        <span><JourneyIcon name={travelMode} size={selected?18:14}/>{selected && (travelMode==="driving"||travelMode==="selfDrive") && <small>{simulated?"模拟":"车程"}</small>}<b>{duration}</b> 分{selected && <small>{km} km</small>}{!selected && <small>{simulated?"示例":"路线 "+(i+1)}</small>}</span>
       </button>;
     })}
   </div>;

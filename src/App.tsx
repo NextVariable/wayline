@@ -1,3 +1,4 @@
+import { JourneyIcon } from "./experience/JourneyIcon";
 import { JourneyPreview } from "./experience/JourneyPreview";
 import { presentRoute } from "./lib/routePresentation";
 import type { MapRoute } from "./lib/spatialMap";
@@ -72,10 +73,10 @@ import { DeferredWorkflow, preloadableWorkflow } from "./components/DeferredWork
 import { Sidebar, type UserFilter } from "./components/Sidebar";
 import { useToast } from "./components/Toast";
 import {
-  Crosshair,
+
   Navigation,
   Loader2,
-  Layers2,
+
   MessageCircle,
   Minus,
   Plus,
@@ -739,8 +740,9 @@ export default function App() {
     closeReview(true);
   };
   const direction=!reviewClosed && localExample && demoActive && Passage && new URLSearchParams(location.search).get("route");
-  const passage=useMemo(()=>(direction==="plus" || direction==="A" || direction==="B") && legPairs(workspaceEvents,effectiveTodayKey,eventDay).find(isDemoCongestionLeg),
+  const passageDay=useMemo(()=>(direction==="plus" || direction==="A" || direction==="B") ? legPairs(workspaceEvents,effectiveTodayKey,eventDay) : [],
     [direction,workspaceEvents,effectiveTodayKey]);
+  const passage=passageDay.find(isDemoCongestionLeg);
   const referenceData=useReferences(!passage);
   const [todayVariant,setTodayVariant]=useState({owner:"",id:"",mode:"",index:0});
   useEffect(()=>{
@@ -1816,6 +1818,7 @@ export default function App() {
     wideDay!==dayScope && !selectedTodayStop && !focusedTodayLeg && todayPlaces.some(p=>p.city===nextCity);
   const automaticLeg=spatialToday && !selectedTodayStop && !selectedPlace && manualScopeDay!==dayScope && wideDay!==dayScope
     ? todayRoutes?.find(r=>r.id.split(">")[1]===lead?.id && !r.intercity && r.segments?.length)?.id : undefined;
+  const activeTodayRoute=todayRoutes?.find(r=>r.id===(focusedTodayLeg??automaticLeg));
   const searchTarget = searchOpen ? searchResult : null;
   const cameraPlace = searchTarget ?? selectedPlace;
   const mapVisiblePlaces = useMemo(() => {
@@ -1891,7 +1894,7 @@ export default function App() {
   };
 
   if(DecisionWorkspace && passage && direction==="plus")return <Suspense fallback="正在打开路线…">
-    <DecisionWorkspace settings={{preferences,buffers:bufferOverrides,access:roadAccessMinutes}} key={passage.id} pair={passage} day={legPairs(workspaceEvents,effectiveTodayKey,eventDay)}
+    <DecisionWorkspace settings={{preferences,buffers:bufferOverrides,access:roadAccessMinutes}} key={passage.id} pair={passage} day={passageDay}
       city={allCities.find(c=>c.name===passage.from.place.city)??city} onExit={(pair,mode,index)=>{
         chooseTodayMode(pair,mode);
         setTodayVariant({owner:activeUser.id,id:pair.id,mode,index});
@@ -2081,7 +2084,8 @@ export default function App() {
               pendingMode={showingBusinessTrip && resumedCommute?.tripId===mappedTrip?.id && resumedCommute?.owner===activeUser.id ? resumedCommute.choice.mode:undefined}
               historyView={!!showingHistoryTrip}
               cameraKey={JSON.stringify([tripDate,previewLeg,activeBusinessRoad?.travelMode,activeBusinessRoad?.choice,activeUser.id,activeOverlay,displayedDay,mappedTrip?.id,cityScope,city.name,selectedCityNames,
-                searchTarget ? "search" : "",cameraPlace?.id,selectedTodayStop?.event.id,focusedTodayLeg??automaticLeg,activeBusinessRoad?.id])}
+                searchTarget ? "search" : "",cameraPlace?.id,selectedTodayStop?.event.id,focusedTodayLeg??automaticLeg,activeBusinessRoad?.id,
+                activeTodayRoute?.travelMode, activeTodayRoute?.choice])}
               demo={demoActive}
               showMiniMap={!unifiedWorkspace || miniMapOpen}
               city={city}
@@ -2144,7 +2148,7 @@ export default function App() {
                   ? "正在定位"
                   : "定位到我的位置"
               }
-              title="定位到我的位置"
+
               disabled={currentLocation.status === "loading"}
               onClick={requestCurrentLocation}
             >
@@ -2165,14 +2169,14 @@ export default function App() {
                   setFocusNonce((n) => n + 1);
                 }}
               >
-                <Crosshair size={18} />
+                <JourneyIcon name="center" />
               </button>
             )}
           </div>
           <div className="map-control-group map-zoom-controls">
             <button
               aria-label="放大地图"
-              title="放大地图"
+
               disabled={!zoomState.canZoomIn}
               onClick={() => setZoomCommand((n) => n + 1)}
             >
@@ -2180,7 +2184,7 @@ export default function App() {
             </button>
             <button
               aria-label="缩小地图"
-              title="缩小地图"
+
               disabled={!zoomState.canZoomOut}
               onClick={() => setZoomCommand((n) => n - 1)}
             >
@@ -2205,7 +2209,7 @@ export default function App() {
                 else setSettingsOpen(!settingsOpen);
               }}
             >
-              <Layers2 size={20} />
+              <JourneyIcon name="layers" />
             </button>
           </div>
         </div>
@@ -2273,6 +2277,7 @@ export default function App() {
           {unifiedWorkspace && <div className="workspace-day">
             <div className="v2-day-heading">
               <h1>{displayedDay === effectiveTodayKey ? "今天" : "日程"}</h1>
+              {displayedDay===effectiveTodayKey && <time className="local-clock" aria-label={demoActive?"示例时间":"北京时间"}>{eventClock.format(nowAt)}</time>}
               <DateNavigator date={displayedDay} today={effectiveTodayKey} dates={dateOptions}
                 label={dayLabel.format(new Date(displayedDay + "T12:00:00"))}
                 onChange={changeTodayDate} onManage={() => openScheduleAt("agenda")} />
@@ -2299,6 +2304,11 @@ export default function App() {
             {googleCalendar.error ? "日历同步未完成" : googleCalendar.status.events?.length ? "已同步 · 暂无可上图的日程" : "已同步 · 此时间范围内没有日程"}
           </p>}
           {(today || todayConflicts.length > 0 || offMapEvents.length > 0) && <TodayPanel
+            returnAction={focusedTodayLeg && lead && todaySegments.some(s=>s.pair.id===focusedTodayLeg && s.pair.to.event.id!==lead.id) &&
+              <button type="button" className="return-to-lead" onClick={()=>{
+                rememberLegFocus(null);setCompareLeg(null);setTodayPin(null);setSelectedPlace(null);setWideDay("");setManualScopeDay("");
+                document.querySelector(".workspace-sidebar .sidebar-scroll")?.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+              }}>回到下一站 · {lead.title}</button>}
           otherEvents={unifiedWorkspace ? ordered.filter(e => !placedIds.has(e.id) ).map(e => ({id:e.id,start:e.start,row:renderOffMap(e)})) : []}
           featuredId={liveLead ? lead.id : undefined}
           heading={unifiedWorkspace ? "时间线" : !today ? "今天" : today.isToday ? `今天 · ${dayLabel.format(new Date(today.dateKey + "T00:00:00"))}`

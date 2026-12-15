@@ -130,11 +130,11 @@
 .route-reading strong time{font-size:22px;font-weight:600;color:var(--ink);letter-spacing:-.04em}
 .unified-workspace .leg-detail .leg-modes [aria-pressed=true]{background:var(--selection);color:var(--brand);box-shadow:none}
 .unified-workspace .leg-detail .leg-modes [aria-pressed=true] small{color:inherit}
-.unified-workspace .featured-commute .commute-depart time{font-size:23px;letter-spacing:-.04em;color:var(--ink)}
+.unified-workspace .featured-commute .commute-depart time{font-size:27px;letter-spacing:-.04em;color:var(--ink)}
 .unified-workspace .featured-commute .commute-head {align-items:baseline}
 .unified-workspace .today-timeline .is-featured-stop .tl-time time{font-size:16px;color:var(--brand);letter-spacing:-.03em}
 .unified-workspace .today-timeline .is-featured-stop .tl-rail::after{background:var(--brand);border-color:var(--surface);width:10px;height:10px;box-shadow:0 0 0 4px var(--selection)}
-.unified-workspace .is-featured-stop .featured-commute.text-action{display:flex;flex-direction:column;align-items:stretch;gap:5px;text-align:start;margin:4px 0;padding:9px 8px;border-radius:12px;background:var(--canvas)}
+.unified-workspace .is-featured-stop .featured-commute.text-action{display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:start;margin:5px 0 2px;padding:12px 15px;border-radius:15px;background:var(--selection)}
 .unified-workspace .is-featured-stop .featured-commute .commute-head{justify-content:space-between;align-items:center}
 .unified-workspace .is-featured-stop .featured-commute .commute-facts{font-size:13px;line-height:1.5;color:var(--ink)}
 .unified-workspace .is-featured-stop .featured-commute .commute-toggle {font-weight:500}

@@ -173,7 +173,7 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
       const delta = start.y - t.clientY;
       if (!contentDrag) {
         if (Math.abs(t.clientX - start.x) > Math.max(8, Math.abs(delta))) { start = null; return; }
-        if (Math.abs(delta) < 8) return;
+        if (Math.abs(delta) < 6) return;
         if (!sheetTakesScroll(delta, content.scrollTop, height.current, start.full)) {
           // Start a possible resize from the most recent native scroll position.
           start.y = t.clientY;

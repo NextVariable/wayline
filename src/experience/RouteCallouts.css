@@ -5,11 +5,11 @@
   font:500 13px/1 system-ui;font-variant-numeric:tabular-nums;
   opacity:1;--callout:var(--surface);filter:drop-shadow(0 2px 3px #10264238);
 }
-.map-callout span {display:flex;align-items:center;gap:4px;white-space:nowrap;padding:8px 10px;border-radius:16px;background:var(--callout)}
-.map-callout b {font-size:16px;font-weight:630}
+.map-callout span {display:flex;align-items:center;gap:4px;white-space:nowrap;padding:8px 10px;border-radius:11px;background:var(--callout)}
+.map-callout b {font-size:16px;font-weight:580}
 .map-callout small {font-size:12px;margin-left:4px}
-.map-callout[aria-pressed=true] {opacity:1;pointer-events:none;color:white;--callout:#112238;cursor:default}
-.map-callout[aria-pressed=true] span {box-shadow:0 0 0 1.5px white;padding:11px 14px}
+.map-callout[aria-pressed=true] {opacity:1;pointer-events:none;color:white;--callout:#073e82;cursor:default}
+.map-callout[aria-pressed=true] span {box-shadow:0 0 0 1.5px white;padding:10px 12px}
 .map-callout[aria-pressed=true] b {font-size:21px}
 .map-callout::after {content:"";position:absolute;bottom:1px;left:calc(var(--pointer,50%) - 5px);width:10px;height:10px;transform:rotate(45deg);background:var(--callout)}
 .map-callout[data-side=below]::after{top:1px;bottom:auto}

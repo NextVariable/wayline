@@ -1,11 +1,8 @@
+import { JourneyIcon } from "./JourneyIcon";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
-  CarFront,
-  CarTaxiFront,
-  Footprints,
-  TrainFront,
   Crosshair,
   Moon,
   Sun,
@@ -18,8 +15,6 @@ import {
   ChevronRight,
   Check,
   Repeat2,
-  Flag,
-  LocateFixed,
 } from "lucide-react";
 import { MapView, type CameraMemory } from "../components/MapView";
 import { TodaySheetHandle } from "../components/TodaySheetHandle";
@@ -36,7 +31,7 @@ import { useRouteSelection } from "./useRouteSelection";
 import "./Passage.css";
 import "./DecisionWorkspace.css";
 
-const modes = { driving: CarTaxiFront, transit: TrainFront, selfDrive: CarFront, walking: Footprints };
+const modes = ["driving","transit","selfDrive","walking"] as const;
 const palettes = ["normal", "fresh", "macaron", "whitesmoke", "sky"] as const;
 const dateLabel = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
@@ -252,7 +247,7 @@ export default function DecisionWorkspace({
   });
   const parts = [
     { label: "余量", value: Math.max(0, margin ?? 0), tone: "free" },
-    { label: mode === "selfDrive" ? "取停车" : "等车", value: plan.accessMinutes, tone: "access" },
+    { label: mode === "selfDrive" ? "取车停车" : "等车", value: plan.accessMinutes, tone: "access" },
     {
       label: mode === "transit" ? "公交地铁" : mode === "walking" ? "步行" : "车程",
       value: plan.routeMinutes ?? 0,
@@ -460,31 +455,6 @@ export default function DecisionWorkspace({
             </div>
           ) : (
             <>
-              <div className="decision-points">
-                {endpoints.map((s, i) => (
-                  <button key={s.event.id} onClick={() => inspect(s)} aria-pressed={stop?.event.id === s.event.id}>
-                    <i>{i ? <Flag size={13} fill="currentColor" /> : <LocateFixed size={18} />}</i>
-                    <span>
-                      {s.place.name}
-                      <small>{s.event.title}</small>
-                    </span>
-                    <time>
-                      {i ? due : origin}
-                      <small>{i ? "开始" : "离开"}</small>
-                    </time>
-                  </button>
-                ))}
-              </div>
-              {stop && (
-                <p className="place-context">
-                  {legClock(stop.event.start)} · {stop.event.title}　{stop.place.address}
-                </p>
-              )}
-              {hypothetical && (
-                <button className="scenario-note" onClick={() => delay(null)}>
-                  假设晚结束 {minutes} 分钟 · {origin} 离开 <span>恢复原安排</span>
-                </button>
-              )}
               {ready ? (
                 <div className="time-window" data-tight={tight} aria-live="polite">
                   <div className="deadline">
@@ -511,7 +481,7 @@ export default function DecisionWorkspace({
                       <b key={plan.doorToDoorMinutes}>{plan.doorToDoorMinutes ?? "—"}</b> 分
                     </div>
                     <div>
-                      <small>{plan.bufferPending ? "预留待定" : short ? "缓冲缺口" : "扣缓冲后余"}</small>
+                      <small>{plan.bufferPending ? "预留待定" : short ? "缓冲缺口" : "预留后余"}</small>
                       <b key={margin}>{margin === null ? "—" : Math.abs(margin)}</b> 分
                     </div>
                   </div>
@@ -539,9 +509,33 @@ export default function DecisionWorkspace({
                   )}
                 </div>
               )}
+              <div className="decision-points">
+                {endpoints.map((s, i) => (
+                  <button key={s.event.id} onClick={() => inspect(s)} aria-pressed={stop?.event.id === s.event.id}>
+                    <i><JourneyIcon name={i?"end":"start"} size={i?15:20} /></i>
+                    <span>
+                      {s.place.name}
+                      {s.event.title!==s.place.name && <small>{s.event.title}</small>}
+                    </span>
+                    <time>
+                      {i ? due : origin}
+                      <small>{i ? "开始" : "离开"}</small>
+                    </time>
+                  </button>
+                ))}
+              </div>
+              {stop && (
+                <p className="place-context">
+                  {legClock(stop.event.start)} · {stop.event.title}　{stop.place.address}
+                </p>
+              )}
+              {hypothetical && (
+                <button className="scenario-note" onClick={() => delay(null)}>
+                  假设晚结束 {minutes} 分钟 · {origin} 离开 <span>恢复原安排</span>
+                </button>
+              )}
               <div className="decision-modes" role="group" aria-label="交通方式">
-                {Object.entries(modes).map(([name, Icon]) => {
-                  const m = name as keyof typeof modes;
+                {modes.map(m => {
                   const r = options[m];
                   const mins =
                     r?.shapeState === "reference" ? assess(m === mode ? reading : r).doorToDoorMinutes : null;
@@ -557,9 +551,9 @@ export default function DecisionWorkspace({
                         revealDecision();
                       }}
                     >
-                      <Icon size={19} />
+                      <JourneyIcon name={m} size={21} />
                       <span>{modeName(m)}</span>
-                      <small>{m === pending ? "查询中" : mins != null ? mins + " 分" : "查询"}</small>
+                      <small key={mins}>{m === pending ? "查询中" : mins != null ? <><b>{mins}</b> 分</> : "查询"}</small>
                     </button>
                   );
                 })}

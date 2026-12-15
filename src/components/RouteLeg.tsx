@@ -70,7 +70,7 @@ export function RouteLeg({
   bufferOverride, accessOverride, onAccessChange, reminder, source, observedAt, plannedAt, route, destination, onChooseMode, onRetry, simulateTraffic, onToggle, onBufferChange, navigation, onNavigate, note,
 }: RouteLegProps) {
   const [open, setOpen] = useState(Boolean(focused));
-  useEffect(() => { if (focused) setOpen(true); }, [focused]);
+  useEffect(() => { setOpen(Boolean(focused)); }, [focused]);
   const status = plan?.status;
   const label = plan ? riskLabel(status!, plan) : { text: failed ? "待确认" : "", tone: undefined as undefined | "warn" };
   const primary = sameSpot ? "同一地点"

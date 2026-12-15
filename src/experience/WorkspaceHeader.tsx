@@ -1,12 +1,12 @@
 import type { ReactNode, Ref } from "react";
-import { CalendarDays, History, MessageCircle, Plus, Search, Settings2, BriefcaseBusiness } from "lucide-react";
+import { JourneyIcon } from "./JourneyIcon";
 import { Control } from "./Controls";
 import type { MainArea } from "./navigation";
 
 const areas = [
-  { key: "today", label: "今天", Icon: CalendarDays },
-  { key: "trips", label: "行程", Icon: BriefcaseBusiness },
-  { key: "history", label: "历史", Icon: History },
+  { key: "today", label: "今天" },
+  { key: "trips", label: "行程" },
+  { key: "history", label: "历史" },
 ] as const;
 
 export function Wordmark({ onHome }: { onHome: () => void }) {
@@ -38,18 +38,18 @@ export function WorkspaceHeader({ current, onArea, onSearch, onAdd, onAsk, onSet
     {loading && <span className="workspace-loading-indicator" role="status"><span className="sr-only">正在打开页面</span></span>}
     <Wordmark onHome={() => onArea("today")} />
     <nav className="workspace-nav" aria-label="工作区">
-      {areas.map(({ key, label, Icon }) =>
+      {areas.map(({ key, label }) =>
         <Control key={key} aria-label={label} aria-current={key === current ? "page" : undefined} onClick={() => onArea(key)}>
-          <Icon size={18} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
+          <JourneyIcon name={key} /><span>{label}</span>
         </Control>
       )}
     </nav>
     {children}
     <div className="workspace-main-actions">
-      <Control tone="icon" className="workspace-search-entry" aria-label="搜索与收藏" aria-pressed={searching} onClick={onSearch}><Search size={18} aria-hidden="true" /></Control>
-      <Control tone="accent" className="workspace-add" aria-label="添加安排" onClick={onAdd}><Plus size={18} aria-hidden="true" /><span>添加安排</span></Control>
-      <Control ref={assistantRef} tone="icon" className="workspace-assistant-entry" aria-label="问 Wayline" aria-expanded={asking} onClick={onAsk}><MessageCircle size={18} aria-hidden="true" /></Control>
-      <Control tone="icon" className="workspace-settings" aria-label="设置" aria-expanded={settingsOpen} onClick={onSettings}><Settings2 size={18} aria-hidden="true" /></Control>
+      <Control tone="icon" className="workspace-search-entry" aria-label="搜索与收藏" aria-pressed={searching} onClick={onSearch}><JourneyIcon name="search" /></Control>
+      <Control tone="accent" className="workspace-add" aria-label="添加安排" onClick={onAdd}><JourneyIcon name="add" /><span>添加安排</span></Control>
+      <Control ref={assistantRef} tone="icon" className="workspace-assistant-entry" aria-label="问 Wayline" aria-expanded={asking} onClick={onAsk}><JourneyIcon name="ask" /></Control>
+      <Control tone="icon" className="workspace-settings" aria-label="设置" aria-expanded={settingsOpen} onClick={onSettings}><JourneyIcon name="settings" /></Control>
     </div>
   </header>;
 }

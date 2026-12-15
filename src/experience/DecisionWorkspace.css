@@ -1,24 +1,15 @@
 .passage.decision {
-  --page: #fdfcf8;
-  --text: #172533;
-  --muted: #586778;
-  --accent: #154eaf;
-  --solid: #123f8b;
-  --hint: #e6effd;
-  --glow: 0 1px 4px #0e233c17, 0 14px 42px -14px #0d253c55;
+  --page: var(--surface);
+  --text: var(--ink);
+  --accent: var(--blue);
+  --solid: var(--blue);
+  --hint: var(--selection);
+  --glow: var(--elevation);
   --inset: 22px;
 }
-.decision[data-night="true"] {
-  --page: #171f2b;
-  --muted: #b3bfce;
-  --text: #f1f5fc;
-  --hint: #243b59;
-  --accent: #a1ccff;
-  --solid: #bbdeff;
-}
 .decision .passage-panel {
-  width: 398px;
-  border-radius: 30px;
+  width: clamp(380px,30vw,414px);
+  border-radius: var(--radius-surface);
   background: var(--page);
   top: 92px;
   max-height: calc(100% - 114px);
@@ -35,7 +26,7 @@
 }
 .decision .decision-points {
   position: relative;
-  margin-bottom: 12px;
+  margin: 10px 0 0;
 }
 .decision .decision-points:before {
   content: "";
@@ -91,17 +82,16 @@
   background: var(--hint);
 }
 .decision .time-window {
-  border-radius: 21px;
-  margin-inline: -7px;
-  background: #142c44;
+  border-radius: 17px;
+  margin: 0 -7px 12px;
+  background: var(--ticket);
+  font-variant-numeric: tabular-nums;
   color: #fff;
   padding: 17px 19px 14px;
   font-size: 13px;
   box-shadow: inset 0 1px #ffffff14;
 }
-.decision[data-night="true"] .time-window {
-  background: #223852;
-}
+
 .decision .deadline {
   align-items: end;
   display: flex;
@@ -181,13 +171,13 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 3px;
-  margin: 16px -6px 0;
+  margin: 10px -3px 0;
 }
 .decision .decision-modes button {
   flex-direction: column;
   gap: 2px;
-  border-radius: 16px;
-  min-height: 76px;
+  border-radius: 12px;
+  min-height: 68px;
   font-size: 13px;
   position: relative;
   font-weight: 520;
@@ -440,22 +430,8 @@
   }
 }
 
-.decision .route-cursor {
-  position: absolute;
-  top: -3px;
-  left: -3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 0 0 2px #ffffff38;
-  pointer-events: none;
-  z-index: 3;
-}
-.decision .time-window {
-  font-variant-numeric: tabular-nums;
-  background: #132b44;
-}
+
+
 .decision .deadline strong {
   padding-right: 3px;
   letter-spacing: -0.045em;
@@ -464,7 +440,7 @@
   display: inline-block;
 }
 .decision .time-window[data-tight="true"] {
-  background: #342f2b;
+  background: #4a2c21;
 }
 .decision .time-window[data-tight="true"] .deadline small {
   color: #e7dcd2;
@@ -611,3 +587,12 @@
 .decision .decision-guide>span {line-height:1.4}
 .decision .minute-key {font-size:12px}
 .decision .scenario-actions button:active,.decision .route-suggestion:active {opacity:.72}
+
+.decision .decision-modes button small b{font-size:16px;font-weight:580;font-variant-numeric:tabular-nums}
+.decision .decision-modes button small{font-size:12px}
+.decision .decision-points button time {font-size:17px;font-weight:550;font-variant-numeric:tabular-nums}
+.decision .decision-points button+button i{border-radius:8px}
+.decision .decision-points button:first-child i{background:var(--ink);color:var(--page);border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+ .decision .decision-modes button small{animation:passage-in .18s var(--ease-out)}
+}

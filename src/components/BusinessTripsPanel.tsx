@@ -1,9 +1,10 @@
+import { JourneyIcon } from "../experience/JourneyIcon";
 import styles from "./TripStory.module.css";
 import { TimelineRow } from "../experience/TimelineRow";
 import { Control, SurfaceHeading } from "../experience/Controls";
 import { BusinessTripCommute } from "./BusinessTripCommute";
 import type { TripPlan } from "../lib/tripIntelligence";
-import { ChevronRight, CircleCheck, CircleDashed, BedDouble, Plane, TrainFront, Clock3 } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleDashed } from "lucide-react";
 import { usePanelFocus } from "../lib/usePanelFocus";
 import type { Trip } from "../lib/tripDomain";
 import type { TripAction } from "../lib/actionItems";
@@ -74,10 +75,10 @@ function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}
       id: "ticket-" + order.id, start: order.start,
       label: order.kind === "stay" ? order.to.name :
         [order.number, [order.from?.name, order.to.name].filter(Boolean).join(" → ")].filter(Boolean).join(" · "),
-      icon: order.kind === "stay" ? BedDouble : order.kind === "flight" ? Plane : TrainFront,
+      icon: order.kind, note: order.kind !== "stay" && order.end && Number.isFinite(Date.parse(order.end)) ? timeLabel.format(new Date(order.end)) + " 抵达" : undefined,
     })),
     ...trip.days.flatMap(day => [...day.events].sort((a,b) => duration(b) - duration(a)).slice(0, trip.days.length<=2?3:1).map(event => ({
-      id: "event-" + event.id, start: event.start, label: event.title, icon: Clock3,
+      id: "event-" + event.id, start: event.start, label: event.title, icon: "event" as const, note:event.place?.name !== event.title ? event.place?.name : undefined,
     }))),
   ].sort((a,b) => startAt(a.start) - startAt(b.start));
   const preview=points.length>10?[...points.slice(0,6),...points.slice(-3)]:points;
@@ -85,11 +86,11 @@ function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}
   return <span className={styles.itinerary}>
     {dates.map(day=><span key={day} className={styles.sequence}>
       <time dateTime={day} className={styles.day}>{dateLabel(day)}　{weekday.format(new Date(day+"T12:00:00+08:00"))}</time>
-      {preview.filter(p=>localDateKey(p.start)===day).map(({id,start,label,icon:Icon})=>
-        <span className={styles.point} key={id}>
-          <Icon size={15} strokeWidth={1.7} aria-hidden="true" />
+      {preview.filter(p=>localDateKey(p.start)===day).map(({id,start,label,icon,note})=>
+        <span className={styles.point} key={id} data-kind={icon}>
+          <JourneyIcon name={icon} size={17} />
           <time dateTime={start}>{start.length===10?"住宿":timeLabel.format(new Date(start))}</time>
-          <span>{label}</span>
+          <span>{label}{note && <small>{note}</small>}</span>
         </span>)}
     </span>)}
     {points.length>preview.length && <span className={styles.more}>另有 {points.length-preview.length} 条，查看完整行程</span>}
@@ -228,7 +229,10 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
             (plan?.nights ?? []).some(night => !hasOrder(night));
           return <li key={trip.id}>
             <button type="button" className={`business-trip-row ${styles.row}`} onClick={() => onTrip(trip.id)}>
-              <span className="v2-trip-destination"><strong>{trip.cities.join(" → ")}</strong><small>{rangeLabel(trip)} · {trip.days.reduce((total,day) => total + day.events.length,0)} 项安排</small></span>
+              <span className={styles.cover}>
+                <span className="v2-trip-destination"><strong>{trip.cities.join(" → ")}</strong><small>{rangeLabel(trip)} · {trip.days.reduce((total,day) => total + day.events.length,0)} 项安排</small></span>
+                <ChevronRight size={19} aria-hidden="true" />
+              </span>
               {unified && plan ? <span className="trip-readiness" aria-label="出行准备">
                 {readiness(plan).map(({label,ready})=><span key={label} data-ready={ready}>
                   {ready?<CircleCheck size={15} aria-hidden="true"/>:<CircleDashed size={15} aria-hidden="true"/>}
@@ -238,7 +242,6 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
                 {((plan?.nights.length ?? 0) > 0 || stays > 0) && <small>{stays ? `住宿 ${stays} 条` : "暂无住宿记录"}</small>}
               </span>}
               {pending && (!unified || plan?.legs.slice(1,-1).some(leg=>!hasOrder(leg))) && <span className="v2-trip-status">{plan?.legs[0] && !hasOrder(plan.legs[0]) ? "去程待核对" : plan?.nights.some(night=>!hasOrder(night)) ? "住宿待核对" : "交通衔接待核对"}</span>}
-              <ChevronRight size={16} aria-hidden="true" />
               {unified && <TripPreview trip={trip} orders={orders} />}
             </button>
           </li>;

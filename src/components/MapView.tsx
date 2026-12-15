@@ -110,8 +110,8 @@ export function MapView({
   const [baseMapRetry, setBaseMapRetry] = useState(0);
   const [viewport,setViewport]=useState<MapViewport>({center:{lat:city.lat,lng:city.lng}});
   const [mapRetry, setMapRetry] = useState(0);
-  // Only the loopback route candidates can opt into this published day style.
-  const dayStyle = import.meta.env.MODE === "candidate" && localExample && direction
+  // Only loopback candidates can opt into this published day style.
+  const dayStyle = import.meta.env.MODE === "candidate" && localExample
     ? import.meta.env.WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE
     : undefined;
   const customDay = mode === "young" && typeof dayStyle === "string" &&
@@ -335,21 +335,21 @@ export function MapView({
       element.className = "map-marker-button";
       element.setAttribute("aria-label", `地图地点：${place.name}`);
       element.setAttribute("aria-pressed", String(selected));
-      element.title = place.name;
+
       element.dataset.state = state;
       element.dataset.kind = pinKind(place);
       element.dataset.side = "icon";
       // Only the fixed local glyph is markup. Imported names and times are text.
       const glyph = document.createElement("span");
       glyph.className = "atlas-glyph";
-      glyph.innerHTML = pinGlyph(pinKind(place));
+      glyph.innerHTML = pinGlyph(state==="start" || state==="end" ? state : pinKind(place));
       element.append(glyph);
-      if (order !== undefined) {
+      if (order !== undefined && state!=="start" && state!=="end" && state!=="selected" && state!=="next") {
         const index = document.createElement("span");
         index.className = "atlas-index";
         index.textContent = String(order+1);
         index.setAttribute("aria-hidden","true");
-        element.append(index);
+        glyph.replaceChildren(index);
       }
       if (warning) {
         const alert = document.createElement("span");
@@ -360,7 +360,7 @@ export function MapView({
       }
       const label = document.createElement("span");
       label.className="atlas-caption";
-      label.textContent = state==="start" ? "起 · "+place.name : state==="end" ? "终 · "+place.name : place.tags.includes("日程助手") ? [place.distanceText,place.name].filter(Boolean).join(" · ") : place.name;
+      label.textContent = place.tags.includes("日程助手") ? [place.distanceText,place.name].filter(Boolean).join(" · ") : place.name;
       element.append(label);
       element.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -461,11 +461,11 @@ export function MapView({
         visible.push({x,y,button,priority:m.__priority??0,labelWidth});
       }
       const layout = arrangePins(visible,{left:Math.max(6,inset.left-30),top:width<=700 && focused && !direction?144:Math.max(10,inset.top-38),
-        right:width-Math.max(8,inset.right-25),bottom:height-Math.max(8,inset.bottom-28)},map.getZoom()<11, Boolean(direction));
+        right:width-Math.max(8,inset.right-25),bottom:height-Math.max(8,inset.bottom-28)},map.getZoom()<11, Boolean(direction || focused));
       for(const button of offscreen)if(button.dataset.side!=="icon")button.dataset.side="icon";
       for (const item of visible) {
         const side=layout.get(item);
-        if(direction)item.button.style.setProperty("--caption-shift",(item.shift??0)+"px");
+        if(direction || focused)item.button.style.setProperty("--caption-shift",(item.shift??0)+"px");
         if (side && item.button.dataset.side!==side) item.button.dataset.side=side;
       }
     };
@@ -951,6 +951,9 @@ export function MapView({
     const map=mapRef.current;
     if (!mapReady || !map || !cameraMemory || !cameraKey) return;
     const remember = () => {
+      // The initial center and late moveend events can still belong to the
+      // previous day. Only user gestures should pin the workspace camera.
+      if (!reviewPalette && manualCamera.current !== cameraCommand) return;
       const {lng,lat}=map.getCenter();
       cameraMemory.set(cameraKey,{lng,lat,zoom:map.getZoom()});
       if (cameraMemory.size > 60) cameraMemory.delete(cameraMemory.keys().next().value!);
@@ -958,7 +961,7 @@ export function MapView({
     remember();
     map.on("moveend",remember); map.on("zoomend",remember);
     return () => { map.off("moveend",remember); map.off("zoomend",remember); };
-  },[mapReady,cameraKey,cameraMemory,manualCamera,cameraCommand]);
+  },[mapReady,cameraKey,cameraMemory,manualCamera,cameraCommand,reviewPalette]);
   const motionInput=useRef(strokes);
   motionInput.current=strokes;
   const selectedShape=focusRoute?.alternatives?.[focusRoute.choice??0];

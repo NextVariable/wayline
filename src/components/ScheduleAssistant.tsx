@@ -1,3 +1,4 @@
+import { JourneyIcon } from "../experience/JourneyIcon";
 import { previewClock } from "../lib/publicPreview";
 import { Field, SurfaceHeading } from "../experience/Controls";
 import type { GoogleCalendarState } from "../lib/useGoogleCalendar";
@@ -439,7 +440,7 @@ export function ScheduleAssistant({
           <p className="field-help">此处只显示本机空间的日历。账号的日历和 Gmail 订单保存在账号空间。</p>
           <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>
         </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}</>}
-        {!taskSurface && onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
+        {!taskSurface && onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}><JourneyIcon name="today" size={18}/>导入日历文件</button>}
       </div>}
       {screen === "import" && onCalendarImport && <CalendarImport existing={calendarEvents} onImport={onCalendarImport} onDone={(imported, summary) => {
         const today = localDay();
@@ -543,8 +544,8 @@ export function ScheduleAssistant({
         </>}
       </div>}
       {taskSurface && composingSchedule && !editSchedule && <div className="v2-create-actions">
-        <button type="button" className="text-action" onClick={() => moveTo("intake")}>描述安排</button>
-        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
+        <button type="button" className="text-action" onClick={() => moveTo("intake")}><JourneyIcon name="ask" size={18}/>描述安排</button>
+        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}><JourneyIcon name="today" size={18}/>导入日历文件</button>}
       </div>}
       {taskSurface && composingSchedule && notice && <p className="field-help" role="status">{notice}</p>}
       {composingSchedule && <form
@@ -695,7 +696,7 @@ export function ScheduleAssistant({
                   setPlaceId("");
                   setCandidate(null);
                 }}
-                placeholder={`输入${activeCity}地点名称或完整地址`}
+                placeholder="输入地点名称或带城市的完整地址"
               />
             </label>
             {selected && (

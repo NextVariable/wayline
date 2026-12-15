@@ -30,6 +30,7 @@ export interface TodaySegment {
 }
 
 interface Props {
+  returnAction?: React.ReactNode;
   otherEvents?: {id:string;start:string;row:ReactNode}[];
   featuredId?: string;
   heading: string;
@@ -61,7 +62,7 @@ interface Props {
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
 
-export function TodayPanel({ rides, otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onAlternative, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
+export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onAlternative, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
   if (!stops.length && !conflicts.length && !otherEvents.length) return null;
   const fromEvent = new Map(segments.map(segment => [segment.pair.from.event.id, segment]));
   const ordered = [...stops.map(stop => ({id:stop.event.id,start:stop.event.start,stop})), ...otherEvents]
@@ -73,10 +74,12 @@ export function TodayPanel({ rides, otherEvents = [], featuredId, heading, stops
   const featuredIndex = ordered.findIndex(entry => entry.id === featuredId);
   const previous = featuredIndex > 0 ? ordered.slice(0, featuredIndex) : [];
   const upcoming = previous.length ? ordered.slice(featuredIndex) : ordered;
-  const rows = (entries: typeof ordered) => entries.map(entry => {
+  const rows = (entries: typeof ordered) => entries.map((entry,index) => {
     if (!("stop" in entry)) return entry.row;
     const stop = entry.stop;
     const { event, place } = stop;
+    const prior=entries[index-1];
+    const continuation=prior && "stop" in prior && fromEvent.get(prior.id)?.pair.sameSpot && fromEvent.get(prior.id)?.pair.to.event.id===event.id;
     const featured = event.id === featuredId;
     const next = event.id === nextStopId;
     const inbound = next
@@ -90,13 +93,13 @@ export function TodayPanel({ rides, otherEvents = [], featuredId, heading, stops
     return (
       <Fragment key={event.id}>
         <TimelineRow className={`is-stop${next ? " is-next" : ""}${featured ? " is-featured-stop" : ""}`}
-          title={event.title} featured={next}
+          title={event.title} featured={next} state={featured ? "lead" : continuation ? "continued" : Date.parse(event.end)<=now ? "past" : "later"}
           badge={next ? Date.parse(event.start) <= now ? "进行中" : "下一站" : undefined}
           time={<><time dateTime={event.start}>{clock.format(new Date(event.start))}</time>
             {!featured && (event.local?.endPending
               ? <span className="today-end-pending">结束待确认</span>
               : <time dateTime={event.end}>{clock.format(new Date(event.end))}</time>)}</>}
-          detail={<>{place.name !== event.title && <small>{place.name}</small>}
+          detail={<>{continuation && <small>同一地点</small>}{!continuation && place.name !== event.title && <small>{place.name}</small>}
             {outsideMainlandStop(event) && <small>通勤仅支持中国大陆</small>}</>}
           selection={{ id:event.id, scope:"today", selected:selectedStopId === event.id, action:() => onSelectStop(stop) }}>
           {nav && <a className="next-stop-navigation" aria-label={`导航至${place.name}`} href={nav.href}
@@ -110,7 +113,7 @@ export function TodayPanel({ rides, otherEvents = [], featuredId, heading, stops
             }}>
 
             <span className="commute-head">
-              {!plan.latestDeparture && <small className="commute-origin">{inbound.pair.from.place.name} 出发</small>}
+              {!plan.latestDeparture && <span className="commute-origin">从{inbound.pair.from.place.name}出发</span>}
               {plan.latestDeparture && plan.doorToDoorMinutes !== null
                 ? <span key={plan.latestDeparture} className="commute-depart"><time dateTime={plan.latestDeparture}>{legClock(plan.latestDeparture)}</time> 前出发</span>
                 : null}
@@ -143,11 +146,12 @@ export function TodayPanel({ rides, otherEvents = [], featuredId, heading, stops
         {ride && <li className="timeline-item is-leg"><span/><span className="tl-rail" />
           <div className="tl-body"><strong className={ride.confirmed ? "scheduled-ride" : "scheduled-ride pending"}>{ride.label}</strong></div>
         </li>}
-        {segment && (
+        {segment && (!segment.pair.sameSpot || segment.plan.status==="overlap" || segment.risk) && (
           <li className="timeline-item is-leg">
             <span className="tl-time" aria-hidden="true" />
             <span className="tl-rail" aria-hidden="true" />
             <div className="tl-body">
+              {focused === segment.pair.id && returnAction}
               <TodayLeg segment={segment} loading={loading} now={now} focused={focused === segment.pair.id}
                 onAlternative={onAlternative} onChooseMode={onChooseMode} onFocus={onFocus} onRetry={onRetry} onNavigate={onNavigate}
                 onCompare={onCompare} onBufferChange={onBufferChange} onAccessChange={onAccessChange} />

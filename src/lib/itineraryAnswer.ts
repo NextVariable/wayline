@@ -25,7 +25,7 @@ export function itineraryAnswer(text: string, facts: Facts, now: number, day: st
     [e.allDay ? "全天" : legClock(e.start), e.title, e.placeName === e.title ? "" : e.placeName || "地点待确认"]
       .filter(Boolean)
       .join(" · ");
-  const tripTime = (from: string | undefined, to: string) => {
+  const tripTime = (from: string | undefined, to: string, showDeparture = true) => {
     const leg = facts.commutes.find((c) => c.toEventId === to && (!from || c.fromEventId === from));
     if (
       !leg ||
@@ -39,7 +39,7 @@ export function itineraryAnswer(text: string, facts: Facts, now: number, day: st
       modeName(leg.mode as TravelMode),
       leg.source === "synthetic" ? "模拟" : leg.reference ? "参考" : "预计",
       "门到门约 " + (leg.routeMinutes + (leg.accessMinutes ?? 0)) + " 分钟",
-      leg.latestDeparture && "建议 " + legClock(leg.latestDeparture) + " 前出发",
+      showDeparture && leg.latestDeparture && Number.isFinite(Date.parse(leg.latestDeparture)) && "建议 " + legClock(leg.latestDeparture) + " 前出发",
       leg.remainingMinutes != null &&
         leg.remainingMinutes < 0 &&
         (leg.reference ? "计入缓冲后可能差 " : "计入缓冲后差 ") + -leg.remainingMinutes + " 分钟",
@@ -47,6 +47,29 @@ export function itineraryAnswer(text: string, facts: Facts, now: number, day: st
       .filter(Boolean)
       .join(" · ");
   };
+  // Never extrapolate from an incomplete transfer or a previous day's leg.
+  if (/^(我)?(现在|这会儿)(应该|要|该|需要)?(出发|走)(了)?(吗|么)?$|^下一场(活动|会议)?(能)?赶得上吗$/.test(q)) {
+    if (date !== today) return "当前查看的日期不是今天。回到今天，再核对出发时间。";
+    const next = remaining.find(e=>!e.allDay && Date.parse(e.start)>=now);
+    if(!next) return "今天没有待开始的定时安排。";
+    if(!next.placeName) return render(next)+"。先补全地点，再判断出发时间。";
+    const leg=facts.commutes.find(c=>c.toEventId===next.id);
+    const evidence=leg && tripTime(leg.fromEventId,next.id,false);
+    const leave=Date.parse(leg?.latestDeparture??"");
+    if(!leg || !evidence || !Number.isFinite(leave) || leg.remainingMinutes==null || !Number.isFinite(leg.remainingMinutes))
+      return render(next)+"。出发时间还不能确定，请核对路线和预留时间。";
+    const mins=Math.floor((leave-now)/60000);
+    const action=mins<0?"已过建议出发时间，尽快核对路线":mins===0?"建议现在出发":"建议在 "+legClock(leg.latestDeparture!)+" 前出发";
+    return action+"。"+render(next)+"。"+evidence+"。";
+  }
+  if (/^(今天)?哪(一)?段(路|通勤)(最紧张|最容易出现问题|风险最大)$/.test(q)) {
+    const valid=facts.commutes.filter(c=>remaining.some(e=>e.id===c.toEventId && Date.parse(e.start)>=now)
+      && c.remainingMinutes!=null && Number.isFinite(c.remainingMinutes) && c.latestDeparture && Number.isFinite(Date.parse(c.latestDeparture)) && tripTime(c.fromEventId,c.toEventId));
+    const tight=valid.sort((a,b)=>a.remainingMinutes!-b.remainingMinutes!)[0];
+    if(!tight) return "还没有可比较的通勤余量，请先核对路线和预留时间。";
+    const event=remaining.find(e=>e.id===tight.toEventId)!;
+    return "已核对的路段中，去"+event.title+"的时间最紧。"+tripTime(tight.fromEventId,tight.toEventId)+(tight.remainingMinutes!>=0?"，扣除缓冲后余 "+tight.remainingMinutes+" 分钟":"")+"。";
+  }
   if (
     /^(今天|现在|我|我的|请问)*(下一站|接下来去哪|下一个安排|下一场)(去哪里|去哪儿|去哪|在哪|是哪里|是什么|是啥|是什么时候|几点|怎么走|怎么去|去哪里呢|呢|儿)?$/.test(
       q,

@@ -14,10 +14,11 @@ Object.assign(window, { _AMapSecurityConfig: isPublicPreview || localExample
   : { securityJsCode: import.meta.env.VITE_AMAP_SECURITY_CODE as string }
 });
 
-if (import.meta.env.MODE==="candidate" && localExample && new URLSearchParams(location.search).get("route")==="plus") {
+if (import.meta.env.MODE==="candidate" && localExample) {
   // Parallel with initial workspace rendering. Only the candidate reads this chunk.
   preparePublicMapKey();
-  void import("./experience/DecisionWorkspace");
+  void import("./components/MapView");
+  if (new URLSearchParams(location.search).get("route")==="plus") void import("./experience/DecisionWorkspace");
 }
 
 const SpatialShowcase = import.meta.env.MODE === "public-preview" ? null : lazy(() =>
