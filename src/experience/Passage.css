@@ -760,3 +760,17 @@
     }
   }
 }
+
+.passage .route-wait {
+  display: flex;
+  align-items: center;
+  min-height: 47px;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.passage .route-wait button {
+  color: var(--accent);
+  font-weight: 550;
+}
+.passage .route-wait span { flex: 1; }

@@ -26,9 +26,10 @@ import { demoLegResults, DEMO_NOW } from "../lib/demoWorkspace";
 import { assessCommute } from "../lib/tripFeasibility";
 import { legClock } from "../lib/smartRoutes";
 import { presentRoute } from "../lib/routePresentation";
-import type { TodayLegPair, TravelMode } from "../lib/todayMap";
+import type { TodayLegPair } from "../lib/todayMap";
 import type { City } from "../types/place";
 import "./Passage.css";
+import { useRouteSelection } from "./useRouteSelection";
 
 const modes = [
   ["driving", "打车", CarTaxiFront],
@@ -42,18 +43,18 @@ export default function Passage({
   pair,
   city,
   direction,
+  onExit,
 }: {
   pair: TodayLegPair;
   city: City;
   direction: "A" | "B";
+  onExit: () => void;
 }) {
   const [mobile, setMobile] = useState(() => matchMedia("(max-width:700px)").matches);
   const [night, theme] = useState(() => new URLSearchParams(location.search).get("theme") === "dark");
   const [zoom, changeZoom] = useState(0);
   const [fit, refit] = useState(0);
   const [phase, stage] = useState<"plan" | "origin" | "route">("route");
-  const [mode, setMode] = useState<TravelMode>("driving");
-  const [choice, choose] = useState(0);
   const [congested, simulate] = useState(false);
   const data = useReferences(false);
   const places = useMemo(() => [pair.from.place, pair.to.place], [pair]);
@@ -61,11 +62,8 @@ export default function Passage({
     () => referenceModes(pair, demoLegResults([pair], DEMO_NOW, congested)[pair.id], data),
     [pair, congested, data],
   );
+  const {mode, choice, choose, select, notice} = useRouteSelection(pair.id, options);
   const base = options[mode]!;
-  const transitKey = options.transit?.referenceKey;
-  useEffect(() => {
-    if (transitKey) loadReference(transitKey);
-  }, [transitKey]);
   const ready = base.shapeState === "reference";
   const reading = chosenReading(base, choice);
   const index = reading.choice ?? 0;
@@ -81,7 +79,7 @@ export default function Passage({
             },
           ]
         : [],
-    [phase, ready, pair, base, index, mode, plan.status],
+    [phase, ready, pair, base, index, mode, plan.status, choose],
   );
   const leave = legClock(plan.latestDeparture);
   const at = legClock(pair.from.event.end);
@@ -92,15 +90,11 @@ export default function Passage({
   const distance = shapes[index]?.distance;
   const taxi = mode === "driving" && !index;
   const line = shapes[index]?.segments.map((s) => s.line).filter(Boolean);
-  const select = (m: TravelMode) => {
-    setMode(m);
-    choose(0);
-  };
   const go = (p: typeof phase) => {
     stage(p);
     window.dispatchEvent(new Event("wayline:reveal-today"));
   };
-  const exit = () => location.assign(location.pathname);
+  const exit = onExit;
   const back = () => (phase === "plan" ? exit() : go("plan"));
   useEffect(() => {
     const media = matchMedia("(max-width:700px)");
@@ -118,9 +112,6 @@ export default function Passage({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [phase]);
-  useEffect(() => {
-    if (phase === "route" && base.referenceKey && base.shapeState === "loading") loadReference(base.referenceKey);
-  }, [phase, base.referenceKey, base.shapeState]);
   const waypoints = (
     <div className="passage-stops">
       {places.map((place, i) => (
@@ -351,6 +342,7 @@ export default function Passage({
               {(a || mobile) && waypoints}
               {a && summary}
               {transport}
+              {notice}
               {!a && summary}
               {a && !mobile && detail}
               {!a && shapes.length > 1 && mobile ? (

@@ -37,7 +37,7 @@ interface FootprintMap {
 
 export type CameraMemory = Map<string,{lng:number; lat:number; zoom:number}>;
 export function MapView({
-  direction, takeover, pendingMode, historyView, cameraMemory, cameraKey, cameraContext, frameCity,
+  direction, reviewPalette, takeover, pendingMode, historyView, cameraMemory, cameraKey, cameraContext, frameCity,
   city,
   places,
   selectedPlace,
@@ -66,6 +66,7 @@ export function MapView({
   showMiniMap = true,
 }: {
   direction?:"A"|"B";
+  reviewPalette?:"normal"|"fresh"|"macaron"|"whitesmoke"|"sky";
   takeover?:number; pendingMode?:MapRoute["travelMode"]; historyView?:boolean; frameCity?:string; cameraMemory?:CameraMemory; cameraKey?:string; cameraContext?:string;
   city: City;
   places: Place[];
@@ -109,7 +110,7 @@ export function MapView({
   const [baseMapRetry, setBaseMapRetry] = useState(0);
   const [viewport,setViewport]=useState<MapViewport>({center:{lat:city.lat,lng:city.lng}});
   const [mapRetry, setMapRetry] = useState(0);
-  // Only the two loopback route candidates can opt into this published day style.
+  // Only the loopback route candidates can opt into this published day style.
   const dayStyle = import.meta.env.MODE === "candidate" && localExample && direction
     ? import.meta.env.WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE
     : undefined;
@@ -127,7 +128,7 @@ export function MapView({
       if (!isPublicPreview && detail!==level) {
         detail=level;
         // The review style keeps geographic labels at route scale and filters icons in GeoHUB.
-        map.setFeatures?.(["bg","road","building","point"].slice(0, customDay ? 4 : 2 + level));
+        map.setFeatures?.(["bg","road","building","point"].slice(0, customDay || reviewPalette ? 4 : 2 + level));
       }
       map.getContainer().dataset.mapScale = map.getZoom() < 11 ? "overview" : "local";
       if (!showMiniMap || demo) return;
@@ -139,7 +140,7 @@ export function MapView({
     const container=map.getContainer();
     const stop=installMapLongPress(container,p=>{const r=container.getBoundingClientRect(),c=map.containerToLngLat([p.x-r.left,p.y-r.top]);map.__smoothZoom?.stop();map.setZoomAndCenter(Math.max(10,Math.min(18,map.getZoom()+2)),c);});
     return ()=>{map.off('moveend',report);map.off('zoomend',report);stop();};
-  },[mapReady,showMiniMap,demo,customDay]);
+  },[mapReady,showMiniMap,demo,customDay,reviewPalette]);
 
   // ── 稳定化回调引用，避免每次渲染触发 effect ──
   const onSelectPlaceRef = useRef(onSelectPlace);
@@ -149,7 +150,10 @@ export function MapView({
   const builtinStyle = direction && localExample
     ? "amap://styles/" + (direction==="A" ? mode==="business"?"darkblue":"normal" : mode==="business"?"dark":"macaron")
     : mode === "business" ? "amap://styles/dark" : "amap://styles/fresh";
-  const mapStyle = customDay ? "amap://styles/" + dayStyle : builtinStyle;
+  const reviewStyle = reviewPalette && direction && localExample
+    ? mode==="business" ? "dark" : reviewPalette==="sky" ? undefined : reviewPalette
+    : undefined;
+  const mapStyle = reviewStyle ? "amap://styles/"+reviewStyle : customDay ? "amap://styles/" + dayStyle : builtinStyle;
 
   const appliedStyle = useRef("");
   const mapOptions = useRef({ city, mapStyle });
@@ -475,6 +479,17 @@ export function MapView({
   const intent=todayRoutes?.find(route=>route.id===todayFocus);
   const cameraCommand = JSON.stringify([intent?.travelMode,intent?.choice??0,takeover,cameraContext, focusNonce, selectedId, todayFocus, focusedLeg, routeFitCommand,frameCity]);
   const manualCamera = useMapCameraIntent(mapReady ? mapRef.current : null, cameraCommand);
+  // Re-entering the same route can also re-enter its last manual command.
+  // Restore before any auto-fit starts, otherwise that fit may finish over the saved viewport.
+  useEffect(()=>{
+    const map=mapRef.current;
+    if(!reviewPalette || !mapReady || !map || !cameraKey)return;
+    const saved=cameraMemory?.get(cameraKey);
+    if(!saved)return;
+    manualCamera.current=cameraCommand;
+    map.__smoothZoom?.stop();
+    map.setZoomAndCenter(saved.zoom,[saved.lng,saved.lat],true);
+  },[reviewPalette,mapReady,cameraKey,cameraMemory,cameraCommand,manualCamera]);
   const previousTakeover=useRef(takeover);
   useEffect(()=>{
     if(previousTakeover.current===takeover)return;
@@ -502,7 +517,7 @@ export function MapView({
       map: mapRef.current,
     };
     const AMap = amapRef.current;
-    if (todayFocus || focusedLeg!==undefined || (!selectedId && routePlaces.length)) return;
+    if ((todayFocus && !(reviewPalette && selectedId)) || focusedLeg!==undefined || (!selectedId && routePlaces.length)) return;
     if (selectedId && selectedLat !== undefined && selectedLng !== undefined && AMap) {
       const fit = (transition = false) => {
         if (manualCamera.current === cameraCommand) return;
@@ -519,6 +534,12 @@ export function MapView({
         map.__smoothZoom?.stop();
         map.setFitView([marker], !transition, avoid, 15);
       };
+      // A touch-end can stop a camera animation started inside the SDK's own tap handler.
+      if (reviewPalette && matchMedia("(pointer: coarse)").matches && animate) {
+        const timer = window.setTimeout(()=>fit(true),90);
+        const dispose = onMapResize(fit,map);
+        return ()=>{window.clearTimeout(timer);dispose()};
+      }
       fit(animate);
       return onMapResize(fit, map);
     } else if (refocusCity && manualCamera.current !== cameraCommand) {
@@ -530,7 +551,7 @@ export function MapView({
         animate ? 180 : 0,
       );
     }
-  }, [todayFocus, focusedLeg, routePlaces.length, focusNonce, selectedId, selectedLat, selectedLng, cityName, cityLat, cityLng, cityZoom, mapReady, cameraCommand, manualCamera]);
+  }, [todayFocus, reviewPalette, focusedLeg, routePlaces.length, focusNonce, selectedId, selectedLat, selectedLng, cityName, cityLat, cityLng, cityZoom, mapReady, cameraCommand, manualCamera]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -594,11 +615,12 @@ export function MapView({
   // Fit two bounding coordinates only, without manufacturing a continuous
   // line across disconnected segments or resetting on every ETA update.
   const activeArea = useMemo(()=>{
+    if(reviewPalette && selectedId)return "";
     if(!focusRoute?.endpoints)return activeBounds(strokes);
     const path=focusRoute.endpoints.map<[number,number]>(p=>[p.lng,p.lat]);
     const fitted=direction ? strokes.map(s=>s.focus==="alternative"?{...s,focus:"active" as const}:s):strokes;
     return activeBounds([...fitted,{id:"bounds",kind:"relation",path,focus:"active"}]);
-  },[strokes,focusRoute,direction]);
+  },[strokes,focusRoute,direction,reviewPalette,selectedId]);
   const useDetailPadding = !todayRoutes;
   useEffect(() => {
     const map = mapRef.current, AMap = amapRef.current;

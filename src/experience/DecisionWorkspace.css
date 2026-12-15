@@ -1,0 +1,436 @@
+.passage.decision {
+  --page: #fdfcf8;
+  --text: #172533;
+  --muted: #586778;
+  --accent: #154eaf;
+  --solid: #123f8b;
+  --hint: #e6effd;
+  --glow: 0 1px 4px #0e233c17, 0 14px 42px -14px #0d253c55;
+  --inset: 22px;
+}
+.decision[data-night="true"] {
+  --page: #171f2b;
+  --muted: #b3bfce;
+  --text: #f1f5fc;
+  --hint: #243b59;
+  --accent: #a1ccff;
+  --solid: #bbdeff;
+}
+.decision .passage-panel {
+  width: 398px;
+  border-radius: 30px;
+  background: var(--page);
+  top: 92px;
+  max-height: calc(100% - 114px);
+}
+.decision .passage-body {
+  padding: 12px var(--inset) 4px;
+  scrollbar-width: none;
+}
+.decision .passage-head {
+  top: 24px;
+}
+.decision .passage-tools {
+  top: 24px;
+}
+.decision .decision-points {
+  position: relative;
+  margin-bottom: 12px;
+}
+.decision .decision-points:before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 38px;
+  bottom: 39px;
+  border-left: 2px dotted var(--muted);
+  opacity: 0.54;
+  pointer-events: none;
+}
+.decision .decision-points button,
+.decision .journey-day button,
+.decision .decision-choices button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 13px;
+  min-height: 55px;
+  border-radius: 12px;
+}
+.decision .decision-points button i,
+.decision .decision-choices i {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  flex: none;
+  color: var(--text);
+}
+.decision .decision-points button + button i,
+.decision .decision-choices [aria-pressed="true"] i {
+  color: white;
+  background: #175cca;
+  border-radius: 50%;
+}
+.decision .decision-points span,
+.decision .journey-day span,
+.decision .decision-choices span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 560;
+  font-size: 16px;
+}
+.decision .decision-points time {
+  text-align: right;
+  font-size: 16px;
+  font-weight: 550;
+}
+.decision .decision-points [aria-pressed="true"],
+.decision .journey-day [aria-current] {
+  color: var(--accent);
+  background: var(--hint);
+}
+.decision .time-window {
+  border-radius: 21px;
+  margin-inline: -7px;
+  background: #142c44;
+  color: #fff;
+  padding: 17px 19px 14px;
+  font-size: 13px;
+  box-shadow: inset 0 1px #ffffff14;
+}
+.decision[data-night="true"] .time-window {
+  background: #223852;
+}
+.decision .deadline {
+  align-items: end;
+  display: flex;
+  justify-content: space-between;
+  line-height: 1;
+  font-weight: 480;
+}
+.decision .deadline > div:not(:first-child) {
+  padding-bottom: 3px;
+}
+.decision .deadline small {
+  color: #c1d3e6;
+  font-size: 12px;
+  margin-bottom: 9px;
+}
+.decision .deadline strong {
+  display: block;
+  font-size: 46px;
+  letter-spacing: -0.055em;
+  line-height: 0.93;
+  font-weight: 550;
+}
+.decision .deadline b {
+  font-size: 26px;
+  font-weight: 520;
+  letter-spacing: -0.04em;
+}
+.decision .deadline > div:last-child {
+  color: var(--free);
+}
+.decision .time-window {
+  --free: #a7d9ff;
+}
+.decision .time-window[data-tight="true"] {
+  --free: #ffd08a;
+}
+.decision .minute-scale {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  margin: 16px 0 10px;
+}
+.decision i[data-tone] {
+  border-radius: 5px;
+  background: #609afa;
+  transition: flex 0.32s ease;
+}
+.decision i[data-tone="free"] {
+  background: var(--free);
+}
+.decision i[data-tone="access"] {
+  background: #ffbb87;
+}
+.decision i[data-tone="buffer"] {
+  background: repeating-linear-gradient(115deg, #d8e0ec 0 2px, #66788e 2px 4px);
+}
+.decision .minute-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #f4f7fe;
+}
+.decision .deadline + .minute-key {
+  margin-top: 15px;
+}
+.decision .minute-key i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  vertical-align: 2px;
+  margin-right: 5px;
+}
+.decision .decision-modes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  margin: 16px -6px 0;
+}
+.decision .decision-modes button {
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 16px;
+  min-height: 76px;
+  font-size: 13px;
+  position: relative;
+  font-weight: 520;
+}
+.decision .decision-modes button[aria-pressed="true"] {
+  background: var(--hint);
+  color: var(--accent);
+}
+.decision .decision-modes button[aria-pressed="true"] small {
+  color: inherit;
+}
+.decision .decision-modes button[aria-busy="true"] {
+  outline: 1px dashed var(--accent);
+}
+.decision .decision-footnote,
+.decision .no-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 47px;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 6px;
+}
+.decision .decision-footnote span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.decision .decision-footnote button,
+.decision .no-route button {
+  color: var(--accent);
+  font-weight: 550;
+  gap: 4px;
+}
+.decision .decision-choices {
+  border-top: 1px solid var(--rule);
+  padding-block: 6px;
+}
+.decision .decision-choices button {
+  gap: 10px;
+  min-height: 57px;
+}
+.decision .decision-choices i {
+  font-size: 12px;
+  font-style: normal;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  color: var(--muted);
+}
+.decision .decision-choices [aria-pressed="true"] {
+  color: var(--accent);
+}
+.decision .decision-choices span,
+.decision .decision-choices strong {
+  font-size: 14px;
+  font-weight: 540;
+  overflow-wrap: anywhere;
+}
+.decision .decision-choices time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.decision .decision-choices small,
+.decision .route-credit {
+  color: var(--muted);
+  font-size: 12px;
+}
+.decision .route-credit {
+  padding: 5px 0 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.decision button.open-day,
+.decision .journey-day > button {
+  color: var(--accent);
+  font-size: 14px;
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 49px;
+}
+.decision .open-day svg:last-child,
+.decision .journey-day button svg:last-child {
+  margin-left: auto;
+}
+.decision .journey-day > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 550;
+  padding-block: 12px;
+}
+.decision .journey-day button {
+  min-height: 60px;
+}
+.decision .journey-day span {
+  font-size: 15px;
+}
+.decision .journey-day button.resume {
+  border-radius: 14px;
+  color: var(--accent);
+  background: var(--hint);
+  min-height: 45px;
+  font-size: 14px;
+  padding: 0 13px;
+}
+.decision .journey-day time {
+  font-size: 14px;
+  color: var(--muted);
+}
+@media (max-width: 700px) {
+  .passage.decision {
+    --inset: 19px;
+  }
+  .decision .passage-head,
+  .decision .passage-tools {
+    top: calc(env(safe-area-inset-top) + 12px);
+  }
+  .decision .passage-panel {
+    top: auto;
+    width: 100%;
+    max-height: calc(100% - 66px);
+    border-radius: 28px 28px 0 0;
+  }
+  .decision .passage-body {
+    padding: 0 var(--inset) calc(12px + env(safe-area-inset-bottom));
+  }
+  .decision .decision-points {
+    margin: -1px 0 10px;
+  }
+  .decision .decision-points button {
+    min-height: 45px;
+    gap: 10px;
+  }
+  .decision .decision-points span {
+    font-size: 15px;
+  }
+  .decision .decision-points small {
+    font-size: 12px;
+  }
+  .decision .decision-points:before {
+    top: 34px;
+    bottom: 34px;
+  }
+  .decision .time-window {
+    padding: 13px 16px;
+  }
+  .decision .deadline strong {
+    font-size: 40px;
+  }
+  .decision .minute-scale {
+    margin: 13px 0 9px;
+  }
+  .decision .decision-modes {
+    margin-top: 10px;
+  }
+  .decision .decision-modes button {
+    min-height: 66px;
+  }
+  .decision .minute-key {
+    font-size: 11px;
+  }
+  .decision .decision-choices button {
+    gap: 8px;
+  }
+  .decision .decision-footnote {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .decision .deadline strong,
+  .decision .journey-day,
+  .decision .decision-points {
+    animation: passage-in 0.22s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decision i[data-tone] {
+    transition: none;
+  }
+}
+
+.decision .decision-alert {
+  margin: 0 0 8px;
+  color: #944308;
+  font-size: 13px;
+}
+.decision[data-night="true"] .decision-alert {
+  color: #ffd08a;
+}
+.decision .passage-head > span {
+  white-space: nowrap;
+}
+.decision .map-marker-button[data-side="below"] .atlas-caption {
+  top: 71px;
+}
+@media (max-width: 410px) {
+  .decision .passage-head {
+    gap: 0;
+    padding-right: 10px;
+  }
+  .decision .passage-head .wordmark {
+    gap: 4px;
+  }
+  .decision .passage-head > span {
+    padding-left: 6px;
+    margin-left: 6px;
+    font-size: 11px;
+  }
+  .decision .decision-choices span small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .decision .decision-choices time {
+    font-size: 11px;
+  }
+  .decision .decision-choices button {
+    gap: 5px;
+  }
+  .decision .deadline strong {
+    font-size: 35px;
+  }
+  .decision .passage-head .wordmark span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .decision .decision-modes button,
+  .decision .decision-choices i,
+  .decision .decision-points button {
+    transition:
+      background-color 0.16s,
+      color 0.16s,
+      transform 0.16s;
+  }
+  .decision .route-wait,
+  .decision .decision-alert {
+    animation: passage-in 0.18s ease-out;
+  }
+}
+@media (max-width: 700px) {
+  .decision:has([data-sheet="full"]) .passage-tools button:not(:first-child) {
+    display: none;
+  }
+}

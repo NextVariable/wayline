@@ -125,6 +125,7 @@ import type {
   SystemLayer,
 } from "./types/place";
 
+const DecisionWorkspace = import.meta.env.MODE === "candidate" ? lazy(()=>import("./experience/DecisionWorkspace")) : null;
 const Passage = import.meta.env.MODE === "candidate" ? lazy(()=>import("./experience/Passage")) : null;
 const MapView = lazy(() =>
   import("./components/MapView").then((m) => ({ default: m.MapView })),
@@ -729,9 +730,15 @@ export default function App() {
       now:clockNow,
     };
   }, [demoActive,demoNow,clockNow,googleCalendar.status,googleCalendar.error,mailbox]);
-  // Only the loopback synthetic candidate can open the two renderings of this leg.
-  const direction=localExample && demoActive && Passage && new URLSearchParams(location.search).get("route");
-  const passage=useMemo(()=>(direction==="A" || direction==="B") && legPairs(workspaceEvents,effectiveTodayKey,eventDay).find(isDemoCongestionLeg),
+  const [reviewClosed,closeReview]=useState(false);
+  const leaveReview=()=>{
+    const url=new URL(location.href);
+    url.searchParams.delete("route");
+    history.replaceState(history.state,"",url);
+    closeReview(true);
+  };
+  const direction=!reviewClosed && localExample && demoActive && Passage && new URLSearchParams(location.search).get("route");
+  const passage=useMemo(()=>(direction==="plus" || direction==="A" || direction==="B") && legPairs(workspaceEvents,effectiveTodayKey,eventDay).find(isDemoCongestionLeg),
     [direction,workspaceEvents,effectiveTodayKey]);
   const referenceData=useReferences(demoActive && !passage);
   const [todayVariant,setTodayVariant]=useState({owner:"",id:"",mode:"",index:0});
@@ -1864,8 +1871,12 @@ export default function App() {
     showPlaces();
   };
 
+  if(DecisionWorkspace && passage && direction==="plus")return <Suspense fallback="正在打开路线…">
+    <DecisionWorkspace key={passage.id} pair={passage} day={legPairs(workspaceEvents,effectiveTodayKey,eventDay)}
+      city={allCities.find(c=>c.name===passage.from.place.city)??city} onExit={leaveReview}/>
+  </Suspense>;
   if(Passage && passage && (direction==="A" || direction==="B"))return <Suspense fallback="正在打开路线…">
-    <Passage direction={direction} pair={passage} city={allCities.find(c=>c.name===passage.from.place.city)??city}/>
+    <Passage onExit={leaveReview} direction={direction} pair={passage} city={allCities.find(c=>c.name===passage.from.place.city)??city}/>
   </Suspense>;
 
   return (
