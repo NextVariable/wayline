@@ -4,17 +4,16 @@ import { ActionMenu } from "./ActionMenu";
 import { classifyLocation } from "../lib/calendarPlaces";
 import type { CalendarEntry } from "../lib/calendarEvents";
 import { localDateKey, continuesOnDay } from "../lib/todayMap";
-import { localDay } from "../lib/quickIntent";
 import { acknowledgeSourceChange, adoptSourceField } from "../lib/googleCalendarSync";
 import type { Place } from "../types/place";
 
 type AgendaItem = { key: string; date: string; order: string } & ({ event: CalendarEntry } | { place: Place });
-const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-const day = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" });
+const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai", hour12: false });
+const day = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "long", day: "numeric", weekday: "short" });
 
 export function calendarEventIsPast(event: CalendarEntry, today: string) {
   if (event.allDay) return event.end === event.start ? event.end < today : event.end <= today;
-  return localDay(new Date(event.end)) < today;
+  return localDateKey(event.end) < today;
 }
 
 export function ScheduleAgenda({ events, schedules, past, onPeriodChange, selectedDay, connected, onRemove, onChange, onSearch, onSelectPlace, onEdit, onDelete, onToggleCompleted }: {
@@ -38,10 +37,10 @@ export function ScheduleAgenda({ events, schedules, past, onPeriodChange, select
   const [matching, setMatching] = useState<string | null>(null);
   const [matches, setMatches] = useState<{ id: string; places: Place[] } | null>(null);
   const [error, setError] = useState("");
-  const today = localDay();
+  const today = localDateKey(Date.now());
   const items: AgendaItem[] = [];
   for (const event of events) {
-    const start = event.allDay ? event.start : localDay(new Date(event.start));
+    const start = event.allDay ? event.start : localDateKey(event.start);
     if (activeDay) {
       if (localDateKey(event.start) !== activeDay && !continuesOnDay(event, activeDay)) continue;
     } else if (calendarEventIsPast(event, today) !== past) continue;
@@ -91,7 +90,7 @@ export function ScheduleAgenda({ events, schedules, past, onPeriodChange, select
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!items.length && <p className="schedule-empty">{activeDay ? "所选日期没有安排" : past ? "暂无过去日程" : "近期没有日程"}</p>}
     {[...groups].map(([date, group]) => <section className="schedule-day" key={date}>
-      <h2>{!date ? "日期待确认" : date === today ? "今天" : day.format(new Date(date + "T12:00:00"))}</h2>
+      <h2>{!date ? "日期待确认" : date === today ? "今天" : day.format(new Date(date + "T12:00:00+08:00"))}</h2>
       {group.map(item => {
         if ("place" in item) {
           const { place } = item;
@@ -115,10 +114,10 @@ export function ScheduleAgenda({ events, schedules, past, onPeriodChange, select
         const location = online ? "线上" : event.place?.name || event.location.trim();
         const repeatsTitle = location === event.title.trim();
         const canRemove = !!onRemove && (!event.google || !connected);
-        const crossedDay = !event.allDay && localDay(new Date(event.end)) !== localDay(new Date(event.start));
+        const crossedDay = !event.allDay && localDateKey(event.end) !== localDateKey(event.start);
         return <article className="schedule-agenda-row" key={item.key}>
           <div className="schedule-agenda-time"><time dateTime={event.start}>{event.allDay ? "全天" : item.order}</time>
-            {!event.allDay && <time dateTime={event.end}>{crossedDay ? new Date(event.end).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) + " " : ""}{clock.format(new Date(event.end))}</time>}
+            {!event.allDay && <time dateTime={event.end}>{crossedDay ? new Date(event.end).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai", month: "numeric", day: "numeric" }) + " " : ""}{clock.format(new Date(event.end))}</time>}
           </div>
           <div className="schedule-agenda-main">
             <strong>{event.title}</strong>
