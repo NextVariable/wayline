@@ -2,7 +2,7 @@
 
 本轮把真实模型接入 Wayline 已有的出行上下文、Smart Routes 与受控本地修改，保持「B 为主、A 为辅」：嵌入式主动辅助优先，按需 Copilot 次之。模型密钥、预算与权限全部留在服务端，浏览器只拿到状态摘要。
 
-> 真实验收已完成：使用 `deepseek-flash`（thinking 关闭）和确认后的每日 1 USD 预算，跑通了智能录入、Copilot、真实高德路线、提案确认与安全拒绝。当日累计 73,042 tokens、$0.021135、60 次调用，未超出预算。证据见 [`m4-ai-live-report.json`](./m4-ai-live-report.json)、[`m4-ai-eval-report.json`](./m4-ai-eval-report.json)、[`m4-ai-guard-report.json`](./m4-ai-guard-report.json)。
+> 真实验收已完成：使用 `deepseek-flash`（thinking 关闭）和确认后的每日 1 USD 预算，跑通了智能录入、Copilot、真实高德路线、提案确认与安全拒绝。当日累计 73,042 tokens、$0.021135、60 次调用，未超出预算。证据见 [`m4-ai-live-report.json`](../m4-ai-live-report.json)、[`m4-ai-eval-report.json`](../m4-ai-eval-report.json)、[`m4-ai-guard-report.json`](../m4-ai-guard-report.json)。
 
 ## 1. 模型与配置
 
