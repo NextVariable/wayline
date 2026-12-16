@@ -1,5 +1,11 @@
 # 更新记录
 
+## 2026-12-16 · 仓库与文档
+
+- 统一[产品需求](docs/PRD.md)、[主线功能](PRODUCT.md)和[界面评审](DESIGN.md)的入口，补充[技术架构](docs/ARCHITECTURE.md)、[开发路线](docs/ROADMAP.md)及[协作约定](AGENTS.md)。
+- 将阶段报告归入[历史档案](docs/archive/README.md)，按固定提交记录历次版本，并保留[整理前的文档目录](https://github.com/NextVariable/wayline/tree/fbd24afadbf3e191ef1a51cd76466f9be5999283/docs)。
+- [旧草稿 #9](https://github.com/NextVariable/wayline/pull/9) 的改动已由 #11 收录，关闭重复草稿。此次整理没有改变应用行为。
+
 ## 工作台候选版本 · 2026-12-02
 
 - 手机优先显示当前安排与导航，线上或缺地点会议保留时间顺序。
@@ -9,7 +15,7 @@
 
 ## 未发布 · 产品主线整合
 
-- Google Calendar 与 Gmail 均为核心只读来源。真实 12306 改签订单已核对；其他订单样本与关联状态见[当时的验收记录](docs/product-integration.md)。
+- Google Calendar 与 Gmail 均为核心只读来源。真实 12306 改签订单已核对；其他订单样本与关联状态见[当时的验收记录](docs/archive/product-integration.md)。
 - 今天支持在时间线上导航、补全地点及查看建议出发时间。历史月份筛选包含跨月出差覆盖的月份。
 
 ## 较早的开发记录
@@ -24,4 +30,4 @@
 - 整理仓库首页、开发配置和文档索引。
 - 移除不再接入的旧规划抽屉及其专用组件和测试。日历地点接口在服务端自行识别线上会议链接。
 
-当前版本的验证范围见[发布验收](docs/release-readiness.md)。更早的改动可查 Git 历史。
+当时的验证范围见[发布验收](docs/archive/release-readiness.md)。更早的改动可查 Git 历史。

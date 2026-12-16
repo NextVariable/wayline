@@ -21,7 +21,7 @@ Wayline 面向中国大陆商务出行，把已确定的会议、交通和住宿
 
 ## 版本与验收
 
-[PR #11](https://github.com/NextVariable/wayline/pull/11) 已合入默认分支。此前回放和测试的范围见[主线验收记录](docs/product-integration.md#当前验收状态)。候选界面和独立演示见[版本与分支](docs/README.md#版本与分支)。
+[PR #11](https://github.com/NextVariable/wayline/pull/11) 已合入默认分支。此前回放和测试的范围见[主线验收记录](docs/archive/product-integration.md#当前验收状态)。候选界面和独立演示见[版本与分支](docs/README.md#版本与分支)。
 
 ## 下一阶段有哪些变化
 

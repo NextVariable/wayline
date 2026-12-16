@@ -6,15 +6,18 @@
 
 Wayline 把日历里的会面、邮件里的车票与住宿放在一起。在中国大陆跨城参会或连续拜访客户时，打开就能查看下一站、比较转场时间，判断什么时候该出发。
 
-[产品需求](docs/PRD.md) · [现有功能](PRODUCT.md) · [本地运行](#本地运行) · [版本与分支](docs/README.md#版本与分支) · [全部文档](docs/README.md)
+[产品需求](docs/PRD.md) · [本地运行](#本地运行) · [开发路线](docs/ROADMAP.md) · [文档中心](docs/README.md) · [找回旧版](docs/archive/README.md)
 
 ## 从哪里开始
 
-| 想了解什么 | 入口 |
+**日常开发从 `main` 开始。** 这条主线包含完整工作台。新需求和已实现功能分开记录。
+
+| 我要做什么 | 打开这里 |
 | --- | --- |
-| 下一阶段要解决什么问题 | [产品需求与用户旅程](docs/PRD.md) · [14 个验收场景](docs/PRD.md#验收场景) |
-| 下载仓库能运行什么 | 默认分支 `main` 包含 [PR #11](https://github.com/NextVariable/wayline/pull/11) 的工作台。[现有功能](PRODUCT.md) · [验证范围](docs/product-integration.md#当前验收状态) |
-| 之前的界面迭代在哪里 | [V6 候选快照](https://github.com/NextVariable/wayline/tree/06e62da1a40be32228eadbd235feed8b75341d84) 包含 V5 及更早的界面探索，独立于主线。查看[版本关系](docs/README.md#版本与分支) |
+| 了解今天能用什么 | [主线功能](PRODUCT.md) · [开发与配置](docs/development.md) |
+| 设计下一版 | [产品需求与用户旅程](docs/PRD.md) · [界面与交互](DESIGN.md) · [验收场景](docs/PRD.md#验收场景) |
+| 参与开发 | [技术架构](docs/ARCHITECTURE.md) · [开发路线](docs/ROADMAP.md) · [协作约定](AGENTS.md) |
+| 对照过去的画面 | [V6 候选](docs/README.md#版本与分支) · [V2 至 V5 历史版本](docs/archive/README.md#界面版本) · [演示代码](https://github.com/NextVariable/wayline/tree/release/wayline-preview) |
 
 ## 现有工作台
 

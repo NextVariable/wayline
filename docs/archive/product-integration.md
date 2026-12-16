@@ -1,8 +1,8 @@
 # PR #11 主线整合与验收记录
 
-> **已归档**　[PR #11](https://github.com/NextVariable/wayline/pull/11) 已合入 main。下文保留当时的分支和验证结论。开发请从[仓库首页](../README.md)开始，另见[版本与分支](README.md#版本与分支)和[下一阶段需求](PRD.md)。
+> **已归档**　[PR #11](https://github.com/NextVariable/wayline/pull/11) 已合入 main。下文保留当时的分支和验证结论。开发请从[仓库首页](../../README.md)开始，另见[版本与分支](../README.md#版本与分支)和[下一阶段需求](../PRD.md)。
 
-2026-12-02 核对远端分支时，正式工作台基线为 `codex/spatial-showcase-handoff@a79bf8e`。其名称来自早期展示开发，分支内同时包含正式产品。日常入口为 `/`，独立桌面展示为 `/showcase`。对应工作台见 [PRODUCT.md](../PRODUCT.md)。
+2026-12-02 核对远端分支时，正式工作台基线为 `codex/spatial-showcase-handoff@a79bf8e`。其名称来自早期展示开发，分支内同时包含正式产品。日常入口为 `/`，独立桌面展示为 `/showcase`。对应工作台见 [PRODUCT.md](../../PRODUCT.md)。
 
 | 远端分支 | 核对时的提交 | 与产品基线的关系 |
 | --- | --- | --- |
