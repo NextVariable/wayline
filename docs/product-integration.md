@@ -1,6 +1,8 @@
-# 当前产品主线
+# PR #11 主线整合与验收记录
 
-2026-12-02 核对远端分支时，正式工作台基线为 `codex/spatial-showcase-handoff@a79bf8e`。其名称来自早期展示开发，分支内同时包含正式产品。日常入口为 `/`，独立桌面展示为 `/showcase`。当前有效需求见 [PRODUCT.md](../PRODUCT.md)。
+> **已归档**　[PR #11](https://github.com/NextVariable/wayline/pull/11) 已合入 main。下文保留当时的分支和验证结论。开发请从[仓库首页](../README.md)开始，另见[版本与分支](README.md#版本与分支)和[下一阶段需求](PRD.md)。
+
+2026-12-02 核对远端分支时，正式工作台基线为 `codex/spatial-showcase-handoff@a79bf8e`。其名称来自早期展示开发，分支内同时包含正式产品。日常入口为 `/`，独立桌面展示为 `/showcase`。对应工作台见 [PRODUCT.md](../PRODUCT.md)。
 
 | 远端分支 | 核对时的提交 | 与产品基线的关系 |
 | --- | --- | --- |
@@ -11,7 +13,7 @@
 | codex/experience-correction | 897cc0d | 唯一独有提交与 52ae3b3 补丁等价 |
 | codex/route-time-accuracy | 292a9d2 | 对照 895d3ca 的逐文件差异，正式路线查询和时间语义已整合。演示导航、合成数据标注及估算来源保留产品主线版本 |
 
-## 统一 PR 方案
+## 当时的整合方案
 
 以当前产品分支为来源，目标为 main。评审时重新获取双方 HEAD、核对变更范围、测试、只读授权与演示隔离。建议批准后采用合并提交保留开发历史。历史草稿 #9 面向 RC.2，依赖升级单独评审。保留远端分支和历史记录。
 
@@ -27,7 +29,7 @@ Chrome 中真实 Gmail 已连接，手动重复同步后订单数保持一条。
 
 ## 当前验收状态
 
-2026-12-03，产品负责人接受真实历史回放及本轮体验修复，结束集中式功能开发和全站改版。已验证的产品代码基线为 `1a3916ed79804a141d8cbe02f67538877410bb06`，对应 [GitHub CI](https://github.com/NextVariable/wayline/actions/runs/46894516768) 成功，902 项自动化测试、lint 和构建通过。统一候选为 [PR #11](https://github.com/NextVariable/wayline/pull/11)，等待产品负责人实际使用后决定是否合入 main。
+2026-12-03，产品负责人接受真实历史回放及本轮体验修复，结束集中式功能开发和全站改版。已验证的产品代码基线为 `1a3916ed79804a141d8cbe02f67538877410bb06`，对应 [GitHub CI](https://github.com/NextVariable/wayline/actions/runs/46894516768) 成功，902 项自动化测试、lint 和构建通过。当时以 [PR #11](https://github.com/NextVariable/wayline/pull/11) 作为统一候选，后续已合入 main。
 
 | 证据 | 通过的范围 |
 | --- | --- |
@@ -47,6 +49,6 @@ Chrome 中真实 Gmail 已连接，手动重复同步后订单数保持一条。
 
 收口核对时，PR #11 为开放草稿，head 为上述产品代码基线，base 为 `62fec0fb5d7dfbf329f98e093ddea3b30d24283f`。GitHub 显示可合并且无冲突。后续文档提交与产品代码基线分别记录。
 
-以 PR #11 的 `codex/spatial-showcase-handoff` → `main` 为唯一候选路径。负责人批准后，重新核对 PR head、base 是否变化、对应 CI 及分支保护，确认私密材料不在改动中。使用 GitHub 的合并提交方式，保存完整提交历史。保留远端历史分支，发布或部署另行批准。PR #9 与依赖升级各自保留原流程。
+最终通过 PR #11 从 `codex/spatial-showcase-handoff` 合入 `main`，合并提交为 [751db29](https://github.com/NextVariable/wayline/commit/751db296ac9bbd2f2ea1b670b8f97d8fe7b07226)。旧草稿 #9 的提交已包含在这次合并中。依赖升级、发布和部署单独处理。
 
 日常工作台为 `/`，Spatial Showcase 为独立的 `/showcase`。真实日程、邮件、衍生数据和相关截图均限本地。仓库仅保留可公开的总结、源码及合成测试。保持 Google 来源只读和服务端模型数据隔离。

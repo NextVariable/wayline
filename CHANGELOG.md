@@ -9,7 +9,7 @@
 
 ## 未发布 · 产品主线整合
 
-- Google Calendar 与 Gmail 均为核心只读来源。真实 12306 改签订单已核对；其他订单样本与关联状态见[当前验收](docs/product-integration.md)。
+- Google Calendar 与 Gmail 均为核心只读来源。真实 12306 改签订单已核对；其他订单样本与关联状态见[当时的验收记录](docs/product-integration.md)。
 - 今天支持在时间线上导航、补全地点及查看建议出发时间。历史月份筛选包含跨月出差覆盖的月份。
 
 ## 较早的开发记录
