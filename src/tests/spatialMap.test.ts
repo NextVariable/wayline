@@ -88,3 +88,11 @@ describe("route hierarchy",()=>{
     }
   });
 });
+
+it("keeps the current connection clear of unrelated place labels", () => {
+  const pin = {x:150,y:110,priority:1,labelWidth:110};
+  const area = {left:0,top:0,right:300,bottom:220};
+  const start = {...pin,x:25,y:70}, end = {...pin,x:275,y:70};
+  expect(arrangePins([pin],area,false,true).get(pin)).toBe("above");
+  expect(arrangePins([pin],area,false,true,[start,end]).get(pin)).toBe("below");
+});

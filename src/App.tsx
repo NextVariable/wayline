@@ -35,7 +35,8 @@ import { GoogleCalendarConnection } from "./components/GoogleCalendarConnection"
 import { CalendarPlaceHint, SearchPlace } from "./components/CalendarPlaceHint";
 import { useWorkspaceBack } from "./lib/useWorkspaceBack";
 import { TodaySheetHandle } from "./components/TodaySheetHandle";
-import { TodayPanel, type TodaySegment } from "./components/TodayPanel";
+import { DayConnections } from "./components/DayConnections";
+import { TodayPanel, revealConnection, type TodaySegment } from "./components/TodayPanel";
 import { revealBooking } from "./components/TripBookingRow";
 import { CopilotPanel } from "./components/CopilotPanel";
 import { OFFLINE_AI_STATUS, fetchAiStatus, type AiProposal, type AiStatus } from "./lib/aiClient";
@@ -2056,8 +2057,21 @@ export default function App() {
 
         {unifiedWorkspace && activeOverlay !== "history" && (!todayVisible || activeOverlay) && <button className="workspace-map-size" type="button" aria-expanded={!mapCompact}
           onClick={() => setMapCompact(value => !value)}>{mapCompact ? "展开地图" : "收起地图"}</button>}
-        {unifiedWorkspace && !mapCompact && todayVisible && !searchOpen && (automaticLeg || localOverview || focusedTodayLeg || selectedTodayStop) && <button type="button" className="workspace-route-overview"
-          onClick={() => {setWideDay(dayScope);setTodayPin(null);rememberLegFocus(null);setCompareLeg(null);}}>查看全天路线</button>}
+        {spatialToday && !mapCompact && showTodayOnMap && !searchOpen && !detailPlace && !copilotOpen &&
+          <DayConnections key={dayScope} segments={todaySegments} next={lead?.id}
+            focus={focusedTodayLeg ?? automaticLeg} overview={wideDay===dayScope && !focusedTodayLeg && !selectedTodayStop}
+            now={demoActive ? demoNow : clockNow}
+            onOverview={()=>{
+              setWideDay(dayScope); setTodayPin(null); rememberLegFocus(null); setCompareLeg(null);
+              setManualScopeDay(""); setFocusNonce(n=>n+1);
+              if (compactLayout) window.dispatchEvent(new Event("wayline:day-overview"));
+            }}
+            onOpen={({pair})=>{
+              setWorkspaceCollapsed(false); setSidebarOpen(true); setTodayPin(null); setWideDay("");
+              setManualScopeDay(""); rememberLegFocus(pair.id); setCompareLeg(pair.id);
+              window.dispatchEvent(new Event("wayline:reveal-today"));
+              revealConnection(workspaceRef.current, pair.id);
+            }} />}
         {spatialTrip && !searchOpen && !activeBusinessRoad && <JourneyPreview key={businessRevision} moments={chapters} begin={()=>{savedSelection.current=selectedPlace;}}
           focus={(place,id)=>{setBusinessRoad(null);setPreviewLeg(tripPairs.find(pair=>pair.to.event.id===id)?.id??null);selectBusinessPlace(place);}}
           finish={manual=>{
@@ -2077,6 +2091,7 @@ export default function App() {
             }
           >
             <MapView
+              fullDay={spatialToday && !searchOpen && wideDay===dayScope && !focusedTodayLeg && !selectedTodayStop}
               frameCity={!searchTarget && localOverview ? nextCity : undefined}
               nextPlaceId={!searchTarget && showTodayOnMap ? todayPlaces.find(p=>p.calendarEventIds.includes(lead?.id ?? ""))?.id : undefined}
               cameraMemory={cameras.current}
@@ -2353,6 +2368,7 @@ export default function App() {
           } : undefined}
           onFocus={id => {
             if (!calendarLayer) changeCalendarLayer(true);
+            setTodayPin(null); setWideDay("");
             rememberLegFocus(focusedTodayLeg === id ? null : id);
           }}
         />}

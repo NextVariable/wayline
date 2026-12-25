@@ -34,6 +34,22 @@ const assert=require('node:assert/strict');
         await grip.press('ArrowDown');
         await page.locator('.today-workspace .workspace-sidebar[data-sheet="half"]').waitFor();
       }
+      await button('查看全天路线').click();
+      const track=page.locator('.day-track');
+      await track.waitFor();
+      const hotel=track.getByRole('button',{name:/20:45.*酒店入住/});
+      await hotel.click();
+      const modes=page.locator('[data-connection] .leg-modes');
+      await modes.waitFor();
+      assert.match(await track.locator('button[aria-pressed=true]').textContent(),/酒店入住/);
+      const eta=()=>modes.locator('time').allTextContents();
+      assert.deepEqual(await eta(),['次日00:44','20:59','20:48','20:50']);
+      await page.locator('.delay-reading').click();
+      assert.deepEqual(await eta(),['次日00:59','21:14','21:03','21:05']);
+      assert.match(await modes.locator('[aria-pressed=true]').innerText(),/地铁公交/);
+      await page.locator('.delay-reading').click();
+      await page.locator('.return-to-lead').click();
+      await screen('day-connections');
       await nav('行程').click();
       await page.locator('.business-trip-list .business-trip-row').first().waitFor();
       await screen('trips');
@@ -122,7 +138,7 @@ const assert=require('node:assert/strict');
       }
       await screen('intake-resolved');
       await button('保存安排').click();
-      await page.getByText('团队合作确认',{exact:true}).first().waitFor();
+      await page.locator('.today-panel').getByText('团队合作确认',{exact:true}).first().waitFor();
       await nav('今天').click();
 
       // Keep the manual correction journey for genuinely incomplete input.
@@ -138,7 +154,7 @@ const assert=require('node:assert/strict');
       await preview.locator('select').selectOption({label:'长江商学院上海校区 · 上海'});
       await screen('intake');
       await button('确认保存 1 条').click();
-      await page.getByText('内部复盘确认',{exact:true}).first().waitFor();
+      await page.locator('.today-panel').getByText('内部复盘确认',{exact:true}).first().waitFor();
       await nav('今天').click();
 
       assert.deepEqual(unexpected,[]);

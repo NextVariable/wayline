@@ -31,6 +31,33 @@ export function projectStops(places: Place[], width: number, height: number) {
   }));
 }
 
+/** Keep the projected anchors fixed. Move only the numbered labels on crowded diagrams. */
+export function labelStops<T extends PinAnchor>(pins:T[], width:number, height:number) {
+  const placed:T[] = [];
+  const labels = new Map<T,T>();
+  for (const pin of [...pins].sort((a,b) => b.priority - a.priority)) {
+    const clear = (x:number,y:number) => placed.every(p => Math.hypot(p.x-x,p.y-y) >= 45);
+    let label = pin;
+    if (!clear(pin.x,pin.y)) {
+      const near = placed.reduce((a,b) => Math.hypot(a.x-pin.x,a.y-pin.y) < Math.hypot(b.x-pin.x,b.y-pin.y) ? a : b);
+      const angle = Math.atan2(pin.y-near.y,pin.x-near.x);
+      // Prefer a short leader pointing away from the neighbour.
+      search: for (const radius of [24,48,72,96]) {
+        for (let i=0; i<16; i++) {
+          const theta = angle + (i%2 ? 1 : -1) * Math.ceil(i/2) * Math.PI/8;
+          const x = pin.x + Math.cos(theta)*radius, y = pin.y + Math.sin(theta)*radius;
+          if (x<23 || y<23 || x>width-23 || y>height-23 || !clear(x,y)) continue;
+          label = {...pin,x,y};
+          break search;
+        }
+      }
+    }
+    placed.push(label);
+    labels.set(pin,label);
+  }
+  return pins.map(pin => labels.get(pin)!);
+}
+
 export function StopDiagram({places, routes, focus, selected, next, select, retry}: Props) {
   const view = useRef<HTMLDivElement>(null);
   const [{width,height}, resize] = useState({width:0,height:0});
@@ -48,16 +75,22 @@ export function StopDiagram({places, routes, focus, selected, next, select, retr
   const cities = [...new Set(places.map(p => p.city).filter(Boolean))];
   const [choice, setChoice] = useState<{active?:string; city:string}>();
   const city = choice && choice.active === active && (!choice.city || cities.includes(choice.city))
-    ? choice.city : current?.city;
+    ? choice.city : leg?.endpoints && leg.endpoints[0].city !== leg.endpoints[1].city ? "" : current?.city;
   const visible = cities.length > 1 && city ? places.filter(p => p.city === city) : places;
   const pins = projectStops(visible, width, height).map(p => ({
     ...p, priority:p.place.id === active ? 6 : p.place.id === leg?.endpoints?.[0].id ? 4 : 1,
     labelWidth:Math.min(218, p.place.name.length * 14 + 22),
   }));
-  const layout = arrangePins(pins, {left:0,top:0,right:width,bottom:height}, false, true);
+  const labels = labelStops(pins,width,height);
   const byId = new Map(pins.map(pin => [pin.place.id,pin]));
+  const highlighted = leg ?? routes.find(r => active && r.endpoints?.[1].id === active);
+  const [from,to] = highlighted?.endpoints?.map(p => byId.get(p.id)) ?? [];
+  const layout = arrangePins(labels, {left:0,top:0,right:width,bottom:height}, false, true, from && to ? [from,to] : undefined);
+  const selectedLabel = labels.find(pin => pin.place.id === active);
+  const showName = selectedLabel && ["icon","dot","stack"].includes(layout.get(selectedLabel) ?? "");
   return <section aria-label="行程地点示意" className="stop-diagram">
     <header>
+      {showName && <strong className="diagram-target">{places.indexOf(selectedLabel.place)+1} · {selectedLabel.place.name}</strong>}
       <span role="status">高德离线 · 仅示意</span>
       <button type="button" onClick={retry} aria-label="重新加载地图"><RefreshCw size={14}/>重试</button>
     </header>
@@ -73,10 +106,14 @@ export function StopDiagram({places, routes, focus, selected, next, select, retr
             const [from,to] = route.endpoints.map(p => byId.get(p.id));
             if (!from || !to || from === to) return null;
             return <line key={route.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y}
-              data-current={route.id === focus || (!focus && to.place.id === active)}/>;
+              data-current={route === highlighted}/>;
           })}
+          {labels.map((pin,i) => pin === pins[i] ? null : <g key={pin.place.id} className="pin-leader">
+            <line x1={pins[i].x} y1={pins[i].y} x2={pin.x} y2={pin.y} />
+            <circle cx={pins[i].x} cy={pins[i].y} r={3} />
+          </g>)}
         </svg>
-        {pins.map(pin => {
+        {labels.map(pin => {
           const {place,x,y,priority} = pin;
           const number = places.indexOf(place) + 1;
           return <button key={place.id} type="button" className="map-marker-button" data-side={layout.get(pin)}

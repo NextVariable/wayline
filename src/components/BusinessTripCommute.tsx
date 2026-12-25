@@ -6,7 +6,7 @@ import { assessCommute, type Freshness } from "../lib/tripFeasibility";
 import { pairDeparture, useTodayLegs } from "../lib/useTodayLegs";
 import { placePairKey, routeProviderMode, type TodayLegPair, type TravelMode } from "../lib/todayMap";
 import { routeMapLink } from "../lib/navigationLinks";
-import { roadAccessMode, sourceLabel, type RoadAccessMode } from "../lib/smartRoutes";
+import { comparisonOption, roadAccessMode, sourceLabel, type RoadAccessMode } from "../lib/smartRoutes";
 import { copilotCommute, type CopilotCommuteInput } from "../lib/aiContext";
 import { demoLegResults, isDemoCongestionLeg } from "../lib/demoWorkspace";
 import { RouteLeg } from "./RouteLeg";
@@ -101,10 +101,8 @@ export function BusinessTripCommute({ trip, onRoute, preferred, initialChoice, o
           route={currentResult} destination={pair.to.event.title}
           bufferOverride={pair ? bufferOverrides[placePairKey(pair)] : undefined}
           options={(["walking","transit","driving","selfDrive"] as const).map(mode => ({
-            mode,
-            indicative: values?.[mode]?.source==="estimate" && !values?.[mode]?.shapeAt,
+            ...comparisonOption(pair, current ? values?.[mode] ?? values?.[routeProviderMode(mode)] : undefined, mode, freshness.now),
             accessMinutes: roadAccessMode(mode) ? accessOverrides?.[mode] : 0,
-            minutes: current ? (values?.[mode] ?? values?.[routeProviderMode(mode)])?.minutes : undefined,
           }))}
           onAlternative={choose}
           onChooseMode={mode => { setSelection({ id: pair.id, mode }); }}

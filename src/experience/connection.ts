@@ -1,5 +1,5 @@
 import type { LegAssessment } from "../lib/smartRoutes";
-import { haversineKm } from "../lib/todayMap";
+import { haversineKm, localDateKey } from "../lib/todayMap";
 import type { RouteShape } from "../lib/routeShapes";
 
 // Slack already includes access time and the safety allowance. Only the
@@ -29,13 +29,26 @@ export function departureReading(plan:LegAssessment, previousEnd?:string, delay=
 
 /** Compare against the appointment itself at the same departure, including any simulated delay.
  * Access time is already in each total. An alternative may need a different safety allowance. */
+export function arrivalAt(reading:{departure:string; slack:number}, current:number, buffer:number, alternative:number) {
+  const start = Date.parse(reading.departure);
+  if (![start, current, buffer, alternative, reading.slack].every(Number.isFinite) || alternative < 0) return null;
+  const arrival = new Date(start + alternative * 60000).toISOString();
+  return {
+    arrival,
+    margin:reading.slack + buffer + current - alternative,
+    nextDay:localDateKey(start) !== localDateKey(arrival),
+  };
+}
+
 export function compareArrival(reading: {departure:string; slack:number}, current:number, buffer:number, alternative:number) {
   const saved = current - alternative;
   if (saved <= 0) return null;
-  const margin = reading.slack + buffer + saved;
+  const result = arrivalAt(reading,current,buffer,alternative);
+  if (!result) return null;
+  const {margin,arrival} = result;
   return {
     saved, late:margin < 0,
-    arrival:new Date(Date.parse(reading.departure) + alternative * 60000).toISOString(),
+    arrival,
     note:margin < 0 ? `仍晚 ${-margin} 分钟` : margin === 0 ? "刚好赶上" : `提前 ${margin} 分钟`,
   };
 }

@@ -244,7 +244,6 @@ button.map-tile-status {pointer-events:auto; min-height:44px;}
     padding:0; inset:115px 12px calc(var(--today-sheet-height,44dvh) + var(--assistant-space) + 5px);
     min-height:0; overflow:hidden;
   }
-  .workspace-map:has(.stop-diagram) .workspace-route-overview { top:65px; right:12px }
   .workspace-v2 .workspace-map:has(.stop-diagram) .map-controls { display:none }
   .stop-diagram header,.stop-diagram nav,.stop-diagram footer { font-size:12px }
   .stop-diagram header { order:2 }
@@ -265,3 +264,10 @@ button.map-tile-status {pointer-events:auto; min-height:44px;}
   }
   .spatial-workspace .stop-diagram { background:transparent }
 }
+.stop-plot .pin-leader line { stroke:var(--ink); stroke-dasharray:none; stroke-width:1; opacity:.45 }
+.stop-plot .pin-leader circle { fill:var(--muted) }
+.stop-diagram header { white-space:nowrap }
+.stop-diagram .diagram-target {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:550; color:var(--brand);
+}
+@media(max-width:420px) { .stop-diagram header { gap:6px } }

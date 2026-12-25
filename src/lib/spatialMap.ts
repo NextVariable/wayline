@@ -205,7 +205,7 @@ export function pinGlyph(kind:keyof typeof symbols) {
 
 export type PinAnchor = { x:number; y:number; priority:number; labelWidth:number; shift?:number };
 type Placement = "right" | "left" | "above" | "below" | "icon" | "dot" | "stack";
-export function arrangePins(pins: PinAnchor[], bounds: {left:number; top:number; right:number; bottom:number}, overview:boolean, vertical=false) {
+export function arrangePins(pins: PinAnchor[], bounds: {left:number; top:number; right:number; bottom:number}, overview:boolean, vertical=false, protectedLine?:[PinAnchor,PinAnchor]) {
   const result = new Map<PinAnchor,Placement>();
   const occupied: {x:number;y:number;w:number;h:number}[]=[];
   const ordered = pins.slice().sort((a,b)=>b.priority-a.priority);
@@ -215,6 +215,14 @@ export function arrangePins(pins: PinAnchor[], bounds: {left:number; top:number;
     const crowded = distance < 37;
     occupied.push({x,y,w:crowded ? 6 : 18,h:crowded ? 6 : 18});
     result.set(pin,distance < 20 ? "stack" : crowded ? "dot" : "icon");
+  }
+  // Reserve the selected connection for its entire length before placing captions.
+  if (protectedLine) {
+    const [a,b] = protectedLine;
+    const steps = Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/10);
+    for (let i=1; i<steps; i++) {
+      occupied.push({x:a.x+(b.x-a.x)*i/steps,y:a.y+(b.y-a.y)*i/steps,w:6,h:6});
+    }
   }
   for (const p of ordered) {
     if (result.get(p)!=="icon" || (overview && p.priority<3)) continue;

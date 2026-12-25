@@ -248,7 +248,7 @@
   border: 0; border-top: 1px solid var(--border-light);
   background: transparent; color: inherit; font: inherit; padding: 10px 0; text-align: left; cursor: pointer;
 }
-.workspace-route-overview,.workspace-map-size {
+.workspace-map-size {
   position: absolute; top: 16px; left: 16px; z-index: 10;
   border: 1px solid var(--border-light); border-radius: 8px; padding: 8px 11px;
   background: var(--work-header); color: var(--text-primary); font: inherit; cursor: pointer;
@@ -272,7 +272,6 @@
   .unified-workspace > .workspace-map .map-controls button { width: 31px; height: 32px; }
   .unified-workspace > .workspace-map .map-controls svg { width: 15px; height: 15px; }
   .workspace-map-size { display: block; top: 8px; left: 9px; padding: 6px 9px; font-size: 12px; }
-  .workspace-route-overview { top: auto; bottom: 9px; left: 9px; padding: 6px 9px; font-size: 12px; }
   .unified-workspace.compact-map .workspace-map > :not(.workspace-map-size) { visibility: hidden; }
   .unified-workspace > .workspace-panel { padding: 14px 16px; }
   .unified-workspace > .workspace-sidebar .places-search-toolbar { padding: 8px 14px 6px; }
@@ -657,7 +656,6 @@
   .today-workspace [data-sheet=peek] .today-sheet-grip::before {content:'今天的安排';}
   .trip-detail-workspace [data-sheet=peek] .today-sheet-grip::before {content:'行程时间线';}
   .spatial-workspace :is(.workspace-sidebar,.business-trips-panel)[data-sheet=peek] :is(.sidebar-scroll,.trip-panel-scroll) {visibility:hidden;}
-  .workspace-v2.today-workspace .workspace-route-overview {inset:auto 20px 38px auto;}
 }
 @media(max-width:700px){
   .workspace-v2.spatial-workspace > .workspace-header {inset:10px 10px auto;max-width:none;justify-content:space-between;height:47px;gap:4px;}
@@ -683,7 +681,6 @@
   .workspace-v2.spatial-workspace .workspace-map .map-controls {top:65px;right:10px;}
   .workspace-v2.spatial-workspace .map-controls .map-compass-group {border-radius:12px;}
   .workspace-v2.spatial-workspace .map-controls .map-compass {border-radius:0;}
-  .workspace-v2.today-workspace .workspace-route-overview {inset:116px 12px auto auto;min-height:44px;font-size:12px;padding-inline:9px;}
   .workspace-v2.spatial-workspace .workspace-header > .workspace-nav {border-radius:0;}
   .workspace-v2.today-workspace .workspace-sidebar .sidebar-scroll {max-height:none;flex:1;overflow:auto;}
   .workspace-v2.spatial-workspace.assistant-open > .workspace-map > :not(.workspace-map-size),

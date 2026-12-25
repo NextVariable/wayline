@@ -82,7 +82,7 @@ export function RouteCallouts({map,route}:{map:AMapInstance;route:MapRoute}){
       positions.clear();
       bounds={left,right,top,bottom};
       const used:Box[]=[];
-      for(const item of (review??anchor.parentElement)?.querySelectorAll(".passage-tools,.passage-modes,.passage-panel,.map-controls,.atlas-key,.workspace-route-overview")??[]){
+      for(const item of (review??anchor.parentElement)?.querySelectorAll(".passage-tools,.passage-modes,.passage-panel,.map-controls,.atlas-key,.day-connections")??[]){
         const r=item.getBoundingClientRect();
         if(r.width && r.height)used.push({left:r.left-frame.left,right:r.right-frame.left,top:r.top-frame.top,bottom:r.bottom-frame.top});
       }

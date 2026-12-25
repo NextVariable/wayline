@@ -52,6 +52,7 @@ export function MapView({
   onRotationChange,
   routePlaces = emptyPlaces,
   nextPlaceId,
+  fullDay,
   routeOverview = false,
   routeFitCommand = 0,
   footprint,
@@ -86,6 +87,7 @@ export function MapView({
   focusedLeg?: number;
   todayRoutes?: MapRoute[];
   nextPlaceId?: string;
+  fullDay?: boolean;
   todayFocus?: string | null;
   stayArea?: Place;
   demo?: boolean;
@@ -1000,8 +1002,8 @@ export function MapView({
 
       {baseMapStatus==="partial" && <button className="map-tile-status" onClick={retryMap}>底图未载全，点此重试</button>}
       {mapError && !!routePlaces.length && todayRoutes && !direction && !footprint ? (
-        <StopDiagram key={JSON.stringify(routePlaces.map(p => p.id))} places={routePlaces} routes={todayRoutes}
-          focus={todayFocus} next={nextPlaceId} selected={selectedPlace?.id} select={onSelectPlace} retry={retryMap} />
+        <StopDiagram key={JSON.stringify([fullDay, todayFocus, routePlaces.map(p => p.id)])} places={routePlaces} routes={todayRoutes}
+          focus={todayFocus} next={fullDay ? undefined : nextPlaceId} selected={selectedPlace?.id} select={onSelectPlace} retry={retryMap} />
       ) : (mapError || baseMapStatus === "failed") && (
         <div className="map-tile-status map-tile-status-error" role="status">
           <strong>{mapError ? "高德地图暂不可用" : "高德底图加载失败"}</strong>

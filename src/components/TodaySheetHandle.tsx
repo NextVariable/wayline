@@ -121,6 +121,8 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
     };
     window.addEventListener("wayline:trip-open",showLeg);
     window.addEventListener("wayline:decision-open",openDecision);
+    const overview = () => { if (mobile && panel.closest(".today-workspace")) settle("peek"); };
+    window.addEventListener("wayline:day-overview", overview);
     const reveal = () => { if (target.current === "peek") settle("half"); };
     settle(target.current, true);
     window.addEventListener("resize", resize);
@@ -141,6 +143,7 @@ export function TodaySheetHandle({ mobile, label = "今天的安排", summary, i
       window.removeEventListener("wayline:trip-open",showLeg);
       window.removeEventListener("wayline:decision-open",openDecision);
       window.removeEventListener("wayline:reveal-today", reveal);
+      window.removeEventListener("wayline:day-overview", overview);
     };
   }, [settle,mobile]);
 

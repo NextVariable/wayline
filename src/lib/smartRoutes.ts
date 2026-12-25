@@ -120,6 +120,16 @@ export function legRouteState(pair: TodayLegPair, route: RouteEvidence | undefin
   return future || queriedBeforeDeparture ? "reference" : "fresh";
 }
 
+/** Do not offer expired times as a quicker way to reach the next appointment. */
+export function comparisonOption(pair:TodayLegPair, route:RouteEvidence | undefined, mode:TravelMode, now:number) {
+  const state = legRouteState(pair,route,mode,now);
+  return {
+    mode,
+    indicative:route?.source === "estimate" && !route.shapeAt,
+    minutes:state === "fresh" || state === "reference" ? route?.minutes : undefined,
+  };
+}
+
 export function sourceLabel(route: RouteEvidence | undefined, mode: TravelMode) {
   if (!route || route.source === "estimate") return "估算";
   if (route.source === "synthetic") return "演示路线";

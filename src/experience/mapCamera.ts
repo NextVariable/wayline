@@ -45,9 +45,11 @@ export function mapPadding(detail: boolean) {
     const map = viewport.getBoundingClientRect();
     const panel = viewport.parentElement.querySelector(viewport.parentElement.matches(".trip-detail-workspace") ? ".business-trips-panel" : ".workspace-sidebar")?.getBoundingClientRect();
     const controls=viewport.querySelector(".map-controls")?.getBoundingClientRect();
-    const overview=viewport.parentElement.querySelector(".workspace-route-overview")?.getBoundingClientRect();
-    const top=mobile?Math.max(112, (overview?.bottom || controls?.bottom || 0)-map.top+10):90;
-    const bottom = mobile && panel ? map.bottom - panel.top + 42 : 48;
+    const overview=viewport.querySelector(".day-connections")?.getBoundingClientRect();
+    const docked = overview && (!mobile || overview.top > map.top + 170);
+    const top=mobile?Math.max(112, ((!docked && overview?.bottom) || controls?.bottom || 0)-map.top+10):90;
+    const bottom = docked ? map.bottom - overview.top + 36 :
+      mobile && panel ? map.bottom - panel.top + 42 : 48;
     return {top, bottom: Math.max(24, Math.min(map.height - 186, bottom)),
       left: !mobile && panel ? Math.min(panel.right - map.left + 32, map.width * .56) : 32, right: mobile ? 38 : Math.max(72,controls?.width ? map.right-controls.left+20 : 0)};
   }

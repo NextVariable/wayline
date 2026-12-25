@@ -1,12 +1,12 @@
-import { compareArrival, connectionOutcome, departureReading, pathDescription } from "../experience/connection";
+import { arrivalAt, compareArrival, connectionOutcome, departureReading, pathDescription } from "../experience/connection";
 import {loadReference} from "../lib/exampleRoutes";
 import "./RouteDecision.css";
 import { ChevronRight, ChevronDown, CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
 import { Control } from "../experience/Controls";
 import { readDemoMode } from "../lib/demoScope";
-import { useEffect, useMemo, useState, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from "react";
 import type { RouteEvidence, TravelRisk } from "../lib/tripDomain";
-import { modeName, type TravelMode } from "../lib/todayMap";
+import { localDateKey, modeName, type TravelMode } from "../lib/todayMap";
 import { legClock, trafficChange, ROAD_ACCESS_DEFAULTS, roadAccessLabel, roadAccessMode, type RoadAccessMode, type LegAssessment } from "../lib/smartRoutes";
 
 export interface RouteLegOption { indicative?:boolean; mode: TravelMode; minutes?: number | null; accessMinutes?: number }
@@ -72,7 +72,7 @@ export function RouteLeg({
   bufferOverride, accessOverride, onAccessChange, reminder, source, observedAt, plannedAt, route, destination, onChooseMode, onRetry, simulateTraffic, onToggle, onBufferChange, navigation, onNavigate, note,
 }: RouteLegProps) {
   const [open, setOpen] = useState(Boolean(focused));
-  useEffect(() => { setOpen(Boolean(focused)); }, [focused]);
+  useLayoutEffect(() => { setOpen(Boolean(focused)); }, [focused]);
   const status = plan?.status;
   const label = plan ? riskLabel(status!, plan) : { text: failed ? "待确认" : "", tone: undefined as undefined | "warn" };
   const primary = sameSpot ? "同一地点"
@@ -100,14 +100,21 @@ export function RouteLeg({
   useEffect(()=>{if(!open && !inline)setDelayed(false);},[open,inline]);
   const reading=plan && departureReading(plan, previousEnd, delayed ? 15 : 0);
   const names = useMemo(()=>route?.alternatives?.map(pathDescription) ?? [],[route?.alternatives]);
-  const best=options?.flatMap(o=>{
-    if(o.mode===mode)return [];
-    if(o.minutes==null || !Number.isFinite(o.minutes))return [];
-    const total=Math.ceil(o.minutes)+(o.accessMinutes??(roadAccessMode(o.mode)?ROAD_ACCESS_DEFAULTS[o.mode]:0));
-    return [{total,mode:o.mode,indicative:o.indicative}];
-  }).sort((a,b)=>a.total-b.total)[0];
-  const comparison = best && reading && plan?.doorToDoorMinutes != null
-    ? compareArrival(reading, plan.doorToDoorMinutes, plan.bufferMinutes, best.total) : null;
+  const comparable = !loading && !failed && !sameSpot && reading && plan?.doorToDoorMinutes != null
+    ? {reading,current:plan.doorToDoorMinutes,buffer:plan.bufferMinutes} : null;
+  const choices = options?.map(option => {
+    const extra = sameSpot ? 0 : option.accessMinutes ?? (roadAccessMode(option.mode) ? ROAD_ACCESS_DEFAULTS[option.mode] : 0);
+    const total = comparable && mode === option.mode ? comparable.current
+      : option.minutes != null && Number.isFinite(option.minutes) && option.minutes >= 0 ? Math.ceil(option.minutes) + extra : null;
+    const eta = comparable && total != null ? arrivalAt(comparable.reading, comparable.current, comparable.buffer, total) : null;
+    return {...option,total,eta};
+  });
+  const best = choices?.flatMap(o => o.mode === mode || o.total == null ? [] : [{...o,total:o.total}])
+    .sort((a,b) => a.total - b.total)[0];
+  const comparison = best && comparable
+    ? compareArrival(comparable.reading, comparable.current, comparable.buffer, best.total) : null;
+  const showArrivals = comparable && choices?.some(o => o.mode !== mode && o.eta);
+  const timeLabel = (iso:string) => (reading && localDateKey(iso) !== localDateKey(reading.departure) ? "次日 " : "") + legClock(iso);
   return (
     <div ref={container} className={`route-leg${status === "insufficient" || status === "overlap" ? " is-late" : ""}`} data-status={sameSpot ? "same-spot" : status ?? (loading ? "loading" : failed ? "pending" : "idle")} aria-busy={loading}>
       {!inline && <div className="leg-head">
@@ -131,35 +138,40 @@ export function RouteLeg({
             {plan && reading && !failed && !loading && <>
               <div className="connection-pair" aria-live="polite">
                 <span><span>建议最迟出发</span><time>{legClock(plan.latestDeparture!)}</time></span>
-                <span>{legClock(reading.departure)} 走，预计抵达<time key={reading.arrival}>{legClock(reading.arrival)}</time></span>
+                <span>{legClock(reading.departure)} 走，预计抵达<time key={reading.arrival}>{timeLabel(reading.arrival)}</time></span>
               </div>
               <div className="connection-verdict" data-risk={reading.slack<0}>
                 {delayed?"推演 · ":synthetic?"模拟 · ":plan.reference?"参考 · ":""}{reading.outcome}
                 {reading.slack < -plan.bufferMinutes && plan.bufferMinutes>0 && <small>含 {plan.bufferMinutes} 分钟缓冲，共差 {-reading.slack} 分钟</small>}
               </div>
-              {best && comparison && onChooseMode && (
-                <button type="button" className="faster-option" onClick={()=>onChooseMode(best.mode)}>
-                  <span>切换{modeName(best.mode)} · {best.indicative?"估算可省":"约省"} {comparison.saved} 分钟</span>
-                  <small data-late={comparison.late}>预计 {legClock(comparison.arrival)} 抵达 · {comparison.note}</small>
-                  <ChevronRight size={15} aria-hidden="true" />
-                </button>
-              )}
             </>}
           </div>}
+          {onChooseMode && showArrivals && <div className="arrival-heading">
+            <span>{delayed ? "推演 · " : ""}{legClock(comparable.reading.departure)} 出发</span><span>预计抵达时间</span>
+          </div>}
           {onChooseMode && (
-            <div className="leg-modes" role="group" aria-label="切换交通方式">
-              {options?.map(option => {
+            <div className="leg-modes" data-arrivals={!!showArrivals} role="group" aria-label="切换交通方式">
+              {choices?.map(option => {
                 const Icon = option.mode === "walking" ? Footprints
                   : option.mode === "transit" ? TrainFront
                   : option.mode === "driving" ? CarTaxiFront : CarFront;
-                const extra = sameSpot ? 0 : option.accessMinutes ?? (roadAccessMode(option.mode) ? ROAD_ACCESS_DEFAULTS[option.mode] : 0);
-                const estimate = option.minutes != null && Number.isFinite(option.minutes) ? `${option.indicative?"估算 ":""}${Math.ceil(option.minutes) + extra} 分` : loading ? null : "未查询";
-                return <Control key={option.mode} aria-label={[modeName(option.mode), estimate].filter(Boolean).join(" ")} aria-pressed={mode === option.mode} onClick={() => onChooseMode(option.mode)}>
+                const estimate = option.total != null ? `${option.indicative?"估算 ":""}${option.total} 分` : loading ? null : "未查询";
+                const eta = showArrivals ? option.eta : null;
+                const arrival = eta ? timeLabel(eta.arrival) : null;
+                return <Control key={option.mode} aria-description={arrival ? "预计抵达 "+arrival : undefined} aria-label={[modeName(option.mode), estimate].filter(Boolean).join(" ")} aria-pressed={mode === option.mode} onClick={() => onChooseMode(option.mode)}>
                   <span><Icon size={15} strokeWidth={1.65} aria-hidden="true" />{modeName(option.mode)}</span>
+                  {showArrivals && <time dateTime={eta ? eta.arrival : undefined}>{eta?.nextDay && <sup>次日</sup>}{eta ? legClock(eta.arrival) : "—"}</time>}
                   {estimate && <small>{estimate}</small>}
                 </Control>;
               })}
             </div>
+          )}
+          {best && comparison && onChooseMode && (
+            <button type="button" className="faster-option" onClick={()=>onChooseMode(best.mode)}>
+              <span>切换{modeName(best.mode)} · {best.indicative?"估算可省":"约省"} {comparison.saved} 分钟</span>
+              <small data-late={comparison.late}>预计 {timeLabel(comparison.arrival)} 抵达 · {comparison.note}</small>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
           )}
           {route?.shapeState==="missing" && !sameSpot && <p className="leg-note">暂无详细路线，时间仅供参考。</p>}
           {route?.shapeState==="loading" && <p role="status">正在规划{modeName(mode)}路线…</p>}

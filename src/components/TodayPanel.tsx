@@ -10,7 +10,7 @@ import { modeName, type TodayLegPair, type TodayStop, type TravelMode } from "..
 import { readDemoMode } from "../lib/demoScope";
 import { isDemoCongestionLeg } from "../lib/demoWorkspace";
 import { pairDeparture, type LegResult } from "../lib/useTodayLegs";
-import { departureReminder, legClock, sourceLabel, type LegAssessment } from "../lib/smartRoutes";
+import { comparisonOption, departureReminder, legClock, sourceLabel, type LegAssessment } from "../lib/smartRoutes";
 import type { RoadAccessMode } from "../lib/smartRoutes";
 import { RouteLeg } from "./RouteLeg";
 
@@ -62,6 +62,24 @@ interface Props {
 }
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone:"Asia/Shanghai",hour12: false });
+
+// Wait for the expanded row before measuring. Its position changes when earlier stops open.
+export function revealConnection(root: Element | null, id: string) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const row = Array.from(root?.querySelectorAll<HTMLElement>("[data-connection]") ?? [])
+      .find(item => item.dataset.connection === id);
+    if (!row?.isConnected) return;
+    const button = row.querySelector<HTMLButtonElement>(".leg-summary") ??
+      row.closest(".today-timeline")?.querySelector<HTMLButtonElement>(".featured-commute");
+    button?.focus({preventScroll:true});
+    const list = row.closest<HTMLElement>(".sidebar-scroll");
+    const target = row.id === "today-next-commute" ? button : row;
+    if (list && target) list.scrollBy({
+      top:target.getBoundingClientRect().top-list.getBoundingClientRect().top-8,
+      behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }));
+}
 
 export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, heading, stops, segments, loading, focused, onSelectStop, onChooseMode, onAlternative, onFocus, onRetry, onOpenSchedule, onNavigate, onCompare, onBufferChange, onAccessChange, now = Date.now(), syncWarning, conflicts = [], actions = [], onAction, onExplainAction, nextStopId, selectedStopId }: Props) {
   if (!stops.length && !conflicts.length && !otherEvents.length) return null;
@@ -149,12 +167,7 @@ export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, 
             const panel = e.currentTarget.closest(".today-panel");
             onFocus(attention.pair.id);
             onCompare?.(attention.pair.id);
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-              const row = Array.from(panel?.querySelectorAll<HTMLElement>("[data-connection]") ?? [])
-                .find(item => item.dataset.connection === attention.pair.id);
-              row?.querySelector<HTMLButtonElement>(".leg-summary")?.focus({preventScroll:true});
-              row?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
-            }));
+            revealConnection(panel, attention.pair.id);
           }}>
             <ClockAlert size={17} aria-hidden="true" />
             <span>
@@ -165,7 +178,7 @@ export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, 
           </button>
         </li>}
         {inbound && featuredRouteOpen && (
-          <li id="today-next-commute" className="timeline-item is-leg">
+          <li data-connection={inbound.pair.id} id="today-next-commute" className="timeline-item is-leg">
             <span className="tl-time" aria-hidden="true" />
             <span className="tl-rail" aria-hidden="true" />
             <div className="tl-body">
@@ -263,10 +276,8 @@ function TodayLeg({ segment, loading, focused, inline, now, onChooseMode, onAlte
       plannedAt={pairDeparture(pair)}
       route={result} destination={pair.to.event.title}
       options={todayModes.map(value => ({
-        mode: value,
-        indicative: options[value]?.source==="estimate" && !options[value]?.shapeAt,
+        ...comparisonOption(pair, options[value] ?? (value === "selfDrive" ? options.driving : undefined), value, now),
         accessMinutes: value === "driving" || value === "selfDrive" ? segment.accessOverrides?.[value] : 0,
-        minutes: (options[value] ?? (value === "selfDrive" ? options.driving : undefined))?.minutes,
       }))}
       onChooseMode={nextMode => onChooseMode(pair, nextMode)}
       onRetry={() => onRetry(pair)}
