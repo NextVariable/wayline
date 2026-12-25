@@ -71,3 +71,17 @@ it('shows when the selected route was observed after expanding', () => {
   expect(markup).toContain("查询");
   expect(markup).toContain("高德");
 });
+
+it("surfaces a later connection only with current calendar data and a time deficit", () => {
+  const draw = (index:number, syncWarning = false) => renderToStaticMarkup(
+    <TodayPanel heading="今天" stops={stops} featuredId={stops[0].event.id} syncWarning={syncWarning}
+      segments={[{pair, mode:options[index].mode, result:options[index],
+        plan:assessLeg({pair, route:options[index], mode:options[index].mode, now:NOW})}]}
+      loading={false} focused={null} now={NOW} onSelectStop={()=>{}} onChooseMode={()=>{}}
+      onFocus={()=>{}} onRetry={()=>{}} />
+  );
+  expect(draw(0)).toContain('class="connection-alert"');
+  expect(draw(0)).toContain("缓冲不足 3 分钟 · 比较交通");
+  expect(draw(0,true)).not.toContain('class="connection-alert"');
+  expect(draw(1)).not.toContain('class="connection-alert"');
+});

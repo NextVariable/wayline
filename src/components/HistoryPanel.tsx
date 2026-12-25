@@ -1,7 +1,8 @@
 import styles from "./TripStory.module.css";
 import { TimelineRow } from "../experience/TimelineRow";
 import { Control, SurfaceHeading, ViewMessage } from "../experience/Controls";
-import { ChevronRight } from "lucide-react";
+import { DestinationArt } from "./DestinationArt";
+import { ChevronRight, Search } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { usePanelFocus } from "../lib/usePanelFocus";
 import type { Trip } from "../lib/tripDomain";
@@ -46,16 +47,24 @@ const dayOf = (start: string) => start.length === 10 ? start : localDateKey(star
 /** 有限深度的历史工作台：只回看已经过去的计划安排，不表示实际到访。 */
 export function HistoryPanel({ unified = false, trips, looseOrders = [], candidates, onAssign, selected, mapOpen, filters, onFilter, selectedEventIds, mapIndices, timeline, now = Date.now(), onTrip, onBack, onEvent, onOverview, onSchedule }: Props) {
   const panel = usePanelFocus(true);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
   const [localCity, setCityFilter] = useState("all");
   const [localMonth, setMonthFilter] = useState("all");
   const cityFilter = filters?.city ?? localCity, monthFilter = filters?.month ?? localMonth;
   const cities = useMemo(() => [...new Set([...trips.flatMap(trip => trip.cities), ...looseOrders.flatMap(order => [order.from?.city, order.to.city].filter((city): city is string => !!city))])].sort(), [trips, looseOrders]);
   const monthsList = useMemo(() => [...new Set([...trips.flatMap(trip => trip.days.map(day => day.date.slice(0, 7))), ...looseOrders.map(order => dayOf(order.start).slice(0, 7))])].sort((a, b) => b.localeCompare(a)), [trips, looseOrders]);
   const visible = useMemo(() => trips.filter(trip => (cityFilter === "all" || trip.cities.includes(cityFilter)) &&
-    (monthFilter === "all" || trip.days.some(day => day.date.startsWith(monthFilter)))), [trips, cityFilter, monthFilter]);
+    (monthFilter === "all" || trip.days.some(day => day.date.startsWith(monthFilter))) &&
+    (!term || trip.cities.some(city => city.toLowerCase().includes(term)) ||
+      trip.days.some(day => day.events.some(event =>
+        [event.title, event.place?.name].some(text => text?.toLowerCase().includes(term)))))),
+    [trips, cityFilter, monthFilter, term]);
   const visibleOrders = looseOrders.filter(order =>
     (monthFilter === "all" || dayOf(order.start).startsWith(monthFilter)) &&
-    (cityFilter === "all" || order.from?.city === cityFilter || order.to.city === cityFilter));
+    (cityFilter === "all" || order.from?.city === cityFilter || order.to.city === cityFilter) &&
+    (!term || [order.number, order.from?.name, order.to.name, order.from?.city, order.to.city]
+      .some(text => text?.toLowerCase().includes(term))));
   const tickets = bookingHistory(timeline ?? []);
   const rowsByDay = new Map<string, Trip["timeline"]>();
   if (selected) for (const row of timeline ?? selected.days.flatMap(day => day.events.map(event => ({ kind: "event" as const, event })))) {
@@ -73,6 +82,11 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
         {selected ? <Control onClick={onOverview}>{mapOpen ? "收起地图" : "全程地图"}</Control>
           : !unified && <Control onClick={onSchedule}>日程</Control>}
       </SurfaceHeading>
+      {!selected && trips.length > 0 && <div className={styles.totals} aria-live="polite">
+        <span><b>{visible.length}</b> 趟计划</span>
+        <span><b>{new Set(visible.flatMap(trip => trip.cities)).size}</b> 座城市</span>
+        <span><b>{visible.reduce((sum, trip) => sum + trip.days.reduce((n, day) => n + day.events.length, 0), 0)}</b> 项安排</span>
+      </div>}
       <p className="history-note">
         {selected ? `${rangeLabel(selected)} · 计划行程，未记录实际到访`  : "历史仅保存计划与订单，不代表实际到访。"}
       </p>
@@ -106,6 +120,11 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
       ) : (
         <>
           {(!!trips.length || !!looseOrders.length) && <div className="history-filters" role="group" aria-label="历史筛选">
+            <label className={styles.lookup}>
+              <Search size={16} aria-hidden="true"/>
+              <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+                aria-label="查找历史计划" placeholder="搜索城市、地点或安排" />
+            </label>
             <label>城市<select value={cityFilter} onChange={event => onFilter ? onFilter({city:event.target.value,month:monthFilter}) : setCityFilter(event.target.value)}>
               <option value="all">全部城市</option>
               {cities.map(city => <option key={city} value={city}>{city}</option>)}
@@ -114,8 +133,9 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
               <option value="all">全部月份</option>
               {monthsList.map(month => <option key={month} value={month}>{month.replace("-", " 年 ")} 月</option>)}
             </select></label>
-            {(cityFilter !== "all" || monthFilter !== "all") && (
+            {(cityFilter !== "all" || monthFilter !== "all" || term) && (
               <Control onClick={() => {
+                setQuery("");
                 if (onFilter) onFilter({city:"all",month:"all"});
                 else {setCityFilter("all"); setMonthFilter("all");}
               }}>清除筛选</Control>
@@ -130,6 +150,7 @@ export function HistoryPanel({ unified = false, trips, looseOrders = [], candida
                 <li key={trip.id}>
                   <button type="button" className={`business-trip-row ${styles.row} ${styles.archived}`} onClick={() => onTrip(trip.id)}>
                     <span className={styles.archiveCity}>
+                      <span className={styles.art}><DestinationArt cities={trip.cities}/></span>
                       <strong>{trip.cities.join(" → ")}</strong>
                       <small>{rangeLabel(trip)} · {trip.days.reduce((total, day) => total + day.events.length, 0)} 项安排</small>
                     </span>

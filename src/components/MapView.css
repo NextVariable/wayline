@@ -194,3 +194,74 @@ button.map-tile-status {pointer-events:auto; min-height:44px;}
   pointer-events: none;
   z-index: 3;
 }
+
+/* Place order stays inside the measured caption, away from the icon and alerts. */
+.map-marker-button[data-sequence] .atlas-caption::before {
+  content:attr(data-order); color:var(--brand); margin-right:6px; font-variant-numeric:tabular-nums;
+}
+.map-marker-button[data-state="next"] .atlas-caption {
+  font-weight:600; box-shadow:0 0 0 1px var(--brand),var(--shadow);
+}
+.stop-diagram {
+  position:absolute; inset:0; display:flex; flex-flow:column; color:var(--ink);
+  background-color:var(--canvas);
+  background-image:radial-gradient(color-mix(in srgb,var(--muted) 21%,transparent) .8px, transparent .9px);
+  background-size:18px 18px; padding:80px 88px 88px 30px;
+}
+.spatial-workspace .stop-diagram {
+  padding-left:calc(var(--today-width) + var(--today-edge) + var(--dock) + 24px);
+}
+.spatial-workspace.sheet-peek .stop-diagram { padding-left:116px }
+.stop-diagram header,.stop-diagram nav,.stop-diagram footer {
+  display:flex; gap:12px; align-items:center; justify-content:center; color:var(--muted); font-size:13px;
+}
+.stop-diagram button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; color:var(--brand);
+  min-height:44px; background:none; border:0; padding:0 5px; font-weight:540;
+}
+.stop-diagram nav { flex:none; justify-content:start; overflow:auto; scrollbar-width:none; white-space:nowrap }
+.stop-diagram nav button { color:var(--muted); padding:0 12px; font-size:14px }
+.stop-diagram nav button:first-child { margin-left:auto }
+.stop-diagram nav button:last-child { margin-right:auto }
+.stop-diagram nav [aria-pressed=true] { color:var(--ink); box-shadow:inset 0 -2px var(--brand) }
+.stop-plot { position:relative; flex:1; min-height:0; overflow:clip }
+.stop-plot>svg { position:absolute; inset:0 }
+.stop-plot line { stroke:var(--muted); stroke-width:2; stroke-dasharray:3 7; stroke-linecap:round; opacity:.65 }
+.stop-plot line[data-current=true] { stroke:var(--brand); stroke-width:4; stroke-dasharray:6 9; opacity:1 }
+.stop-plot .map-marker-button { position:absolute; width:44px; height:44px; --paper:var(--surface); --ink:var(--text-primary) }
+.stop-plot .atlas-glyph { inset:9px; border-radius:50%; background:var(--surface); border-color:var(--line) }
+.stop-plot .atlas-index { color:var(--ink) }
+.stop-plot [aria-pressed=true] .atlas-glyph {
+  inset:5px; background:var(--brand); border-color:var(--surface);
+  box-shadow:0 0 0 8px color-mix(in srgb,var(--brand) 16%, transparent), var(--shadow)
+}
+.stop-plot [aria-pressed=true] .atlas-index { color:var(--surface) }
+.stop-plot [aria-pressed=true] .atlas-caption { background:var(--brand); color:var(--surface) }
+.stop-plot .atlas-caption { max-width:210px }
+.stop-plot button:focus-visible { z-index:10!important }
+@media(max-width:700px) {
+  .spatial-workspace .workspace-map .stop-diagram {
+    padding:0; inset:115px 12px calc(var(--today-sheet-height,44dvh) + var(--assistant-space) + 5px);
+    min-height:0; overflow:hidden;
+  }
+  .workspace-map:has(.stop-diagram) .workspace-route-overview { top:65px; right:12px }
+  .workspace-v2 .workspace-map:has(.stop-diagram) .map-controls { display:none }
+  .stop-diagram header,.stop-diagram nav,.stop-diagram footer { font-size:12px }
+  .stop-diagram header { order:2 }
+  .stop-diagram footer { display:none }
+  .stop-diagram nav { gap:2px }
+  .today-workspace .stop-diagram nav { margin-right:110px }
+  .trip-detail-workspace .workspace-map:has(.stop-diagram) .journey-controls { bottom:calc(var(--today-sheet-height,44dvh) + 5px); left:10px; transform:none }
+  .trip-detail-workspace .stop-diagram header { justify-content:end; gap:3px }
+
+  .trip-detail-workspace .workspace-map:has(.journey-controls span) .stop-diagram { bottom:calc(var(--today-sheet-height,44dvh) + 58px) }
+  .stop-diagram nav button { padding-inline:8px; font-size:13px }
+  .workspace-v2.spatial-workspace:has(.stop-diagram) .public-preview-label { left:auto; top:75px; right:12px; background:none }
+  .workspace-v2.today-workspace:has(.stop-diagram) .public-preview-label { right:12px; top:116px; width:110px; text-align:right; padding:0 }
+  .spatial-workspace .workspace-map:has(.stop-diagram) {
+    background-color:var(--canvas);
+    background-image:radial-gradient(color-mix(in srgb,var(--muted) 21%,transparent) .8px, transparent .9px);
+    background-size:18px 18px;
+  }
+  .spatial-workspace .stop-diagram { background:transparent }
+}

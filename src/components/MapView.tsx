@@ -1,3 +1,4 @@
+import { StopDiagram } from "./StopDiagram";
 import {RouteCallouts} from "../experience/RouteCallouts";
 import {traceSelection} from "../experience/routeMotion";
 import "./MapView.css";
@@ -354,6 +355,7 @@ export function MapView({
       }
       const label = document.createElement("span");
       label.className="atlas-caption";
+      if (order !== undefined) label.dataset.order = String(order + 1).padStart(2, "0");
       label.textContent = place.tags.includes("日程助手") ? [place.distanceText,place.name].filter(Boolean).join(" · ") : place.name;
       element.append(label);
       element.addEventListener("keydown", (event) => {
@@ -997,7 +999,10 @@ export function MapView({
       )}
 
       {baseMapStatus==="partial" && <button className="map-tile-status" onClick={retryMap}>底图未载全，点此重试</button>}
-      {(mapError || baseMapStatus === "failed") && (
+      {mapError && !!routePlaces.length && todayRoutes && !direction && !footprint ? (
+        <StopDiagram key={JSON.stringify(routePlaces.map(p => p.id))} places={routePlaces} routes={todayRoutes}
+          focus={todayFocus} next={nextPlaceId} selected={selectedPlace?.id} select={onSelectPlace} retry={retryMap} />
+      ) : (mapError || baseMapStatus === "failed") && (
         <div className="map-tile-status map-tile-status-error" role="status">
           <strong>{mapError ? "高德地图暂不可用" : "高德底图加载失败"}</strong>
           <span>仍可查看行程和已知地点</span>

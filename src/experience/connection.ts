@@ -27,6 +27,19 @@ export function departureReading(plan:LegAssessment, previousEnd?:string, delay=
   };
 }
 
+/** Compare against the appointment itself at the same departure, including any simulated delay.
+ * Access time is already in each total. An alternative may need a different safety allowance. */
+export function compareArrival(reading: {departure:string; slack:number}, current:number, buffer:number, alternative:number) {
+  const saved = current - alternative;
+  if (saved <= 0) return null;
+  const margin = reading.slack + buffer + saved;
+  return {
+    saved, late:margin < 0,
+    arrival:new Date(Date.parse(reading.departure) + alternative * 60000).toISOString(),
+    note:margin < 0 ? `仍晚 ${-margin} 分钟` : margin === 0 ? "刚好赶上" : `提前 ${margin} 分钟`,
+  };
+}
+
 export function pathDescription(shape:RouteShape) {
   const lines=shape.segments.filter(s=>s.kind==="transit").map(s=>s.line?.split("(")[0]).filter(Boolean);
   if(lines.length){

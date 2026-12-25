@@ -1,5 +1,5 @@
 import { connectionOutcome } from "../experience/connection";
-import { ChevronDown, Navigation } from "lucide-react";
+import { ChevronDown, ChevronRight, ClockAlert, Navigation } from "lucide-react";
 import { TimelineRow } from "../experience/TimelineRow";
 import { outsideMainlandStop } from "../lib/todayMap";
 import { Fragment, type ReactNode } from "react";
@@ -75,6 +75,12 @@ export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, 
   const featuredIndex = ordered.findIndex(entry => entry.id === featuredId);
   const previous = featuredIndex > 0 ? ordered.slice(0, featuredIndex) : [];
   const upcoming = previous.length ? ordered.slice(featuredIndex) : ordered;
+  const attention = !syncWarning && !loading && featuredId && !focused
+    ? upcoming.map(entry => fromEvent.get(entry.id)).find(leg =>
+      leg?.result && !leg.pair.sameSpot && Date.parse(leg.pair.to.event.start) > now &&
+      (leg.plan.status === "reference" || leg.plan.status === "insufficient") &&
+      leg.plan.remainingMinutes != null && leg.plan.remainingMinutes < 0)
+    : undefined;
   const rows = (entries: typeof ordered) => entries.map((entry,index) => {
     if (!("stop" in entry)) return entry.row;
     const stop = entry.stop;
@@ -138,6 +144,26 @@ export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, 
             </small>
           </button>}
         </TimelineRow>
+        {featured && attention && <li className="connection-alert">
+          <button type="button" onClick={e => {
+            const panel = e.currentTarget.closest(".today-panel");
+            onFocus(attention.pair.id);
+            onCompare?.(attention.pair.id);
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              const row = Array.from(panel?.querySelectorAll<HTMLElement>("[data-connection]") ?? [])
+                .find(item => item.dataset.connection === attention.pair.id);
+              row?.querySelector<HTMLButtonElement>(".leg-summary")?.focus({preventScroll:true});
+              row?.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+            }));
+          }}>
+            <ClockAlert size={17} aria-hidden="true" />
+            <span>
+              <strong>{legClock(attention.pair.to.event.start)}　{attention.pair.to.event.title}</strong>
+              <small>{attention.plan.reference ? "按参考用时，" : ""}{connectionOutcome(attention.plan.remainingMinutes!, attention.plan.bufferMinutes)} · 比较交通</small>
+            </span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </li>}
         {inbound && featuredRouteOpen && (
           <li id="today-next-commute" className="timeline-item is-leg">
             <span className="tl-time" aria-hidden="true" />
@@ -153,7 +179,7 @@ export function TodayPanel({ returnAction, rides, otherEvents = [], featuredId, 
           <div className="tl-body"><strong className={ride.confirmed ? "scheduled-ride" : "scheduled-ride pending"}>{ride.label}</strong></div>
         </li>}
         {segment && (!segment.pair.sameSpot || segment.plan.status==="overlap" || segment.risk) && (
-          <li className="timeline-item is-leg">
+          <li className="timeline-item is-leg" data-connection={segment.pair.id}>
             <span className="tl-time" aria-hidden="true" />
             <span className="tl-rail" aria-hidden="true" />
             <div className="tl-body">

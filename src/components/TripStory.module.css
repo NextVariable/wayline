@@ -77,90 +77,114 @@
 }
 .story :global(.trip-order-row) time { color: var(--muted); }
 
-/* Read a journey down the page, irrespective of how uneven its days are. */
-.story .row {
-  display:grid;position:relative;grid-template-columns:minmax(0,1fr);
-  padding:0;margin:0 0 26px;text-align:start;overflow:hidden;
-  border-radius:var(--radius-surface);background:var(--surface);
-  box-shadow:0 0 0 1px var(--line),0 8px 24px -16px #102d5333;
-  transition:box-shadow var(--work-motion);
+/* A compact travel document, with the timetable always visible. */
+.story:has(:global(.business-trip-list)) :global(.experience-heading) h1 { font-size:26px; letter-spacing:-.035em; font-weight:620 }
+.story:has(.row) :global(.collection-summary) { margin:4px 0 24px }
+.story button.row {
+  --sky:#e0f1ef; --sun:#ffbb73;
+  display:grid; align-items:start; position:relative; text-align:start;
+  grid-template-columns: minmax(0,1fr); gap:0; padding:0; margin:0 0 24px;
+  color:var(--ink); background:var(--surface); border:1px solid var(--line);
+  border-radius:18px; overflow:hidden; box-shadow:0 10px 30px -22px #102b3940;
+  transition:border-color var(--work-motion), box-shadow var(--work-motion);
 }
-.story .row:is(:hover,:focus-visible){background:var(--surface);box-shadow:0 0 0 2px var(--brand),var(--elevation)}
-.story .row .cover {
-  padding:24px 28px;display:flex;justify-content:space-between;align-items:center;
-  background:var(--ticket);color:#fff;gap:10px
+:global(.theme-business) .story button.row { --sky:#20383e; --sun:#efa674 }
+.story button.row:is(:hover,:focus-visible) { border-color:var(--brand); box-shadow:var(--elevation) }
+.story .row .cover, .story .row .archiveCity {
+  position:relative; isolation:isolate; overflow:hidden; gap:4px;
+  background:var(--sky); align-content:start; padding:24px; min-height:274px;
 }
-.cover strong,.archiveCity strong{font-size:30px;letter-spacing:-.04em;font-weight:590;line-height:1.35}
-.story .row .cover small{color:#d6e6ff;font-size:14px;margin-top:4px}
-.story .row :global(.trip-readiness),.story .row :global(.v2-trip-coverage){
-  display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;padding:13px 28px;
-  margin:0;background:var(--selection);color:var(--ink);font-size:13px
+.story .row .art {
+  position:absolute; inset:auto 0 0; color:#28757b; z-index:-1;
+  pointer-events:none; transition:transform .32s var(--ease-out);
 }
-.story .row :global(.trip-readiness) > span{display:flex;align-items:center;gap:5px}
-.story .row :global(.v2-trip-status){color:var(--danger);padding:10px 28px 0}
-.story .row .itinerary{display:grid;gap:14px;padding:22px 28px 24px}
-.story .row .sequence {grid-template-columns:115px minmax(0,1fr);gap:0}
-.day{grid-row:1;align-self:start;color:var(--ink);font-size:14px;font-weight:570;padding-block:6px}
-.story .row .point{grid-column:2;grid-template-columns:58px 24px minmax(0,1fr);align-items:start;position:relative;gap:7px;padding:6px 0;line-height:1.45}
-.story .row .point>svg{grid-column:2;grid-row:1;margin:2px 0;color:var(--blue)}
-.story .row .point>time{grid-row:1;color:var(--ink);font-size:15px;font-weight:550;letter-spacing:-.02em}
-.story .row .point>span{font-size:15px;min-width:0;overflow-wrap:anywhere;font-weight:530}
-.story .point:not(:last-child)::after{content:"";position:absolute;inset:28px auto -4px 73px;width:1px;background:var(--line)}
-.story .point small,.story .highlights small{font-size:13px;font-weight:400;color:var(--muted)}
-.story .row .sequence+.sequence{border-top:1px solid var(--line);padding-top:14px}
-.more {color:var(--brand);font-size:13px}
-.story .row.archived{box-shadow:none;border-radius:0;background:transparent;grid-template-columns:minmax(148px,26%) minmax(0,1fr) auto;gap:20px;align-items:start;margin:0;padding:20px 0}
-.story .archiveCity strong{font-size:24px}
-.story .row.archived>svg{align-self:center;color:var(--muted)}
-.story .row.archived:hover .archiveCity strong,.story .row:hover .highlights time{color:var(--brand)}
-.story .row .highlights{grid-template-columns:minmax(0,1fr);gap:18px;border-left:1px solid var(--line);padding-left:24px}
-.story .highlights>span{grid-template-columns:65px minmax(0,1fr);align-items:baseline;gap:6px;font-size:15px;overflow-wrap:anywhere}
-.story .highlights time{font-size:13px;color:var(--muted)}
-.story :global(.history-month) h2{font-size:16px;color:var(--ink);font-weight:550;letter-spacing:0;padding-bottom:12px;border-bottom:1px solid var(--line)}
-@media(max-width:700px){
- .story .row .cover{padding:16px 18px}
- .cover strong{font-size:26px}
- .story .row :global(.trip-readiness),.story .row :global(.v2-trip-coverage){padding:12px 15px;gap:6px 12px;font-size:12px}
- .story .row .itinerary{padding:10px 17px 16px;gap:7px}
- .story .row .sequence{display:flex;flex-direction:column}
- .story .row .sequence+.sequence{padding-top:6px}
- .story .row .point{grid-template-columns:46px 18px minmax(0,1fr);gap:7px}
- .story .point:not(:last-child)::after{left:61px}
- .story .row.archived{grid-template-columns:minmax(0,1fr) 22px;gap:14px}
- .story .row.archived>svg{grid-column:2;grid-row:1}
- .story .row .highlights{grid-column:1/-1;padding:0;border:0}
+:global(.theme-business) .story .art { color:#7bced2 }
+.art svg { width:100%; height:auto }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .story .row:hover .art { transform:translateY(-3px) }
 }
-
-/* A destination index beside a chronological itinerary, wrapping on compact screens. */
-.story button.row:not(.archived) {
-  border-radius:0;background:transparent;box-shadow:none;color:var(--ink);
-  border-top:1px solid var(--line);padding:22px 0;align-items:start
+.story .row .cover strong { font-size:36px; line-height:1.25; letter-spacing:-.045em; font-weight:600 }
+.story button.row :is(.cover,.archiveCity) small { color:var(--ink); font-size:13px; font-weight:430 }
+.story .row .open { display:flex; align-items:center; margin-top:8px; color:var(--brand); font-size:13px; font-weight:550 }
+.story button.row :is(:global(.trip-readiness),:global(.v2-trip-coverage)) {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:8px; padding:17px 22px; font-size:13px; background:none; margin:0;
 }
-.story button.row:not(.archived):hover .cover strong{color:var(--brand)}
-.story button.row .cover {background:none;color:var(--ink);padding:0 0 8px;align-items:center}
-.story button.row .cover small{color:var(--muted);font-size:13px}
-.story button.row :global(.trip-readiness){background:none;padding:8px 0 16px;gap:10px 16px}
-.story button.row .itinerary{padding:0}
-.story button.row .point{padding-block:7px}
-.story button.row .point[data-kind=event] svg{color:var(--muted)}
-.story button.row .point[data-kind=meal] svg{color:var(--signal)}
-.story button.row .point small{display:block;line-height:1.6}
-.story button.row .sequence{grid-template-columns:95px minmax(0,1fr)}
-@media(min-width:950px){
- .story button.row:not(.archived){grid-template-columns:26% minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:28px}
- .story button.row .itinerary{grid-column:2;grid-row:1/5}
- .story button.row .cover{grid-column:1}
- .story button.row .cover strong{font-size:34px;font-weight:550}
- .story button.row :global(.trip-readiness){grid-column:1;flex-direction:column;align-items:start}
- .story button.row .point{grid-template-columns:54px 22px minmax(0,1fr)}
- .story button.row .point::after{left:71px}
+.story .row :global(.trip-readiness)>span { display:flex; gap:4px }
+.story .row [data-ready=false],.story .row :global(.v2-trip-status) { color:var(--danger) }
+.story .row :global(.v2-trip-status) { padding:0 20px 14px }
+.story .row .itinerary { gap:14px; padding:24px 26px }
+.story .row .sequence { grid-template-columns:minmax(0,1fr); gap:0 }
+.story .row .day { display:flex; align-items:baseline; gap:8px; font-size:17px; font-weight:600; margin-bottom:6px }
+.story .day span { font-size:13px; color:var(--muted); font-weight:430 }
+.story .day::after { content:""; flex:1; height:1px; align-self:center; background:var(--line); margin-left:6px }
+.story .row .point { grid-template-columns:48px 21px minmax(0,1fr); align-items:start; gap:8px; position:relative; padding:6px 0; line-height:1.45 }
+.story .point>svg { grid-area:1/2; margin-top:2px; color:var(--brand) }
+.story .point[data-kind=event] svg { color:var(--muted) }
+.story .point[data-kind=meal] svg { color:var(--signal) }
+.story .point>time { grid-area:1/1; font-size:14px; font-weight:540 }
+.story .point>span { font-size:15px; min-width:0; overflow-wrap:anywhere; font-weight:530 }
+.story .point:not(:last-child)::after { content:""; position:absolute; inset:28px auto -4px 64px; width:1px; background:var(--line) }
+.story .point small,.story .highlights small { font-size:13px; font-weight:400; color:var(--muted) }
+.more { color:var(--brand); font-size:13px }
+.story .totals { display:flex; gap:clamp(20px,4vw,52px); align-items:baseline; color:var(--muted); margin:12px 0 6px; font-size:13px }
+.totals b { font-size:30px; font-weight:540; color:var(--ink); margin-right:3px; letter-spacing:-.04em }
+.story .totals + :global(.history-note) { margin:0 0 18px; font-size:12px }
+.story:global(.history-panel) :global(.history-filters) { margin:0 0 22px; align-items:center; gap:8px 16px }
+.story:global(.history-panel) :global(.history-filters) select { border:1px solid var(--line); background-color:var(--surface); border-radius:10px }
+.story .lookup {
+  display:flex; flex:1 1 200px; gap:8px; padding:0 12px; border:1px solid var(--line);
+  background:var(--surface); border-radius:10px; min-height:44px;
 }
-@media(max-width:700px){
- .story button.row:not(.archived){padding-top:14px}
- .story button.row .point{padding-block:4px}
- .story button.row .point>span{font-size:14px}
- .story button.row .point small{font-size:12px;line-height:1.35}
- .story button.row .itinerary{gap:6px}
- .story button.row .day{padding-block:2px;color:var(--brand)}
- .story button.row .cover{padding-bottom:0}
+.lookup:focus-within { outline:2px solid var(--brand) }
+.story:global(.history-panel) :global(.history-filters) .lookup input[type=search] { min-width:0; flex:1; background:none; color:var(--ink); border:0; padding:0; box-shadow:none; outline:none; font-size:14px }
+.story :global(.history-month) h2 { font-size:17px; color:var(--ink); font-weight:560; margin-bottom:14px; letter-spacing:0 }
+.story button.row.archived { grid-template-columns: minmax(185px,27%) minmax(0,1fr) 32px; align-items:center; margin-bottom:14px; border-radius:14px }
+.story button.row .archiveCity { padding:18px 18px 122px; min-height:196px; align-self:stretch }
+.story button.row .archiveCity strong { font-size:24px; line-height:1.3; font-weight:580; color:var(--ink) }
+.story button.row .archiveCity .art { max-width:220px; left:auto; width:100% }
+.story .row.archived>svg { color:var(--muted) }
+.story .row .highlights { gap:18px; padding:22px 24px; min-width:0 }
+.story .highlights>span { grid-template-columns:65px minmax(0,1fr); align-items:baseline; gap:8px; font-size:15px; overflow-wrap:anywhere }
+.story .highlights time { font-size:13px; color:var(--muted) }
+.story .highlights :global(.archive-event) { display:grid; grid-template-columns:46px 1fr; align-items:baseline; gap:2px 8px; font-weight:510 }
+.story .highlights :global(.archive-event):not(:has(time)) { display:block }
+.story .highlights small { display:block; grid-column:2 }
+@media(min-width:951px) {
+  .story button.row:not(.archived) { grid-template-columns:34% minmax(0,1fr); grid-template-rows:auto auto 1fr }
+  .story .row .cover { min-height:309px; padding-bottom:160px }
+  .story button.row .itinerary { grid-area:1/2/5/3; border-left:1px solid var(--line) }
+  .story button.row :global(.trip-readiness) { flex-direction:column; align-items:start; gap:14px; padding:22px 24px }
+  .story button.row :global(.trip-readiness)>span { width:100%; gap:9px }
+  .story .row :global(.trip-readiness) :global(.sr-only) { position:static; height:auto; width:auto; clip-path:none; margin-left:auto; color:var(--muted); font-weight:400 }
+}
+@media(max-width:950px) {
+  .story button.row .cover { min-height:120px; padding:18px 45% 15px 18px }
+  .story .row .cover .art { width:46%; max-width:218px; left:auto }
+  .story button.row .itinerary { padding-top:4px }
+}
+@media(max-width:700px) {
+  .story:has(:global(.business-trip-list)) :global(.experience-heading) h1 { font-size:22px }
+  .story:has(.row) :global(.collection-summary) { margin:0 0 10px }
+  .story button.row .cover,.story button.row .archiveCity { min-height:80px; padding:12px 44% 12px 14px }
+  .story .row .cover strong { font-size:25px }
+  .story .row .open { display:none }
+  .story button.row :is(.cover,.archiveCity) small { font-size:12px }
+  .story button.row :global(.trip-readiness) { padding:10px 14px; font-size:12px }
+  .story button.row .itinerary { padding:0 14px 12px; gap:6px }
+  .story .row .day { font-size:15px; margin-bottom:2px }
+  .story .row .point { padding:4px 0; grid-template-columns:41px 18px minmax(0,1fr); gap:6px }
+  .story .row .point>span,.story .row .point>time { font-size:14px }
+  .story .point small { font-size:12px; line-height:1.35 }
+  .story .point:not(:last-child)::after { top:25px; left:55px }
+  .story .lookup { flex-basis:100% }
+  .story:global(.history-panel) :global(.history-filters) .lookup input[type=search] { font-size:16px }
+  .story .totals { margin:0 0 4px }
+  .totals b { font-size:24px }
+  .story button.row.archived { grid-template-columns:minmax(0,1fr) }
+  .story button.row .archiveCity .art { width:43% }
+  .story .row.archived>svg { position:absolute; top:14px; right:12px }
+  .story .row .highlights { padding:14px; gap:12px }
+  .story .highlights>span { grid-template-columns:56px minmax(0,1fr); font-size:14px }
+  .story .highlights :global(.archive-event) { grid-template-columns:38px minmax(0,1fr) }
 }

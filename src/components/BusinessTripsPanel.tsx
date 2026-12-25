@@ -1,3 +1,4 @@
+import { DestinationArt } from "./DestinationArt";
 import { JourneyIcon } from "../experience/JourneyIcon";
 import styles from "./TripStory.module.css";
 import { TimelineRow } from "../experience/TimelineRow";
@@ -82,7 +83,7 @@ function TripPreview({trip, orders}: {trip: BusinessTrip; orders: TripBooking[]}
   const dates=[...new Set(preview.map(p=>localDateKey(p.start)))];
   return <span className={styles.itinerary}>
     {dates.map(day=><span key={day} className={styles.sequence}>
-      <time dateTime={day} className={styles.day}>{dateLabel(day)}　{weekday.format(new Date(day+"T12:00:00+08:00"))}</time>
+      <time dateTime={day} className={styles.day}>{dateLabel(day)} <span>{weekday.format(new Date(day+"T12:00:00+08:00"))}</span></time>
       {preview.filter(p=>localDateKey(p.start)===day).map(({id,start,label,icon,note})=>
         <span className={styles.point} key={id} data-kind={icon}>
           <JourneyIcon name={icon} size={17} />
@@ -227,8 +228,9 @@ export function BusinessTripsPanel({ grip, looseOrders=[], candidates, onAssign,
           return <li key={trip.id}>
             <button type="button" className={`business-trip-row ${styles.row}`} onClick={() => onTrip(trip.id)}>
               <span className={styles.cover}>
+                <span className={styles.art}><DestinationArt cities={trip.cities}/></span>
                 <span className="v2-trip-destination"><strong>{trip.cities.join(" → ")}</strong><small>{rangeLabel(trip)} · {trip.days.reduce((total,day) => total + day.events.length,0)} 项安排</small></span>
-                <ChevronRight size={19} aria-hidden="true" />
+                <span className={styles.open}>查看行程 <ChevronRight size={15} aria-hidden="true" /></span>
               </span>
               {unified && plan ? <span className="trip-readiness" aria-label="出行准备">
                 {readiness(plan).map(({label,ready})=><span key={label} data-ready={ready}>

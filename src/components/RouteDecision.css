@@ -198,3 +198,43 @@
 @media(prefers-reduced-motion:no-preference){
  .connection-pair time,.connection-verdict,.arrival-estimate{animation:wayline-reading .18s var(--ease-out)}
 }
+
+/* Keep the next decision and the first later connection at risk in one glance. */
+.today-workspace .today-timeline .timeline-item[data-state=lead] { padding-bottom:6px }
+.today-workspace .today-timeline [data-state=lead] .experience-timeline-text strong {
+  font-size:23px; line-height:1.35; font-weight:600; letter-spacing:-.03em
+}
+.today-workspace .today-timeline .is-featured-stop .featured-commute.text-action {
+  grid-column:1/-1; padding:12px 14px; border:0; border-radius:13px; gap:8px;
+  background:color-mix(in srgb,var(--selection) 68%,var(--surface)); transition:background var(--work-motion)
+}
+.today-workspace .today-timeline .is-featured-stop .featured-commute:hover { background:var(--selection) }
+.today-workspace .featured-commute .arrival-estimate { gap:22px; font-variant-numeric:tabular-nums }
+.today-workspace .featured-commute .arrival-margin { color:var(--danger); line-height:1.4 }
+.today-workspace .featured-commute .commute-toggle { color:var(--brand) }
+.today-timeline .connection-alert { margin:0 0 12px; list-style:none }
+.today-timeline .connection-alert button {
+  display:flex; align-items:center; gap:10px; text-align:start; width:100%; min-height:48px;
+  border:0; border-bottom:1px solid var(--line); padding:6px 4px 12px;
+  color:var(--signal); background:none
+}
+.connection-alert span { display:grid; flex:1; min-width:0; gap:2px }
+.connection-alert strong { color:var(--ink); font-size:14px; font-weight:550; overflow-wrap:anywhere }
+.connection-alert small { font-size:13px }
+.connection-alert button:hover strong { color:var(--signal) }
+.today-timeline [data-connection] { scroll-margin-top:8px }
+@media(max-width:700px) {
+  .today-workspace .today-timeline .timeline-item[data-state=lead] { padding:3px 0 0 }
+  .today-workspace .today-timeline .is-featured-stop .featured-commute.text-action { gap:5px; padding:10px 12px; margin-bottom:0 }
+  .today-workspace .today-timeline .connection-alert { margin-top:0 }
+  .today-workspace .today-timeline .connection-alert button { padding-block:4px 8px }
+}
+.route-reading button.faster-option {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; text-align:start; gap:2px 6px;
+  padding:8px 11px; width:100%; border:none; border-radius:10px; font-size:14px; color:var(--brand);
+  background:color-mix(in srgb,var(--selection) 65%,transparent)
+}
+.faster-option svg { grid-area:1/2/3/3 }
+.route-reading .faster-option small { color:var(--ink); font-size:13px }
+.route-reading .faster-option small[data-late=true] { color:var(--danger) }
+.route-reading button.faster-option:hover { background:var(--selection) }

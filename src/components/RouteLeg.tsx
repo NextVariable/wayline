@@ -1,7 +1,7 @@
-import { connectionOutcome, departureReading, pathDescription } from "../experience/connection";
+import { compareArrival, connectionOutcome, departureReading, pathDescription } from "../experience/connection";
 import {loadReference} from "../lib/exampleRoutes";
 import "./RouteDecision.css";
-import { ChevronDown, CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
+import { ChevronRight, ChevronDown, CarFront, Footprints, TrainFront, CarTaxiFront, Navigation } from "lucide-react";
 import { Control } from "../experience/Controls";
 import { readDemoMode } from "../lib/demoScope";
 import { useEffect, useMemo, useState, useRef, type ReactNode } from "react";
@@ -106,6 +106,8 @@ export function RouteLeg({
     const total=Math.ceil(o.minutes)+(o.accessMinutes??(roadAccessMode(o.mode)?ROAD_ACCESS_DEFAULTS[o.mode]:0));
     return [{total,mode:o.mode,indicative:o.indicative}];
   }).sort((a,b)=>a.total-b.total)[0];
+  const comparison = best && reading && plan?.doorToDoorMinutes != null
+    ? compareArrival(reading, plan.doorToDoorMinutes, plan.bufferMinutes, best.total) : null;
   return (
     <div ref={container} className={`route-leg${status === "insufficient" || status === "overlap" ? " is-late" : ""}`} data-status={sameSpot ? "same-spot" : status ?? (loading ? "loading" : failed ? "pending" : "idle")} aria-busy={loading}>
       {!inline && <div className="leg-head">
@@ -135,8 +137,13 @@ export function RouteLeg({
                 {delayed?"推演 · ":synthetic?"模拟 · ":plan.reference?"参考 · ":""}{reading.outcome}
                 {reading.slack < -plan.bufferMinutes && plan.bufferMinutes>0 && <small>含 {plan.bufferMinutes} 分钟缓冲，共差 {-reading.slack} 分钟</small>}
               </div>
-              {best && onChooseMode && best.mode!==mode && best.total < plan.doorToDoorMinutes! &&
-                <button type="button" className="text-action" onClick={()=>onChooseMode(best.mode)}>对比{modeName(best.mode)} · {best.indicative?"估算可省":"约省"} {plan.doorToDoorMinutes!-best.total} 分钟</button>}
+              {best && comparison && onChooseMode && (
+                <button type="button" className="faster-option" onClick={()=>onChooseMode(best.mode)}>
+                  <span>切换{modeName(best.mode)} · {best.indicative?"估算可省":"约省"} {comparison.saved} 分钟</span>
+                  <small data-late={comparison.late}>预计 {legClock(comparison.arrival)} 抵达 · {comparison.note}</small>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              )}
             </>}
           </div>}
           {onChooseMode && (
