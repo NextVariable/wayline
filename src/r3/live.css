@@ -228,3 +228,29 @@
     font-size: 27px;
   }
 }
+
+.r3.r-live.live-login {
+  display: grid;
+  grid-template-columns: minmax(0, 438px);
+  place-content: center;
+  padding: 18px;
+  background: var(--soft);
+}
+.r3.live-login .r-sheet {
+  position: relative;
+  inset: auto;
+  max-height: calc(100dvh - 36px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 10px 34px #1328470c;
+}
+.r3.live-login header {
+  display: flex;
+  height: 64px;
+}
+.r3.live-login .r-handle, .r3.live-login .r-avatar {
+  display: none;
+}
+.r3.live-login .live-access { padding: 4px 0 8px; }
+.r3.live-login .live-access button { width: 100%; justify-content: center; }
+.r3.r-live .r-talk small { color: var(--muted); }

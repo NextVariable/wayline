@@ -119,11 +119,14 @@ export default function PersonalLive(p: Props) {
   const [warning, warn] = useState("");
   const [transfer, change] = useState<Transfer>();
   const [reserve, pad] = useState(10);
+  const [mapStatus, setMapStatus] = useState("正在加载");
+  const [routeStatus, setRouteStatus] = useState("选择出行方式后验证");
+  const [modelStatus, setModelStatus] = useState("已配置 · 尚未调用");
   const [ai, setAI] = useState<AiStatus>();
   const [checking, check] = useState(false);
   const [draft, write] = useState("");
   const [talk, say] = useState<
-    { q: string; a?: string; failed?: boolean; day: string }[]
+    { q: string; a?: string; failed?: boolean; day: string; source?: string }[]
   >([]);
   const [sending, send] = useState(false);
   const ready = p.account === "ready";
@@ -208,7 +211,7 @@ export default function PersonalLive(p: Props) {
         ? "未找到密钥"
         : !enabled
           ? "未启用或预算不足"
-          : "已配置 · 发送后验证";
+          : modelStatus;
   const activate = (id: string) => {
     pick(id);
     show("day");
@@ -275,9 +278,17 @@ export default function PersonalLive(p: Props) {
         departure,
         controller.signal,
       );
-      if (!controller.signal.aborted) change({ ...value, response });
+      if (!controller.signal.aborted) {
+        setRouteStatus(
+          modes[mode] + " · " + time(response.observed) + " 已取得路线",
+        );
+        change({ ...value, response });
+      }
     } catch {
-      if (!controller.signal.aborted) change({ ...value, error: true });
+      if (!controller.signal.aborted) {
+        setRouteStatus(modes[mode] + " · 最近一次查询失败");
+        change({ ...value, error: true });
+      }
     }
   }
   async function ask() {
@@ -318,17 +329,26 @@ export default function PersonalLive(p: Props) {
         messages: [...trail, { role: "user", content: prompt }],
         context: p.context,
       });
+      if (r.ok && r.usage) setModelStatus("本次已收到模型回答");
+      if (!r.ok && r.status >= 500) setModelStatus("最近一次请求未成功");
       say((old) => [
         ...old.slice(0, -1),
         {
           day,
           q,
           failed: !r.ok,
+          source: r.ok
+            ? r.usage
+              ? "DeepSeek"
+              : "Wayline 本地计算"
+            : undefined,
           a: r.ok
             ? r.message + (r.proposal ? "（仅供参考，未写入）" : "")
-            : r.status === 429
-              ? "已达到用量限制。"
-              : "模型未返回有效回答，请检查连接。",
+            : r.code === "model_busy"
+              ? "助手正忙，请稍后再试。"
+              : r.status === 429
+                ? "已达到用量限制。"
+                : "模型未返回有效回答，请检查连接。",
         },
       ]);
     } catch {
@@ -372,7 +392,9 @@ export default function PersonalLive(p: Props) {
           {p.calendarError || p.calendar?.needsReconnect
             ? "同步失败，点击核对"
             : p.calendar?.connected
-              ? synced(p.calendar.lastSync)
+              ? p.calendar.selected?.length
+                ? synced(p.calendar.lastSync)
+                : "已授权 · 请选择日历"
               : "选择日历或重新授权"}
         </small>
       </button>
@@ -388,6 +410,14 @@ export default function PersonalLive(p: Props) {
                 : "检查只读授权"}
         </small>
       </button>
+      <div className="live-source">
+        <b>高德地图</b>
+        <small>{mapStatus}</small>
+      </div>
+      <div className="live-source">
+        <b>高德路线</b>
+        <small>{moving ? "正在查询" : routeStatus}</small>
+      </div>
       <div className="live-source">
         <b>DeepSeek</b>
         <small>{aiText}</small>
@@ -434,7 +464,11 @@ export default function PersonalLive(p: Props) {
       </h1>
       {!pending && (
         <>
-          <p>登录后读取已授权的日历和出行订单。你可以分别管理这两项连接。</p>
+          <p>
+            {import.meta.env.MODE === "mac"
+              ? "请使用受邀的 Google 账号。首次登录后可分别授权日历和 Gmail，以后打开自动同步。"
+              : "登录后读取已授权的日历和出行订单。你可以分别管理这两项连接。"}
+          </p>
           {p.account === "guest" ? (
             <button className="primary" onClick={p.signin}>
               使用 Google 登录 <ArrowUpRight />
@@ -566,6 +600,7 @@ export default function PersonalLive(p: Props) {
     <main
       className={
         "r3 r-live " +
+        (ready ? "" : "live-login ") +
         (dark ? "dark " : "") +
         (height === 1 ? "raised" : height === -1 ? "lowered" : "")
       }
@@ -642,7 +677,8 @@ export default function PersonalLive(p: Props) {
                     <h1>问 Wayline</h1>
                     <p>DeepSeek · {aiText}</p>
                     <p>
-                      发送时附带当前行程摘要，不含邮件正文。所有决定由你确认。
+                      行程核对优先在本机计算。调用 DeepSeek
+                      时发送问题和当前安排摘要，不附带邮件正文。
                     </p>
                     {talk
                       .filter((t) => t.day === day)
@@ -650,6 +686,7 @@ export default function PersonalLive(p: Props) {
                         <div className="r-talk" key={i}>
                           <b>{t.q}</b>
                           <p>{t.a || "正在分析…"}</p>
+                          {t.source && <small>{t.source}</small>}
                         </div>
                       ))}
                   </>
@@ -766,18 +803,21 @@ export default function PersonalLive(p: Props) {
           </form>
         )}
       </aside>
-      <LiveMap
-        rows={rows}
-        selected={selected}
-        from={origin}
-        route={shape}
-        dark={dark}
-        toggle={() => setDark((x) => !x)}
-        locate={ready ? handleLocation : p.accountPage}
-        busy={busy}
-        onPick={activate}
-        location={position}
-      />
+      {ready && (
+        <LiveMap
+          onStatus={setMapStatus}
+          rows={rows}
+          selected={selected}
+          from={origin}
+          route={shape}
+          dark={dark}
+          toggle={() => setDark((x) => !x)}
+          locate={ready ? handleLocation : p.accountPage}
+          busy={busy}
+          onPick={activate}
+          location={position}
+        />
+      )}
     </main>
   );
 }

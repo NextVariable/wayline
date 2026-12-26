@@ -12,6 +12,7 @@ import type { RouteShape } from "../lib/routeShapes";
 import type { Coord, Visit } from "./personalAgenda";
 
 type Props = {
+  onStatus: (text: string) => void;
   rows: Visit[];
   selected?: Visit;
   onPick: (id: string) => void;
@@ -25,6 +26,7 @@ type Props = {
 };
 
 export default function LiveMap({
+  onStatus,
   rows,
   selected,
   onPick,
@@ -51,12 +53,17 @@ export default function LiveMap({
   const pick = useRef(onPick);
   pick.current = onPick;
   useEffect(() => {
-    if (!key || !ref.current) return;
+    if (!key || !ref.current) {
+      onStatus("未载入地图配置");
+      return;
+    }
+    onStatus("正在加载");
     let disposed = false,
       map: AMapInstance | undefined;
     setFailed(false);
     const timer = setTimeout(() => {
       disposed = true;
+      onStatus("地图连接超时");
       setFailed(true);
     }, 12500);
     AMapLoader.load({ key, version: "2.0", plugins: ["AMap.AutoComplete"] })
@@ -70,18 +77,25 @@ export default function LiveMap({
           showIndoorMap: false,
         });
         clearTimeout(timer);
+        onStatus("已初始化 · 等待底图");
+        map.on("complete", () => {
+          if (!disposed) onStatus("底图已加载");
+        });
         setValue({ sdk, map });
       })
       .catch(() => {
         clearTimeout(timer);
-        if (!disposed) setFailed(true);
+        if (!disposed) {
+          onStatus("地图加载失败");
+          setFailed(true);
+        }
       });
     return () => {
       disposed = true;
       clearTimeout(timer);
       map?.destroy();
     };
-  }, [key, retry]);
+  }, [key, retry, onStatus]);
   useEffect(() => {
     value?.map.setMapStyle(style);
   }, [value, style]);

@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 const equal = (a, b) => timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
-export function createWebHost({ macLocal=false, root = resolve('dist'), password = '', secret = randomBytes(32).toString('hex'), secure = false, publicOrigin = '' } = {}) {
+export function createWebHost({ macLocal=false, allowMap=()=>true, root = resolve('dist'), password = '', secret = randomBytes(32).toString('hex'), secure = false, publicOrigin = '' } = {}) {
   root = resolve(root);
   const sign = value => createHmac('sha256', secret).update(value).digest('hex');
   const authorized = request => {
@@ -61,10 +61,11 @@ export function createWebHost({ macLocal=false, root = resolve('dist'), password
       const ext = file.split('.').at(-1);
       const mime = { html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2',ico:'image/x-icon' }[ext] || 'application/octet-stream';
       if (macLocal && ext==='html'){
-        const raw=process.env.VITE_AMAP_KEY||'';
+        const showMap = await allowMap(request);
+        const raw=!showMap?'':process.env.VITE_AMAP_KEY||'';
         const key=/^[a-z0-9_-]{10,100}$/i.test(raw)?raw:'';
         const day=process.env.VITE_AMAP_DAY_STYLE||process.env.WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE||'';
-        const style=/^[a-f0-9]{32}$/i.test(day)?day:'';
+        const style=showMap && /^[a-f0-9]{32}$/i.test(day)?day:'';
         const html=(await readFile(actualFile,'utf8')).replace('<head>','<head><script>window.waylineBrowserKey='+JSON.stringify(key)+';window.waylineMapStyle='+JSON.stringify(style)+'</script>');
         response.writeHead(200,{'Content-Type':mime,'Cache-Control':'private,no-store','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin'});
         response.end(request.method==='HEAD'?undefined:html);

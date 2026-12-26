@@ -1,3 +1,4 @@
+import {invitePolicy} from "./invitations.mjs";
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {resolve} from 'node:path';
 import {openCalendarVault} from './calendar-vault.mjs';
@@ -26,6 +27,7 @@ export function normalizeGoogleEvent(item,connectionId,calendar) {
   return {id:eventKey(connectionId,calendar.id,item.id),uid:text(item.iCalUID||item.id),title:text(item.summary||'未命名事件'),location:text(item.location),description:text(item.description),start,end,allDay:!!item.start.date,timezone:item.start.timeZone||calendar.timeZone||'UTC',calendar:text(calendar.summary||calendar.id),google:{connectionId,calendarId:calendar.id,eventId:item.id,updated:item.updated||'',originalStart:item.originalStartTime?.dateTime||item.originalStartTime?.date||null}};
 }
 export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=Date.now,openVault=openCalendarVault,intervalMs=120000,accountFor=async()=>null}={}) {
+  const invited=invitePolicy(env);
   const origin=env.PUBLIC_ORIGIN||`http://127.0.0.1:${env.PORT||8787}`;
   const base=new URL(origin);if(base.pathname!=='/'||base.search||base.hash||base.username||base.password||(!['127.0.0.1','localhost','[::1]'].includes(base.hostname)&&base.protocol!=='https:'))throw new Error('日历同步需要 HTTPS 或本机地址');
   const redirectUri=env.GOOGLE_REDIRECT_URI||`${base.origin}/api/calendar/google/callback`;
@@ -46,6 +48,7 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
   }
   const ownerFrom=url=>{const owner=url.searchParams.get('owner')||'';if(!owner||owner.length>160||/[\u0000-\u001f]/.test(owner))failure(400,'请重新选择当前空间');if(owner.toLowerCase().startsWith('demo:'))failure(400,'演示工作区不支持连接 Google 日历');return owner;};
   async function requireOwner(req, owner) {
+    if (invited && !owner.startsWith('google:')) failure(401,'请先登录受邀账号');
     if (!owner.startsWith('google:')) return;
     const account = await accountFor(req);
     if (!account || !same(owner, 'google:' + account.id)) failure(401,'请先登录对应的 Wayline 账号');
@@ -183,7 +186,7 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
     job.finally(()=>locks.delete(key)).catch(()=>{});
     return job;
   }
-  async function tick(){if(!configured)return;const store=await vault();for(const [key,c]of Object.entries(store.data.connections)){if(c.selected.length&&!c.reconnect&&store.data.sessions[c.session]?.until>now()&&now()-(c.lastAttempt||c.lastSync||0)>=intervalMs)await sync(key).catch(()=>{});}}
+  async function tick(){if(!configured)return;const store=await vault();for(const [key,c]of Object.entries(store.data.connections)){if((!invited || (c.owner?.startsWith('google:') && invited(c.identity))) && c.selected.length&&!c.reconnect&&store.data.sessions[c.session]?.until>now()&&now()-(c.lastAttempt||c.lastSync||0)>=intervalMs)await sync(key).catch(()=>{});}}
   function start(){if(configured&&!timer){timer=setInterval(()=>void tick().catch(()=>{}),Math.min(intervalMs,60000));timer.unref();}}
   const stop=()=>{clearInterval(timer);timer=undefined;};
   async function handle(req,res){const url=new URL(req.url,base);if(!url.pathname.startsWith('/api/calendar/google/'))return false;

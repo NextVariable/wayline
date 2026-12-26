@@ -238,3 +238,12 @@ describe("business schema validation", () => {
     }, { now })).toMatchObject({ proposal: { endTime: "01:00", endDate: "2026-11-29" } });
   });
 });
+
+it("shares one daily call cap across invitations without resetting it on removal", () => {
+  const budget = createAiBudget({config:approved(), sharedLimit:true});
+  for(const owner of ["a", "b", "a"])
+    expect(budget.begin({owner, task:"copilot"}).allowed).toBe(true);
+  budget.forgetOwner("a");
+  expect(budget.snapshot("b").callsUsed).toBe(3);
+  expect(budget.begin({owner:"c", task:"intake"}).code).toBe("daily_limit");
+});

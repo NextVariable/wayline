@@ -1,3 +1,4 @@
+import { localInvites } from "./mac-invites.mjs";
 import { homedir } from "node:os";
 import { readFileSync, lstatSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -85,6 +86,11 @@ function discover() {
   return choose();
 }
 async function main() {
+  if (isMac && process.argv[2] === "--manage-invites") {
+    const list = await localInvites({ edit: true });
+    console.log("本机可用账号数 " + list.length + "。请重启 Wayline 后使用。");
+    return;
+  }
   const root = resolve(
     process.argv[2] ||
       (isProject(old) &&
@@ -194,9 +200,16 @@ async function main() {
     stop("本机 8787 端口已占用。为避免两个服务同时写入行程，启动已停止。");
   }
   await new Promise((r) => probe.close(r));
+  let suggestion = "";
   for (const path of folders)
     try {
-      if (!reconnect || complete(path)) await openCalendarVault(path);
+      if (!reconnect || complete(path)) {
+        const { data } = await openCalendarVault(path);
+        if (path === folders[0]) {
+          const accounts = Object.values(data.accounts || {});
+          if (accounts.length === 1) suggestion = accounts[0].email || "";
+        }
+      }
     } catch {
       stop("无法打开原有加密资料，未重置。请检查是否为同一次备份的文件。");
     }
@@ -205,6 +218,15 @@ async function main() {
       ? "将使用独立目录重新授权。"
       : "原账号与日历资料可读取。不要同时启动其他本地 Wayline 服务。",
   );
+  if (isMac) {
+    try {
+      const list = await localInvites({ suggestion });
+      env.WAYLINE_INVITED_EMAILS = list.join(",");
+      console.log("仅限本机邀请名单中的 Google 账号。");
+    } catch (e) {
+      stop(e.message || "未能载入邀请名单，未启动。");
+    }
+  }
   const { server } = await import("../server/index.mjs");
   if (!server.listening) await once(server, "listening");
   const res = await fetch(origin + "/healthz", {

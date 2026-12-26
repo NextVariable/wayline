@@ -70,7 +70,7 @@ export function createFileUsageStore(file) {
   return { read, write };
 }
 
-export function createAiBudget({ config, store = createMemoryUsageStore(), now = Date.now }) {
+export function createAiBudget({ config, sharedLimit = false, store = createMemoryUsageStore(), now = Date.now }) {
   const readDay = (data, day) => {
     data.days[day] ??= emptyDay();
     return data.days[day];
@@ -85,13 +85,14 @@ export function createAiBudget({ config, store = createMemoryUsageStore(), now =
     ((usage.inputTokens ?? 0) * config.inputPricePerMTok +
       (usage.outputTokens ?? 0) * config.outputPricePerMTok) / CURRENCY_SCALE;
 
+  const totalCalls = current => Object.values(current.tasks).reduce((sum, count) => sum + count, 0);
   const snapshot = (owner) => {
     const current = day();
     const spentUsd = Math.max(0, current.costUsd);
     return {
       spentUsd: Math.round(spentUsd * 1_000_000) / 1_000_000,
       remainingUsd: Math.max(0, Math.round((config.dailyBudgetUsd - spentUsd) * 1_000_000) / 1_000_000),
-      callsUsed: owner ? current.calls[owner] ?? 0 : Object.values(current.calls).reduce((sum, count) => sum + count, 0),
+      callsUsed: sharedLimit ? totalCalls(current) : owner ? current.calls[owner] ?? 0 : Object.values(current.calls).reduce((sum, count) => sum + count, 0),
       tokens: { input: current.inputTokens, output: current.outputTokens },
       tasks: { ...current.tasks },
     };
@@ -116,7 +117,7 @@ export function createAiBudget({ config, store = createMemoryUsageStore(), now =
     const data = store.read();
     const current = readDay(data, usageDay(now()));
     const used = current.calls[owner] ?? 0;
-    if (used >= config.dailyCallLimit) {
+    if (used >= config.dailyCallLimit || (sharedLimit && totalCalls(current) >= config.dailyCallLimit)) {
       return { allowed: false, code: "daily_limit", status: 429, message: "今日模型调用次数已达上限" };
     }
     // The worst-case cost of this task must fit in the remaining daily budget.

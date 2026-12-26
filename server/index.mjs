@@ -1,3 +1,4 @@
+import {invitePolicy, needsAccount} from "./invitations.mjs";
 import {resolve as resolvePath} from 'node:path';
 import { createFlightSupplier } from './flight-supply.mjs';
 
@@ -38,6 +39,7 @@ if (!macLocal && existsSync(".env.local")) {
   }
 }
 
+const invited = invitePolicy(process.env);
 configureNetworkProxy(process.env, http.setGlobalProxyFromEnv);
 const port = Number(process.env.PORT ?? 8787);
 
@@ -56,7 +58,7 @@ if (!loopback && !process.env.WEB_ACCESS_PASSWORD)
 if (!loopback && process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://'))
   throw new Error('Public production hosting requires an HTTPS PUBLIC_ORIGIN');
 if(macLocal && (host!=='127.0.0.1'||process.env.PUBLIC_ORIGIN!=='http://127.0.0.1:8787'||port!==8787)) throw Error('Mac workspace requires loopback');
-const serveWeb = createWebHost({ ...(macLocal && {root:resolvePath(import.meta.dirname,'../dist'),macLocal}), password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
+const serveWeb = createWebHost({ allowMap: request => !invited || accounts.accountFor(request), ...(macLocal && {root:resolvePath(import.meta.dirname,'../dist'),macLocal}), password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
 // The anonymous API routes spend the operator's map quota. Limit each caller, add a
 // stricter budget for routes that fetch outside pages, and cap the whole site.
 const positiveInt = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
@@ -93,6 +95,7 @@ googleCalendar.start();
 const aiConfig = readAiConfig(process.env);
 const aiBudget = createAiBudget({
   config: aiConfig,
+  sharedLimit: !!invited,
   store: createFileUsageStore(process.env.AI_USAGE_FILE || '.wayline-private/ai-usage.json'),
 });
 const aiProvider = createDeepSeekProvider({ config: aiConfig });
@@ -108,6 +111,16 @@ const aiRoutes = createAiRoutes({
 const aiLimiter = createRateLimiter({ limit: aiConfig.rateLimitPerMinute });
 console.log(`Wayline AI: ${aiConfig.enabled ? `enabled (${aiConfig.model})` : `disabled (${aiConfig.reason})`}`);
 
+
+// One in-flight model task per invited installation. Check the shared allowance again
+// after the preceding call has written its usage. No queued requests after sign-out.
+let modelBusy = false;
+async function handleAI(args) {
+  if (!invited || !["/api/ai/intake", "/api/ai/copilot"].includes(args.route)) return aiRoutes(args);
+  if (modelBusy) return {status:429,payload:{ok:false,code:"model_busy",error:"助手正在处理另一条请求，请稍后再试。"}};
+  modelBusy = true;
+  try { return await aiRoutes(args); } finally { modelBusy = false; }
+}
 
 function readJson(request) {
   return new Promise((resolve, reject) => {
@@ -427,6 +440,10 @@ const server = http.createServer(async (request, response) => {
     }
   }
   try {
+    if (invited && needsAccount(new URL(request.url, publicOrigin).pathname) && !await accounts.accountFor(request)) {
+      send(response,401,{error:'请先使用受邀的 Google 账号登录'});
+      return;
+    }
     // This callback authenticates its own browser-bound, single-use OAuth state.
     if (request.url?.startsWith("/api/calendar/google/callback?") && await googleCalendar.handle(request,response)) return;
     if (request.url?.startsWith("/api/auth/google/callback?") && await accounts.handle(request, response)) return;
@@ -469,7 +486,7 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
-    const aiResult = await aiRoutes({ route, body, request, response });
+    const aiResult = await handleAI({ route, body, request, response });
     if (aiResult) {
       send(response, aiResult.status, aiResult.payload);
       return;

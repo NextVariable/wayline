@@ -18,7 +18,7 @@ function response() {
 const cookiesOf = (res: {headers: Record<string, any>}) => ([] as string[]).concat(res.headers['Set-Cookie'] ?? []);
 const cookieValue = (res: {headers: Record<string, any>}, name: string) => cookiesOf(res).find(c => c.startsWith(name + '='))?.split(';')[0];
 
-function setup({configured = true, gmail = false, sub = 'g-123', email = 'a@example.com', name = 'Ada', emailVerified = true, maxWorkspaceBytes = undefined as number | undefined, onOwnerDeleted = async (_owner: string) => {} } = {}) {
+function setup({invites = undefined as string | undefined, configured = true, gmail = false, sub = 'g-123', email = 'a@example.com', name = 'Ada', emailVerified = true, maxWorkspaceBytes = undefined as number | undefined, onOwnerDeleted = async (_owner: string) => {} } = {}) {
   let clock = Date.parse('2026-11-12T01:00:00Z'), failSave = false, user = {sub, email, name};
   const store = {data: {} as any, save: vi.fn(async () => { if (failSave) throw new Error('disk'); })};
   const openVault = vi.fn(async () => store);
@@ -31,6 +31,7 @@ function setup({configured = true, gmail = false, sub = 'g-123', email = 'a@exam
   });
   const env = configured ? {GOOGLE_CLIENT_ID: 'test-id', GOOGLE_CLIENT_SECRET: 'test-secret', PUBLIC_ORIGIN: ORIGIN,
     ...(gmail && {GMAIL_ORDERS_ENABLED: '1'})} : {PUBLIC_ORIGIN: ORIGIN};
+  if (invites !== undefined) Object.assign(env, {WAYLINE_INVITED_EMAILS:invites});
   const service = createAccountService({env, fetcher, now: () => clock, openVault, maxWorkspaceBytes, onOwnerDeleted});
   const call = async (path: string, {method = 'GET', body, cookie = '', origin = ORIGIN, type = 'application/json'}: {method?: string; body?: unknown; cookie?: string; origin?: string; type?: string} = {}) => {
     const raw = body === undefined ? [] : [typeof body === 'string' ? body : JSON.stringify(body)];
@@ -307,4 +308,26 @@ it('refuses a sign-in identity with an unverified email', async () => {
 it('rejects a sign-in callback configured with a fragment', () => {
  expect(() => createAccountService({env:{GOOGLE_SIGNIN_REDIRECT_URI:
    ORIGIN+'/api/auth/google/callback#fragment'}})).toThrow('回调地址');
+});
+
+it('only issues a session for an exact verified invitation, never on a matching prefix', async () => {
+  const s = setup({invites: " A@example.com, b@example.com "});
+  const {session} = await s.signIn();
+  expect(session).toBeTruthy();
+  s.setUser({sub:'other',email:'a@example.com.test',name:'Other'});
+  const refused = await s.signIn();
+  expect(refused.callback.status).toBe(403);
+  expect(refused.session).toBeUndefined();
+  expect(Object.keys(s.store.data.accounts)).toHaveLength(1);
+  expect((await s.call('/api/auth/me',{cookie:session})).json().signedIn).toBe(true);
+  s.setUser({sub:'invited',email:'b@example.com',name:'Invited'});
+  expect((await s.signIn()).session).toBeTruthy();
+  expect((await setup({invites:'a@example.com',emailVerified:false}).signIn()).callback.status).toBe(403);
+});
+
+it('rechecks the invitation on a pre-existing session before serving private data', async () => {
+  const s = setup({invites:'a@example.com'});
+  const {session} = await s.signIn();
+  const removed = createAccountService({env:{GOOGLE_CLIENT_ID:'test',GOOGLE_CLIENT_SECRET:'test',WAYLINE_INVITED_EMAILS:'b@example.com'},openVault:s.openVault});
+  expect(await removed.accountFor({headers:{cookie:session}})).toBeNull();
 });

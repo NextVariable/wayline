@@ -1,3 +1,4 @@
+import { invitePolicy } from "./invitations.mjs";
 /** Google sign-in, browser sessions and one stored workspace per account. */
 import {randomBytes, createHash, timingSafeEqual} from 'node:crypto';
 import {resolve} from 'node:path';
@@ -29,6 +30,7 @@ function readCookies(req) {
 }
 
 export function createAccountService({env = process.env, fetcher = fetch, now = Date.now, openVault = openCalendarVault, maxWorkspaceBytes = MAX_WORKSPACE_BYTES, onOwnerDeleted = async () => {}} = {}) {
+  const invited = invitePolicy(env);
   const base = new URL(env.PUBLIC_ORIGIN || `http://127.0.0.1:${env.PORT || 8787}`);
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
   if (base.pathname !== '/' || base.search || base.hash || base.username || base.password || (!local && base.protocol !== 'https:')) throw new Error('登录需要 HTTPS 或本机地址');
@@ -80,6 +82,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     const session = store.data.sessions[hash(token)];
     if (!session || session.until <= now()) return null;
     const account = store.data.accounts[session.account];
+    if (invited && !invited(account?.email)) return null;
     return account ? {id: session.account, email: account.email, name: account.name} : null;
   }
 
@@ -137,6 +140,8 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     if (!token.access_token) fail(502, 'Google 未返回有效登录');
     const profile = await jsonFetch('https://openidconnect.googleapis.com/v1/userinfo', {headers: {Authorization: `Bearer ${token.access_token}`}});
     if (typeof profile.sub !== 'string' || !profile.sub) fail(502, 'Google 未返回账号信息');
+    if (invited && (profile.email_verified !== true || !invited(profile.email)))
+      fail(403, '这个 Google 账号未获本机邀请。请使用受邀邮箱登录。');
     const id = hash(profile.sub);
     if (flow.mailBinding) {
       if (!same(id, flow.mailBinding.account)) fail(403, '请使用与 Wayline 登录一致的 Google 账号');

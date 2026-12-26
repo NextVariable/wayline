@@ -169,6 +169,7 @@ export default function App() {
   const [personalOpen] = useState(() => {
     if (isPublicPreview || localExample || isShowcase) return false;
     const url=new URL(location.href);
+    if (import.meta.env.MODE === "mac" && url.pathname === "/") return true;
     try {return liveEntry(url,sessionStorage)} catch {return liveEntry(url)}
   });
   const [pickedDay, setPickedDay] = useState<string>();
