@@ -6,7 +6,7 @@ html:has(.spatial-showcase.is-entering) body {
   overflow: visible;
 }
 #root:has(.spatial-showcase.is-entering) {
-  min-height: calc(100dvh + 245svh);
+  min-height: calc(100dvh + 165svh);
 }
 .spatial-showcase.is-entering {
   position: fixed;
@@ -20,7 +20,7 @@ html:has(.spatial-showcase.is-entering) body {
   inset: -1.4%;
   transform-origin: 58% 45%;
   pointer-events: none;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 .spatial-room img {
   display: block;
@@ -34,17 +34,21 @@ html:has(.spatial-showcase.is-entering) body {
   inset: 0;
   overflow: hidden;
   isolation: isolate;
-  transform-origin: 0 0;
+  transform-origin: center;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / calc(.88 * var(--spatial-edge))),
+    0 0 0 10px rgb(228 238 246 / calc(.26 * var(--spatial-edge))),
+    0 0 0 12px rgb(255 255 255 / calc(.72 * var(--spatial-edge))),
+    0 32px 78px rgb(12 15 22 / calc(.34 * var(--spatial-edge)));
   will-change: transform;
   background: var(--map-canvas, #e9edf1);
 }
 .is-entering .spatial-screen::after {
   position: absolute;
-  inset: 0;
+  inset: 0 -50%;
   content: "";
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1.5px #ffffff9c;
-  background: linear-gradient(145deg, #ffffff36, transparent 48%);
+  z-index: 10000;
+  background: linear-gradient(112deg, transparent 38%, #ffffff1a 47%, #ffffff38 49%, transparent 61%);
+  transform: translateX(var(--spatial-glint));
   opacity: var(--spatial-edge, 1);
   pointer-events: none;
 }
@@ -65,6 +69,10 @@ html:has(.spatial-showcase.is-entering) body {
   backdrop-filter: blur(14px);
   font-size: 13px;
   white-space: nowrap;
+}
+.spatial-scroll-hint::before {
+  content: "↓";
+  margin-right: 8px;
 }
 .spatial-prompt button {
   min-height: 44px;
