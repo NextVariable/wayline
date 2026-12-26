@@ -14,7 +14,7 @@ Object.assign(window, { _AMapSecurityConfig: isPublicPreview || localExample
   : { securityJsCode: import.meta.env.VITE_AMAP_SECURITY_CODE as string }
 });
 
-if (import.meta.env.MODE==="candidate" && localExample) {
+if (import.meta.env.MODE==="candidate" && localExample && new URLSearchParams(location.search).get("route")!=="r3") {
   // Parallel with initial workspace rendering. Only the candidate reads this chunk.
   preparePublicMapKey();
   void import("./components/MapView");
@@ -28,7 +28,8 @@ const showOpening = isDesktopShowcase && !matchMedia(spatialMedia.reduced).match
 
 // A reload of the showcase should always begin at the room, even mid-scroll.
 if (showOpening) history.scrollRestoration = "manual";
-const workspace = <App />;
+const R3=import.meta.env.MODE!=="public-preview"&&new URLSearchParams(location.search).get("route")==="r3"?lazy(()=>import("./r3/Workspace")):null;
+const workspace = R3 ? <Suspense fallback={null}><R3/></Suspense> : <App />;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
