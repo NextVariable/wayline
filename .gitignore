@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-public/
+dist-hosted/
 output/playwright/
 output/intent-audit-2026-10-30/
 .tools/

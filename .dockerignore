@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-hosted
+dist-public
 .git
 .env*
 !.env.example
@@ -19,3 +21,4 @@ src/tests
 **/*.key
 **/*.enc
 **/rc.env
+deploy/*.env

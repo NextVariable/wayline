@@ -340,7 +340,9 @@ export default function PersonalLive(p: Props) {
           source: r.ok
             ? r.usage
               ? "DeepSeek"
-              : "Wayline 本地计算"
+              : import.meta.env.MODE === "hosted"
+                ? "Wayline 行程计算"
+                : "Wayline 本地计算"
             : undefined,
           a: r.ok
             ? r.message + (r.proposal ? "（仅供参考，未写入）" : "")
@@ -465,9 +467,11 @@ export default function PersonalLive(p: Props) {
       {!pending && (
         <>
           <p>
-            {import.meta.env.MODE === "mac"
-              ? "请使用受邀的 Google 账号。首次登录后可分别授权日历和 Gmail，以后打开自动同步。"
-              : "登录后读取已授权的日历和出行订单。你可以分别管理这两项连接。"}
+            {import.meta.env.MODE === "hosted"
+              ? "用受邀的 Google 账号登录即可使用高德和 DeepSeek。日历和 Gmail 可分别授权，换设备登录同一账号后继续同步。"
+              : import.meta.env.MODE === "mac"
+                ? "请使用受邀的 Google 账号。首次登录后可分别授权日历和 Gmail，以后打开自动同步。"
+                : "登录后读取已授权的日历和出行订单。你可以分别管理这两项连接。"}
           </p>
           {p.account === "guest" ? (
             <button className="primary" onClick={p.signin}>
@@ -677,7 +681,7 @@ export default function PersonalLive(p: Props) {
                     <h1>问 Wayline</h1>
                     <p>DeepSeek · {aiText}</p>
                     <p>
-                      行程核对优先在本机计算。调用 DeepSeek
+                      行程核对优先由 Wayline 计算。调用 DeepSeek
                       时发送问题和当前安排摘要，不附带邮件正文。
                     </p>
                     {talk

@@ -169,7 +169,7 @@ export default function App() {
   const [personalOpen] = useState(() => {
     if (isPublicPreview || localExample || isShowcase) return false;
     const url=new URL(location.href);
-    if (import.meta.env.MODE === "mac" && url.pathname === "/") return true;
+    if (import.meta.env.MODE === "hosted" || (import.meta.env.MODE === "mac" && url.pathname === "/")) return true;
     try {return liveEntry(url,sessionStorage)} catch {return liveEntry(url)}
   });
   const [pickedDay, setPickedDay] = useState<string>();
@@ -1938,7 +1938,7 @@ export default function App() {
         calendarError={!!googleCalendar.error} mail={signed ? liveMailbox : undefined}
         context={copilotContext} cities={bookingCities} now={clockNow}
         day={pickedDay} onDay={setPickedDay} dark={mode==="business"}
-        signin={()=>void account.signIn().catch(()=>addToast("暂时无法登录，请检查本机服务","error"))}
+        signin={()=>void account.signIn().catch(()=>addToast("暂时无法登录，请稍后重试","error"))}
         accountPage={()=>openAccountPage("account")}
         sources={()=>openScheduleAt("sources")} add={()=>openScheduleAt("compose")}
         history={()=>goToArea("history")}

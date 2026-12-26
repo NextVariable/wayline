@@ -28,8 +28,18 @@ import { isDemoRequest, demoResponse } from "./demo-guard.mjs";
 import http from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 
+import { prepareHosted } from "./hosted.mjs";
+const hosted = process.env.WAYLINE_HOSTED === "1";
+const hostedRoot = resolvePath(import.meta.dirname,"../dist-hosted");
+if (hosted) {
+  Object.assign(process.env, prepareHosted(process.env));
+  const data = resolvePath(process.env.WAYLINE_DATA_DIR);
+  if (data === hostedRoot || data.startsWith(hostedRoot + "/")) throw Error("私有数据不能放在静态网站目录");
+  if (!readFileSync(resolvePath(hostedRoot,"index.html"), "utf8").includes('name="wayline-build" content="hosted"'))
+    throw Error("需要先构建在线 R3");
+}
 const macLocal=process.env.WAYLINE_LOCAL_MAC==="1";
-if (!macLocal && existsSync(".env.local")) {
+if (!hosted && !macLocal && existsSync(".env.local")) {
   const envFile = readFileSync(".env.local", "utf8");
   for (const line of envFile.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -53,12 +63,12 @@ travelServices.researchPublic = ({notes,places,publicEvents,purpose='venue'}) =>
 };
 const host = process.env.HOST || '127.0.0.1';
 const loopback = ['127.0.0.1','localhost','::1'].includes(host);
-if (!loopback && !process.env.WEB_ACCESS_PASSWORD)
+if (!loopback && !(hosted && invited) && !process.env.WEB_ACCESS_PASSWORD)
   throw new Error('Public hosting requires WEB_ACCESS_PASSWORD');
 if (!loopback && process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://'))
   throw new Error('Public production hosting requires an HTTPS PUBLIC_ORIGIN');
 if(macLocal && (host!=='127.0.0.1'||process.env.PUBLIC_ORIGIN!=='http://127.0.0.1:8787'||port!==8787)) throw Error('Mac workspace requires loopback');
-const serveWeb = createWebHost({ allowMap: request => !invited || accounts.accountFor(request), ...(macLocal && {root:resolvePath(import.meta.dirname,'../dist'),macLocal}), password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
+const serveWeb = createWebHost({ ...(hosted && {root:hostedRoot,runtimeMap:true}), allowMap: request => !invited || accounts.accountFor(request), ...(macLocal && {root:resolvePath(import.meta.dirname,'../dist'),macLocal}), password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
 // The anonymous API routes spend the operator's map quota. Limit each caller, add a
 // stricter budget for routes that fetch outside pages, and cap the whole site.
 const positiveInt = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
@@ -96,8 +106,9 @@ const aiConfig = readAiConfig(process.env);
 const aiBudget = createAiBudget({
   config: aiConfig,
   sharedLimit: !!invited,
-  store: createFileUsageStore(process.env.AI_USAGE_FILE || '.wayline-private/ai-usage.json'),
+  store: createFileUsageStore(process.env.AI_USAGE_FILE || '.wayline-private/ai-usage.json',{strict:hosted}),
 });
+if (hosted) aiBudget.snapshot();
 const aiProvider = createDeepSeekProvider({ config: aiConfig });
 const aiProposals = createProposalStore();
 const aiRoutes = createAiRoutes({
@@ -425,6 +436,11 @@ const server = http.createServer(async (request, response) => {
     send(response,200,{ok:true});
     return;
   }
+  if (hosted && (request.headers.host !== new URL(publicOrigin).host ||
+      (request.method === 'POST' && origin !== publicOrigin))) {
+    send(response,403,{error:'请从 Wayline 受邀网址访问'});
+    return;
+  }
   if (route.startsWith('/api/') && ['POST','OPTIONS'].includes(request.method) && origin &&
       !allowedOrigins.has(origin)) {
     send(response,403,{error:'请从 Wayline 页面发起请求'});
@@ -547,7 +563,7 @@ const server = http.createServer(async (request, response) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`Wayline free planner listening on http://${host}:${port}`);
+  console.log(hosted ? 'Wayline R3 · 仅限受邀账号' : `Wayline free planner listening on http://${host}:${port}`);
 });
 
 export {server};

@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 const equal = (a, b) => timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
-export function createWebHost({ macLocal=false, allowMap=()=>true, root = resolve('dist'), password = '', secret = randomBytes(32).toString('hex'), secure = false, publicOrigin = '' } = {}) {
+export function createWebHost({ macLocal=false, runtimeMap=macLocal, allowMap=()=>true, root = resolve('dist'), password = '', secret = randomBytes(32).toString('hex'), secure = false, publicOrigin = '' } = {}) {
   root = resolve(root);
   const sign = value => createHmac('sha256', secret).update(value).digest('hex');
   const authorized = request => {
@@ -38,7 +38,7 @@ export function createWebHost({ macLocal=false, allowMap=()=>true, root = resolv
       response.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>出行工作台</title><style>body{font:15px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f7;color:#171719;display:grid;place-items:center;min-height:100vh;margin:0}form{background:white;padding:32px;border-radius:16px;max-width:320px;width:calc(100% - 96px)}h1{font-size:22px;margin:0 0 24px}label{display:block;font-size:14px}input,button{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;font:inherit;margin-top:12px}input{border:1px solid #ccc}button{background:#171719;color:white;border:0;cursor:pointer}</style><form action="/access" method="post"><h1>出行工作台</h1>${pathname === '/access' && request.method === 'POST' ? '<p role="alert">密码不正确，请重新输入。</p>' : ''}<label>访问密码<input name="password" type="password" autocomplete="current-password" required autofocus maxlength="256"></label><button>进入</button></form></html>`);
       return true;
     }
-    if(macLocal && await handleMap(request,response,pathname))return true;
+    if(runtimeMap && await handleMap(request,response,pathname))return true;
     if (!['GET', 'HEAD'].includes(request.method) || pathname.startsWith('/api/')) return false;
     let file;
     try { file = resolve(root, '.' + decodeURIComponent(pathname)); }
@@ -60,7 +60,7 @@ export function createWebHost({ macLocal=false, allowMap=()=>true, root = resolv
       }
       const ext = file.split('.').at(-1);
       const mime = { html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2',ico:'image/x-icon' }[ext] || 'application/octet-stream';
-      if (macLocal && ext==='html'){
+      if (runtimeMap && ext==='html'){
         const showMap = await allowMap(request);
         const raw=!showMap?'':process.env.VITE_AMAP_KEY||'';
         const key=/^[a-z0-9_-]{10,100}$/i.test(raw)?raw:'';

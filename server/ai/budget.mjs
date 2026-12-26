@@ -44,14 +44,17 @@ export function createMemoryUsageStore(seed = emptyUsage()) {
 }
 
 /** Small JSON ledger kept outside the web root, next to the other private state. */
-export function createFileUsageStore(file) {
+export function createFileUsageStore(file, {strict = false} = {}) {
   let cache;
   const read = () => {
     if (cache) return structuredClone(cache);
     try {
       const parsed = JSON.parse(readFileSync(file, "utf8"));
+      if (strict && (parsed?.version !== 1 || !parsed.days || Array.isArray(parsed.days) || typeof parsed.days !== "object"))
+        throw new Error("模型用量记录无效");
       cache = parsed && typeof parsed === "object" && parsed.days ? parsed : emptyUsage();
-    } catch {
+    } catch (err) {
+      if (strict && err.code !== "ENOENT") throw err;
       cache = emptyUsage();
     }
     return structuredClone(cache);
@@ -63,7 +66,8 @@ export function createFileUsageStore(file) {
       const temporary = `${file}.tmp`;
       writeFileSync(temporary, JSON.stringify(data, null, 2));
       renameSync(temporary, file);
-    } catch {
+    } catch (err) {
+      if (strict) throw err;
       // A read-only disk must not break chat flows; the in-process ledger still applies.
     }
   };

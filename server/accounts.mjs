@@ -141,7 +141,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     const profile = await jsonFetch('https://openidconnect.googleapis.com/v1/userinfo', {headers: {Authorization: `Bearer ${token.access_token}`}});
     if (typeof profile.sub !== 'string' || !profile.sub) fail(502, 'Google 未返回账号信息');
     if (invited && (profile.email_verified !== true || !invited(profile.email)))
-      fail(403, '这个 Google 账号未获本机邀请。请使用受邀邮箱登录。');
+      fail(403, '这个 Google 账号尚未受邀。请使用受邀邮箱登录。');
     const id = hash(profile.sub);
     if (flow.mailBinding) {
       if (!same(id, flow.mailBinding.account)) fail(403, '请使用与 Wayline 登录一致的 Google 账号');

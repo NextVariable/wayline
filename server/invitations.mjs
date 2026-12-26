@@ -15,7 +15,7 @@ export function parseEmails(value) {
 }
 
 export function invitePolicy(env) {
-  if (env.WAYLINE_INVITED_EMAILS === undefined && env.WAYLINE_LOCAL_MAC !== "1")
+  if (env.WAYLINE_INVITED_EMAILS === undefined && env.WAYLINE_LOCAL_MAC !== "1" && env.WAYLINE_HOSTED !== "1")
     return null;
   const list = new Set(parseEmails(env.WAYLINE_INVITED_EMAILS));
   return (email) =>
