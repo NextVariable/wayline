@@ -1929,10 +1929,12 @@ export default function App() {
     <Passage onExit={leaveReview} direction={direction} pair={passage} city={allCities.find(c=>c.name===passage.from.place.city)??city}/>
   </Suspense>;
 
-  if(personalOpen && !activeOverlay && !demoActive && !copilotOpen) {
+  if(personalOpen && !activeOverlay && !demoActive && !copilotOpen && !searchView) {
     const signed = accountReady && activeUser.method === "google";
     return <Suspense fallback={<main role="status">正在打开个人行程…</main>}>
       <PersonalLive key={activeUser.id} owner={activeUser.id} today={effectiveTodayKey}
+        resolve={(id,place)=>fixCalendarPlace(events=>({events:confirmPlace(events,{},id,place).events.map((e,i)=>e.id===id?e:events[i])}))}
+        home={businessHome} preferences={()=>openAccountPage("preferences")} planned={signed?businessTrips:[]} past={signed?pastTrips:[]} initial={signed && account.status==="signed-in" ? account.account.email.charAt(0).toUpperCase() : ""}
         account={signed ? "ready" : account.status} sync={workspaceSync.state}
         entries={signed ? workspaceEvents : []} calendar={signed ? calendarStatus : null}
         calendarError={!!googleCalendar.error} mail={signed ? liveMailbox : undefined}
@@ -1941,6 +1943,7 @@ export default function App() {
         signin={()=>void account.signIn().catch(()=>addToast("暂时无法登录，请稍后重试","error"))}
         accountPage={()=>openAccountPage("account")}
         sources={()=>openScheduleAt("sources")} add={()=>openScheduleAt("compose")}
+        trips={()=>goToArea("trips")} search={openSearchView} settings={()=>openAccountPage("settings")}
         history={()=>goToArea("history")}
         refresh={async()=>{await googleCalendar.action("sync");window.dispatchEvent(new Event("wayline:gmail-change"))}}/>
     </Suspense>;
@@ -1951,7 +1954,7 @@ export default function App() {
       
       data-workspace={unifiedWorkspace ? surface.kind : undefined}
       data-public-preview={isPublicPreview || undefined}
-      className={`workspace theme-${mode} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${spatialTrip ? "spatial-workspace trip-detail-workspace" : ""} ${searchWorkspace ? "v2-search search-map-workspace" : ""} ${searchInPlace ? "search-in-place" : ""} ${mapCompact ? "compact-map" : ""} ${spatialToday ? "spatial-workspace today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${detailPlace ? "has-detail" : ""} ${detailPlace && (searchOpen || !detailOrigin) ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
+      className={`workspace theme-${personalOpen?(sessionStorage.getItem("wayline.theme."+activeUser.id)==="night"?"business":"young"):mode} ${personalOpen?"atlas-aux":""} ${unifiedWorkspace ? "unified-workspace workspace-v2" : ""} ${contentWorkspace ? "v2-content" : taskWorkspace ? "v2-task" : "v2-map"} ${spatialTrip ? "spatial-workspace trip-detail-workspace" : ""} ${searchWorkspace ? "v2-search search-map-workspace" : ""} ${searchInPlace ? "search-in-place" : ""} ${mapCompact ? "compact-map" : ""} ${spatialToday ? "spatial-workspace today-workspace" : ""} ${copilotOpen ? "assistant-open" : ""} ${!tripActive && !footprintActive && !activeOverlay ? "map-library-mode" : ""} ${workspaceCollapsed ? "workspace-is-collapsed" : ""} ${sidebarOpen ? "sheet-expanded" : "sheet-collapsed"} ${detailPlace ? "has-detail" : ""} ${detailPlace && (searchOpen || !detailOrigin) ? "has-place-detail" : ""} ${activeOverlay ? `overlay-${activeOverlay}` : ""}`}
     >
       <button
         className="workspace-collapse-toggle"

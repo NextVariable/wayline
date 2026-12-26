@@ -1,0 +1,71 @@
+import {strict as assert} from 'node:assert';
+import worker from './dist/server/index.js';
+import {randomBytes} from 'node:crypto';
+const storage=new Map();
+const env={WAYLINE_VAULT_KEY:randomBytes(32).toString("hex"),BUCKET:{
+ async get(k){return storage.get(k)},
+ async put(k,v,{onlyIf}){const p=storage.get(k); if(p?onlyIf.etagMatches!==p.etag:onlyIf.etagDoesNotMatch!=='*')return null;
+ const o={etag:Math.random().toString(),arrayBuffer:async()=>v.buffer};storage.set(k,o);return o}
+}};
+const base="https://wayline.example.com";
+async function call(path,user='a',method='GET',data,origin=base) {
+ const headers=user?{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@example.org'}:{};
+ return worker.fetch(new Request(base+path,{method,headers:{...headers,origin,'Content-Type':'application/json'},body:JSON.stringify(data)}),env,{waitUntil(){}})
+}
+assert.equal((await call('/api/workspace',null)).status,401);
+const page=await(await call('/')).text(); assert.match(page,/wayline-build/);assert.match(page,/waylineBrowserKey/);
+for(const m of page.matchAll(/(?:href|src)="(\/[^"]+)"/g))assert.equal((await call(m[1])).status,200);
+const {account}=await (await call('/api/auth/me')).json();assert.equal(account.id.length,64);
+const root='/api/workspace';
+assert.equal((await(await call(root)).json()).version,0);
+const sample={baseVersion:0,workspace:{format:'whereto-workspace',version:1,marker:'test-marker'}};
+assert.equal((await call(root,'a','PUT',sample,'https://example.org')).status,403);
+assert.equal((await call(root,'a','PUT',sample)).status,200);
+assert.equal((await call(root,'a','PUT',sample)).status,409);
+assert.equal((await(await call(root)).json()).workspace.marker,sample.workspace.marker);
+assert.equal((await(await call(root,'b')).json()).workspace,null);
+for(const item of storage.values())assert(!Buffer.from(await item.arrayBuffer()).includes(sample.workspace.marker));
+const owner='google:'+account.id, cal='/api/calendar/google/';
+for(const [path,flag] of [[cal+'status?owner='+owner,'configured'],['/api/auth/gmail/status','enabled'],['/api/ai/status','enabled']]){
+ const r=await call(path);const obj=await r.json(); console.log(path.split('?')[0],r.status,obj[flag]);assert.equal(obj[flag],false);
+}
+assert.equal((await call('/api/route','a','POST',{})).status,503);
+env.GOOGLE_CLIENT_ID='unit-test';env.GOOGLE_CLIENT_SECRET=randomBytes(32).toString('hex');
+for (const [path,redirect] of [[cal+'connect?owner='+owner,cal+'callback'],['/api/auth/gmail/start','/api/auth/google/callback']]){
+ const r=await call(path,'a','POST',{});const obj=await r.json();console.log(path.split('?')[0],r.status,Object.keys(obj));const url=new URL(obj.url||obj.authUrl);assert.equal(url.origin,'https://accounts.google.com');assert.equal(url.searchParams.get('redirect_uri'),base+redirect);assert(url.searchParams.get('code_challenge'));assert(r.headers.get('set-cookie')?.includes('HttpOnly'));
+ assert(!url.href.includes(env.GOOGLE_CLIENT_SECRET));
+}
+assert.equal((await call(cal+'status?owner='+owner,'b')).status,401);
+assert(!page.includes(env.WAYLINE_VAULT_KEY));
+console.log('Pass: build, auth boundary, cross-origin rejection, version, encrypted writes, isolation, missing providers, OAuth initiation with test-only inputs');
+for (const path of ['/workspace','/showcase','/?route=r3'])assert.match(await (await call(path)).text(),/wayline-build/);
+for(const file of ["city","region"])assert.equal((await call("/art/"+file+".webp")).status,404);
+const providers="/api/r3/providers";
+assert.equal((await call(providers,null)).status,401);
+const flags=await (await call(providers)).json();
+assert.equal(flags.google,true);
+assert.equal(flags.routes,false);
+assert(!JSON.stringify(flags).includes(env.GOOGLE_CLIENT_SECRET));
+env.AMAP_WEB_SERVICE_KEY=randomBytes(16).toString("hex");
+env.VITE_AMAP_SECURITY_CODE=randomBytes(16).toString("hex");
+env.VITE_AMAP_KEY=randomBytes(16).toString("hex");
+const html=await (await call('/')).text();
+assert(html.includes(env.VITE_AMAP_KEY));
+for(const k of ['AMAP_WEB_SERVICE_KEY','VITE_AMAP_SECURITY_CODE','GOOGLE_CLIENT_SECRET'])assert(!html.includes(env[k]));
+assert.equal((await (await call(providers)).json()).routes,true);
+console.log('Pass: no placeholder maps, private provider status, browser key isolation');
+const path='/api/r3/import';
+const snapshot={owner:'a@example.org',date:'test',expires:Date.now()+60000,rows:[{title:'owner-record',secret:'never'}]};
+env.WAYLINE_OWNER_IMPORT=JSON.stringify(snapshot);
+assert.equal((await call(path,null)).status,401);
+assert.deepEqual((await (await call(path,'b')).json()).rows,[]);
+const record=await call(path);
+assert.match(record.headers.get('cache-control'),/no-store/);
+assert.deepEqual((await record.json()).rows,[{title:'owner-record'}]);
+assert(!((await (await call('/')).text()).includes("owner-record")));
+assert.equal((await call(path,'a','POST',{dismiss:true},'https://example.org')).status,403);
+assert.equal((await call(path,'a','POST',{dismiss:true})).status,200);
+assert.deepEqual((await (await call(path)).json()).rows,[]);
+env.WAYLINE_OWNER_IMPORT=JSON.stringify({...snapshot,date:"test2",expires:Date.now()-1});
+assert.deepEqual((await (await call(path)).json()).rows,[]);
+console.log("Pass: owner-only import, field allowlist, dismissal, expiry");

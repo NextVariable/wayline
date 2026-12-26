@@ -17,6 +17,7 @@ export type Visit = {
   note?: string;
   allDay?: boolean;
   review?: boolean;
+  stay?:boolean;
 };
 export const dayOf = (t: string) =>
   t.length === 10
@@ -71,7 +72,7 @@ export function upcoming(
     start: e.start,
     end: e.end,
     where: e.location || e.place?.name || "地点待定",
-    source: e.google ? "Google 日历" : "Wayline",
+    source: e.id.startsWith("owner-import:")?"Google 日历 · 一次导入":e.google ? "Google 日历" : "Wayline",
     allDay: e.allDay,
     to: coord(e.place),
   }));
@@ -85,6 +86,7 @@ export function upcoming(
       }
       if (b.provenance?.some((p) => p.source === "gmail"))
         linked.source += " · Gmail";
+      linked.stay=b.kind==="stay";
       if (b.from) {
         linked.terminal = b.from;
         linked.exit = b.to;
@@ -107,6 +109,7 @@ export function upcoming(
       terminal: b.from ?? b.to,
       exit: b.from ? b.to : undefined,
       allDay: b.kind === "stay",
+      stay: b.kind === "stay",
       source: "Gmail 订单",
       review: needsCheck,
       note: needsCheck ? "这笔订单需要核对。" : undefined,

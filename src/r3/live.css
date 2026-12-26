@@ -254,3 +254,11 @@
 .r3.live-login .live-access { padding: 4px 0 8px; }
 .r3.live-login .live-access button { width: 100%; justify-content: center; }
 .r3.r-live .r-talk small { color: var(--muted); }
+
+.r3.r-live .live-empty-actions, .r3.r-live .live-shortcuts {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px}
+.r3.r-live .live-empty-actions button {margin:0;min-height:44px}
+.r3.r-live .live-shortcuts {border-top:1px solid var(--line);padding-top:12px;justify-content:space-between;gap:4px}
+.r3.r-live .live-shortcuts button {display:flex;align-items:center;gap:5px;min-height:44px;font-size:13px;color:var(--muted)}
+.r3.r-live .live-shortcuts button:hover {color:var(--blue)}
+.r3.r-live .live-empty-actions .r-link {font-weight:500;background:var(--soft)}
+.r3.r-live .live-empty-actions {display:grid;grid-template-columns:1.2fr 1fr;gap:8px}

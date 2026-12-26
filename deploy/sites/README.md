@@ -1,0 +1,10 @@
+# Private Sites build
+
+The normal Node and Mac builds use the repository directly. This adapter is for a private Sites deployment with trusted signed-in identity headers and a private bucket. Never expose the adapter to an unauthenticated proxy. The local preview process is for isolated UI tests only.
+
+1. In an isolated staging directory, copy this folder's contents. Export the candidate revision to its upstream/ directory and run git apply ../sites.patch inside upstream/. The patch adapts the server modules and identity integration for this target.
+2. Set the exact private origin in the worker, test and local preview in place of the example origin. Keep the Site's own .openai/hosting.json, with R2 binding BUCKET. Install locked dependencies with npm ci in upstream/. Run npm run build and node test.mjs from staging.
+3. Retain WAYLINE_VAULT_KEY across versions. Set provider values via private runtime settings only. Google needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET with /api/calendar/google/callback and /api/auth/google/callback registered for the exact site origin. Each signed-in user grants access separately. Refresh occurs while using the app.
+4. The AMap JS integration uses VITE_AMAP_KEY with VITE_AMAP_SECURITY_CODE on the proxy. AMAP_WEB_SERVICE_KEY enables routing, geocoding and location lookup. VITE_AMAP_DAY_STYLE is optional. Without those keys, the application can send coordinates and generic labels to the AMap URI web view, which is controlled by AMap.
+5. DeepSeek requires DEEPSEEK_API_KEY and the existing AI_DAILY_BUDGET_USD, AI_DAILY_CALL_LIMIT and AI_BUDGET_ACKNOWLEDGED. The encrypted usage ledger is shared across invited accounts.
+6. WAYLINE_OWNER_IMPORT is optional private runtime data with an expiration. Only use it for an explicitly authorized, single-owner import on an owner-only site. The server checks owner email and binds the import to the first matching authenticated Site identity. Live Calendar supersedes this temporary view. Dismissal hides it, expiration ends access. Remove the variable in the next deployment after expiration. Never commit real records, secrets, or provider tokens.

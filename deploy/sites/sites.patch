@@ -1,0 +1,484 @@
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -24,7 +24,7 @@
+ const SpatialShowcase = import.meta.env.MODE === "public-preview" ? null : lazy(() =>
+   import("./components/SpatialShowcase").then(({ SpatialShowcase }) => ({ default: SpatialShowcase })),
+ );
+-const showOpening = isDesktopShowcase && !matchMedia(spatialMedia.reduced).matches;
++const showOpening = (isDesktopShowcase || (import.meta.env.MODE==="hosted" && ["/showcase","/showcase/"].includes(location.pathname) && !matchMedia(spatialMedia.compact).matches)) && !matchMedia(spatialMedia.reduced).matches;
+
+ // A reload of the showcase should always begin at the room, even mid-scroll.
+ if (showOpening) history.scrollRestoration = "manual";
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -169,7 +169,8 @@
+   const [personalOpen] = useState(() => {
+     if (isPublicPreview || localExample || isShowcase) return false;
+     const url=new URL(location.href);
+-    if (import.meta.env.MODE === "hosted" || (import.meta.env.MODE === "mac" && url.pathname === "/")) return true;
++    if (import.meta.env.MODE === "hosted") return true;
++    if (import.meta.env.MODE === "mac" && url.pathname === "/") return true;
+     try {return liveEntry(url,sessionStorage)} catch {return liveEntry(url)}
+   });
+   const [pickedDay, setPickedDay] = useState<string>();
+@@ -239,7 +240,7 @@
+   const [localUser, setActiveUser] = useState<AppUser>(() => localExample || isPublicPreview || isShowcase ? DEMO_USER : loadActiveUser());
+   const [showLocalSpace, setShowLocalSpace] = useState(false);
+   const [demoBoot] = useState(() => {
+-    if (personalOpen) setDemoFlag(false);
++    if (personalOpen || import.meta.env.MODE === "hosted") setDemoFlag(false);
+     const active = !personalOpen && readDemoMode();
+     // 演示时钟固定在 12/5 08:10，任何时候打开都回放同一段行程。
+     if (active) ensureDemoWorkspace();
+@@ -1940,7 +1941,7 @@
+         calendarError={!!googleCalendar.error} mail={signed ? liveMailbox : undefined}
+         context={copilotContext} cities={bookingCities} now={clockNow}
+         day={pickedDay} onDay={setPickedDay} dark={mode==="business"}
+-        signin={()=>void account.signIn().catch(()=>addToast("暂时无法登录，请稍后重试","error"))}
++        signin={()=>window.location.assign("/signin-with-chatgpt")}
+         accountPage={()=>openAccountPage("account")}
+         sources={()=>openScheduleAt("sources")} add={()=>openScheduleAt("compose")}
+         trips={()=>goToArea("trips")} search={openSearchView} settings={()=>openAccountPage("settings")}
+@@ -2342,7 +2343,7 @@
+               <h2>这一天还没有安排</h2>
+               <button type="button" className="text-action" onClick={() => openScheduleAt("compose")}>新建安排</button>
+               <button type="button" className="text-action" onClick={() => openScheduleAt("sources")}>连接日历或邮箱</button>
+-              {!personalOpen&&<button type="button" className="text-action" onClick={() => enterDemoWorkspace()}>体验示例</button>}
++              <button type="button" className="text-action" onClick={() => window.location.assign("/?route=r3")}>查看个人行程</button>
+             </div>}
+           </div>}
+           {(googleCalendar.status?.configured || (googleCalendar.error && activeUser.method === "google")) && !googleCalendar.status?.lastSync && !unifiedWorkspace && <div className="calendar-first-use">
+@@ -2631,6 +2632,7 @@
+                   </section>
+                   <nav aria-label="设置项目">
+                     <button type="button" onClick={() => openAccountPage("account")}><UserRound size={20} aria-hidden="true"/><strong>账号与空间</strong><small>登录、切换空间和管理账号</small></button>
++                    <button type="button" onClick={() => window.location.assign("/?route=r3")}><SourceCalendar size={20} aria-hidden="true"/><strong>个人行程</strong><small>查看当天安排、路线和连接状态</small></button>
+                     <button type="button" onClick={() => openAccountPage("preferences")}><TrainFront size={20} aria-hidden="true"/><strong>出行偏好</strong><small>常驻城市与行程归组</small></button>
+                     <button type="button" onClick={() => openScheduleAt("sources")}><SourceCalendar size={20} aria-hidden="true"/><strong>信息来源</strong><small>Google Calendar 和 Gmail 的授权与同步</small></button>
+                     <button type="button" onClick={() => openAccountPage("backup")}><ArchiveRestore size={20} aria-hidden="true"/><strong>数据与备份</strong><small>导出、恢复和查看最近删除</small></button>
+@@ -2647,9 +2649,9 @@
+           syncState={workspaceSync.state}
+           onUseCloudVersion={() => void workspaceSync.useCloudVersion()}
+    onSignIn={() => void account.signIn().catch(error => addToast(error instanceof Error ? error.message : "暂时无法登录，请稍后重试", "error"))}
+-          onSignOut={() => void account.signOut().catch(() => addToast("退出未完成，请重试", "error"))}
++          onSignOut={() => window.location.assign("/signout-with-chatgpt")}
+           onReturnToAccount={returnToAccount}
+-          onDemo={personalOpen ? undefined : () => enterDemoWorkspace()}
++          onDemo={undefined}
+           onDeleteAccount={async () => {
+             await deleteAccount();
+             try {
+--- a/src/components/MapView.tsx
++++ b/src/components/MapView.tsx
+@@ -1006,9 +1006,9 @@
+           focus={todayFocus} next={fullDay ? undefined : nextPlaceId} selected={selectedPlace?.id} select={onSelectPlace} retry={retryMap} />
+       ) : (mapError || baseMapStatus === "failed") && (
+         <div className="map-tile-status map-tile-status-error" role="status">
+-          <strong>{mapError ? "高德地图暂不可用" : "高德底图加载失败"}</strong>
++          <strong>{!import.meta.env.VITE_AMAP_KEY ? "本站尚未配置高德地图" : mapError ? "高德地图暂不可用" : "高德底图加载失败"}</strong>
+           <span>仍可查看行程和已知地点</span>
+-          <button type="button" onClick={retryMap}>重新加载地图</button>
++          {import.meta.env.VITE_AMAP_KEY && <button type="button" onClick={retryMap}>重新加载地图</button>}
+         </div>
+       )}
+     </>
+--- a/src/lib/spatialMedia.ts
++++ b/src/lib/spatialMedia.ts
+@@ -5,7 +5,7 @@
+   reduced: "(prefers-reduced-motion: reduce)",
+ };
+
+-export const isShowcase = !isPublicPreview && typeof window !== "undefined" &&
++export const isShowcase = import.meta.env.MODE !== "hosted" && !isPublicPreview && typeof window !== "undefined" &&
+   /^\/showcase\/?$/.test(window.location?.pathname ?? "");
+
+ export const isDesktopShowcase = isShowcase &&
+--- a/server/accounts.mjs
++++ b/server/accounts.mjs
+@@ -1,8 +1,9 @@
++import {Buffer} from "node:buffer";
+ import { invitePolicy } from "./invitations.mjs";
+ /** Google sign-in, browser sessions and one stored workspace per account. */
+ import {randomBytes, createHash, timingSafeEqual} from 'node:crypto';
+-import {resolve} from 'node:path';
+-import {openCalendarVault} from './calendar-vault.mjs';
++const resolve = x=>x;
++
+ import {createGmailOrders, GMAIL_READONLY} from './gmail-rail-orders.mjs';
+
+ const SCOPES = ['openid', 'email', 'profile'];
+@@ -29,7 +30,7 @@
+   return out;
+ }
+
+-export function createAccountService({env = process.env, fetcher = fetch, now = Date.now, openVault = openCalendarVault, maxWorkspaceBytes = MAX_WORKSPACE_BYTES, onOwnerDeleted = async () => {}} = {}) {
++export function createAccountService({env = process.env, fetcher = fetch, now = Date.now, openVault, siteAccount, maxWorkspaceBytes = MAX_WORKSPACE_BYTES, onOwnerDeleted = async () => {}} = {}) {
+   const invited = invitePolicy(env);
+   const base = new URL(env.PUBLIC_ORIGIN || `http://127.0.0.1:${env.PORT || 8787}`);
+   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
+@@ -73,19 +74,7 @@
+     return body;
+   }
+
+-  /** The signed-in account for this request, or null. Never opens storage when Google is not configured. */
+-  async function accountFor(req) {
+-    if (!configured) return null;
+-    const token = readCookies(req).wayline_session;
+-    if (!token || !tokenPattern.test(token)) return null;
+-    const store = await vault();
+-    const session = store.data.sessions[hash(token)];
+-    if (!session || session.until <= now()) return null;
+-    const account = store.data.accounts[session.account];
+-    if (invited && !invited(account?.email)) return null;
+-    return account ? {id: session.account, email: account.email, name: account.name} : null;
+-  }
+-
++  async function accountFor() { return siteAccount; }
+   async function start(req, res, purpose = 'signin') {
+     guardMutation(req);
+     const mailbox = purpose === 'gmail';
+@@ -100,7 +89,7 @@
+     const bind = hash(browser);
+     if (Object.values(store.data.flows).filter(flow => flow.bind === bind).length >= 5) fail(429, '请稍后重试登录');
+     const state = random(), verifier = random();
+-    const mailBinding = account ? {account: account.id, session: hash(readCookies(req).wayline_session)} : null;
++    const mailBinding = account ? {account: account.id, session: bind} : null;
+     store.data.flows[hash(state)] = {bind, verifier, until: now() + FLOW_MS, ...(mailBinding && {mailBinding})};
+     await store.save();
+     const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+@@ -127,7 +116,7 @@
+     const clearFlow = `wayline_signin=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+     if (url.searchParams.has('error')) return goTo(res, flow.mailBinding ? '/?gmail=denied' : '/?signin=denied', [clearFlow]);
+     if (flow.mailBinding) {
+-      const session = readCookies(req).wayline_session;
++      const session = browser;
+       if (!gmail.enabled || !session || !same(hash(session), flow.mailBinding.session) || (await accountFor(req))?.id !== flow.mailBinding.account)
+         fail(401, '登录状态已变化，请重新连接 Gmail');
+     }
+@@ -142,7 +131,7 @@
+     if (typeof profile.sub !== 'string' || !profile.sub) fail(502, 'Google 未返回账号信息');
+     if (invited && (profile.email_verified !== true || !invited(profile.email)))
+       fail(403, '这个 Google 账号尚未受邀。请使用受邀邮箱登录。');
+-    const id = hash(profile.sub);
++    const id = siteAccount.id;
+     if (flow.mailBinding) {
+       if (!same(id, flow.mailBinding.account)) fail(403, '请使用与 Wayline 登录一致的 Google 账号');
+       if (!String(token.scope || '').split(/\s+/).includes(GMAIL_READONLY))
+@@ -151,40 +140,10 @@
+       catch (error) { fail(error.status || 500, error.status ? error.message : 'Gmail 连接暂时无法保存'); }
+       return goTo(res, '/?gmail=connected', [clearFlow]);
+     }
+-    if (profile.email_verified !== true || typeof profile.email !== 'string' || !profile.email.trim())
+-      fail(403, '请使用已验证邮箱的 Google 账号登录');
+-    // Check capacity before touching the account so a rejected sign-in leaves no partial state.
+-    for (const [key, session] of Object.entries(store.data.sessions)) if (session.until <= now()) delete store.data.sessions[key];
+-    if (Object.keys(store.data.sessions).length >= MAX_SESSIONS) fail(503, '登录暂时繁忙，请稍后重试');
+-    const previous = store.data.accounts[id];
+-    store.data.accounts[id] = {
+-      email: String(profile.email || '').slice(0, 320), name: String(profile.name || '').slice(0, 200),
+-      createdAt: previous?.createdAt ?? now(),
+-    };
+-    const sessionToken = random();
+-    store.data.sessions[hash(sessionToken)] = {account: id, until: now() + SESSION_MS};
+-    await store.save();
+-    goTo(res, '/', [`wayline_session=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MS / 1000}${secure}`, clearFlow]);
+-  }
+-
+-  async function signout(req, res) {
+-    guardMutation(req);
+-    const token = readCookies(req).wayline_session;
+-    if (configured && token && tokenPattern.test(token)) {
+-      const store = await vault();
+-      const key = hash(token);
+-      const session = store.data.sessions[key];
+-      if (session) {
+-        delete store.data.sessions[key];
+-        try { await store.save(); }
+-        catch (error) { store.data.sessions[key] = session; throw error; }
+-      }
+-    }
+-    send(res, 200, {ok: true}, [`wayline_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`]);
+-  }
+-
++    fail(403,'请从信息来源连接 Gmail');
++  }
+   async function me(res, req) {
+-    if (!configured) return send(res, 200, {configured: false, signedIn: false});
++
+     const account = await accountFor(req);
+     send(res, 200, account ? {configured: true, signedIn: true, account} : {configured: true, signedIn: false});
+   }
+@@ -297,11 +256,9 @@
+     try {
+       if (url.pathname === '/api/workspace') await workspace(req, res);
+       else if (url.pathname === '/api/auth/me' && req.method === 'GET') await me(res, req);
+-      else if (url.pathname === '/api/auth/google/start' && req.method === 'POST') await start(req, res);
+       else if (url.pathname === '/api/auth/gmail/start' && req.method === 'POST') await start(req, res, 'gmail');
+       else if (/^\/api\/auth\/gmail\/(status|sync|enable-sync|disconnect)$/.test(url.pathname)) await gmailRequest(req, res, url.pathname.split('/').at(-1));
+       else if (url.pathname === '/api/auth/google/callback' && req.method === 'GET') await callback(req, res, url);
+-      else if (url.pathname === '/api/auth/signout' && req.method === 'POST') await signout(req, res);
+       else if (url.pathname === '/api/auth/delete-account' && req.method === 'POST') await deleteAccount(req, res);
+       else fail(404, '账号接口不存在');
+     } catch (error) {
+--- a/server/calendar-places.mjs
++++ b/server/calendar-places.mjs
+@@ -1,6 +1,3 @@
+-import { readFileSync, writeFileSync, chmodSync, mkdirSync } from 'node:fs';
+-import { mkdir, writeFile, rename, chmod } from 'node:fs/promises';
+-import { dirname } from 'node:path';
+ import { createHmac, randomBytes } from 'node:crypto';
+
+ /** Same rule as src/lib/placeAliases.ts normalizeLocationText. */
+@@ -15,51 +12,11 @@
+ const invalid = message => Object.assign(new Error(message), { status: 400 });
+ const placeOf = p => ({ name: p.name, city: p.city, address: typeof p.address === 'string' ? p.address : '', lat: p.lat, lng: p.lng, ...(p.routeAccess && {routeAccess:p.routeAccess}) });
+
+-/** A random secret kept beside the cache (0600). Without it the cached keys cannot be matched against guessed text. */
+-function cacheSecret(cacheFile) {
+-  if (!cacheFile) return randomBytes(32);
+-  const file = cacheFile + '.key';
+-  try {
+-    const value = readFileSync(file);
+-    if (value.length === 32) return value;
+-  } catch { /* created below */ }
+-  const value = randomBytes(32);
+-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+-  writeFileSync(file, value, { mode: 0o600 });
+-  chmodSync(file, 0o600);
+-  return value;
+-}
+-
+-/**
+- * Calendar location text → one map place, a short candidate list, or nothing.
+- * Signed-in lookups are cached per account under a keyed hash of account, text and city; the raw text, which may be private,
+- * is never stored, and one account's lookups never answer another's. Guests are not cached.
+- */
+ export function createCalendarPlaceResolver({ searchPlaces, cacheFile }) {
+-  const secret = cacheSecret(cacheFile);
++  const secret = randomBytes(32);
+   const keyOf = (owner, text, city) => createHmac('sha256', secret).update(owner + '\u0000' + normalizeLocationText(text) + '\u0000' + String(city || '')).digest('hex');
+   const cache = new Map();
+-  if (cacheFile) {
+-    try {
+-      const rows = JSON.parse(readFileSync(cacheFile, 'utf8'));
+-      // Entries written before keys were account-scoped and secret are unreadable under the new key and simply dropped.
+-      if (rows && rows.version === 5 && Array.isArray(rows.entries)) {
+- for (const [key, value] of rows.entries.slice(-MAX_CACHE)) if (/^[a-f0-9]{64}$/.test(key) && value && typeof value.status === 'string') cache.set(key, value);
+-      }
+-    } catch { /* missing or unreadable cache starts empty */ }
+-  }
+-  let writing = Promise.resolve();
+-  const persist = () => {
+-    if (!cacheFile) return writing;
+-    writing = writing.then(async () => {
+-      await mkdir(dirname(cacheFile), { recursive: true, mode: 0o700 });
+-      const tmp = cacheFile + '.' + process.pid + '.tmp';
+-      await writeFile(tmp, JSON.stringify({ version: 5, entries: [...cache.entries()] }), { mode: 0o600 });
+-      await chmod(tmp, 0o600);
+-      await rename(tmp, cacheFile);
+-    }).catch(() => { /* a failed write only costs a repeat lookup later */ });
+-    return writing;
+-  };
++  const persist = async () => {};
+   const remember = (key, value) => {
+     cache.delete(key); cache.set(key, value);
+     while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
+--- a/server/travel-services.mjs
++++ b/server/travel-services.mjs
+@@ -1,7 +1,7 @@
+ import {routeShapes} from './route-shapes.mjs';
+ import { createRoadForecast } from './amap-etd.mjs';
+ import { chinaDeparture, plannedDeparture, routeAccess, routeEndpoint } from '../shared/route-input.mjs';
+-import { createJourneySuppliers } from './journey-suppliers.mjs';
++
+ const accessPoint = value => {
+   if (typeof value !== 'string' || !/^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(value)) return undefined;
+   const [lng,lat]=value.split(',').map(Number);
+@@ -184,7 +184,7 @@
+         distance: legs.reduce((sum, leg) => sum + leg.distance, 0), duration: legs.reduce((sum, leg) => sum + leg.duration, 0) };
+     },
+   };
+-  return {...services,...createJourneySuppliers({fetchImpl,resolvePlace:services.resolvePlace})};
++  return services;
+ }
+ // Same MIT-licensed transformation used by src/lib/trackCoordinates.ts; see THIRD_PARTY_NOTICES.md.
+ export function wgsToGcj(lng, lat) {
+--- a/server/gmail-rail-orders.mjs
++++ b/server/gmail-rail-orders.mjs
+@@ -1,3 +1,4 @@
++import {Buffer} from "node:buffer";
+ import { createHash } from 'node:crypto';
+ import { orderKind, serviceNumber, namedRoute } from '../shared/travel-order.mjs';
+
+--- a/server/rate-limit.mjs
++++ b/server/rate-limit.mjs
+@@ -1,4 +1,3 @@
+-import { isIP } from 'node:net';
+
+ /**
+  * Fixed-window request limiter keyed by caller, with a bounded key table.
+@@ -55,11 +54,3 @@
+  * Picks the caller key. X-Forwarded-For is only read when the operator declares a
+  * trusted proxy (TRUST_PROXY=1), and then only its last entry, which the proxy added.
+  */
+-export function callerKey(request, { trustProxy = false } = {}) {
+-  if (trustProxy) {
+-    const forwarded = String(request.headers['x-forwarded-for'] || '').split(',').map(part => part.trim()).filter(Boolean);
+-    const client=forwarded.at(-1);
+-    if (client && isIP(client)) return client;
+-  }
+-  return request.socket?.remoteAddress || 'unknown';
+-}
+--- a/server/google-calendar.mjs
++++ b/server/google-calendar.mjs
+@@ -1,7 +1,8 @@
++import {Buffer} from "node:buffer";
+ import {invitePolicy} from "./invitations.mjs";
+ import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
+-import {resolve} from 'node:path';
+-import {openCalendarVault} from './calendar-vault.mjs';
++const resolve = x=>x;
++
+ const SCOPES=['https://www.googleapis.com/auth/calendar.events.readonly','https://www.googleapis.com/auth/calendar.calendarlist.readonly'];
+ const hash=s=>createHash('sha256').update(s).digest('hex');
+ const random=()=>randomBytes(32).toString('base64url');
+@@ -26,7 +27,7 @@
+   const text=v=>String(v||'').slice(0,12000);
+   return {id:eventKey(connectionId,calendar.id,item.id),uid:text(item.iCalUID||item.id),title:text(item.summary||'未命名事件'),location:text(item.location),description:text(item.description),start,end,allDay:!!item.start.date,timezone:item.start.timeZone||calendar.timeZone||'UTC',calendar:text(calendar.summary||calendar.id),google:{connectionId,calendarId:calendar.id,eventId:item.id,updated:item.updated||'',originalStart:item.originalStartTime?.dateTime||item.originalStartTime?.date||null}};
+ }
+-export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=Date.now,openVault=openCalendarVault,intervalMs=120000,accountFor=async()=>null}={}) {
++export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=Date.now,openVault,intervalMs=120000,accountFor=async()=>null}={}) {
+   const invited=invitePolicy(env);
+   const origin=env.PUBLIC_ORIGIN||`http://127.0.0.1:${env.PORT||8787}`;
+   const base=new URL(origin);if(base.pathname!=='/'||base.search||base.hash||base.username||base.password||(!['127.0.0.1','localhost','[::1]'].includes(base.hostname)&&base.protocol!=='https:'))throw new Error('日历同步需要 HTTPS 或本机地址');
+--- a/server/mac-map.mjs
++++ b/server/mac-map.mjs
+@@ -1,6 +1,7 @@
++import {Buffer} from "node:buffer";
+ import { createRateLimiter } from "./rate-limit.mjs";
+ const tiles = createRateLimiter({ limit: 120 });
+-export async function handleMap(request, response, pathname) {
++export async function handleMap(request, response, pathname, env) {
+   if (!pathname.startsWith("/_AMapService/")) return false;
+   function fail(status) {
+     response.writeHead(status);
+@@ -16,8 +17,8 @@
+   const path = pathname.slice("/_AMapService".length);
+   if (!["/v4/map/styles", "/v3/log/init", "/v3/log/init/"].includes(path))
+     return fail(404);
+-  const code = process.env.VITE_AMAP_SECURITY_CODE,
+-    key = process.env.VITE_AMAP_KEY;
++  const code = env.VITE_AMAP_SECURITY_CODE,
++    key = env.VITE_AMAP_KEY;
+   if (!key || !code) return fail(503);
+   try {
+     const u = new URL(
+@@ -26,7 +27,7 @@
+         ? "https://webapi.amap.com"
+         : "https://restapi.amap.com",
+     );
+-    u.search = new URL(request.url, process.env.PUBLIC_ORIGIN).search;
++    u.search = new URL(request.url, env.PUBLIC_ORIGIN).search;
+     u.searchParams.set("key", key);
+     u.searchParams.set("jscode", code);
+     const r = await fetch(u, {
+--- a/server/ai/budget.mjs
++++ b/server/ai/budget.mjs
+@@ -9,8 +9,6 @@
+  * The browser never decides whether a paid call is allowed; localStorage is not
+  * used as a budget control. When no approved budget exists every call is refused.
+  */
+-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+-import { dirname } from "node:path";
+
+ const CURRENCY_SCALE = 1_000_000;
+ const KEEP_DAYS = 14;
+@@ -41,37 +39,6 @@
+     read: () => structuredClone(data),
+     write: (next) => { data = structuredClone(next); },
+   };
+-}
+-
+-/** Small JSON ledger kept outside the web root, next to the other private state. */
+-export function createFileUsageStore(file, {strict = false} = {}) {
+-  let cache;
+-  const read = () => {
+-    if (cache) return structuredClone(cache);
+-    try {
+-      const parsed = JSON.parse(readFileSync(file, "utf8"));
+-      if (strict && (parsed?.version !== 1 || !parsed.days || Array.isArray(parsed.days) || typeof parsed.days !== "object"))
+-        throw new Error("模型用量记录无效");
+-      cache = parsed && typeof parsed === "object" && parsed.days ? parsed : emptyUsage();
+-    } catch (err) {
+-      if (strict && err.code !== "ENOENT") throw err;
+-      cache = emptyUsage();
+-    }
+-    return structuredClone(cache);
+-  };
+-  const write = (data) => {
+-    cache = structuredClone(data);
+-    try {
+-      mkdirSync(dirname(file), { recursive: true });
+-      const temporary = `${file}.tmp`;
+-      writeFileSync(temporary, JSON.stringify(data, null, 2));
+-      renameSync(temporary, file);
+-    } catch (err) {
+-      if (strict) throw err;
+-      // A read-only disk must not break chat flows; the in-process ledger still applies.
+-    }
+-  };
+-  return { read, write };
+ }
+
+ export function createAiBudget({ config, sharedLimit = false, store = createMemoryUsageStore(), now = Date.now }) {
+--- a/server/ai/harness.mjs
++++ b/server/ai/harness.mjs
+@@ -62,7 +62,7 @@
+   const text = clean(input.text, 2000);
+   if (!owner) return { ok: false, code: "owner_required", message: "缺少账号标识" };
+   if (!text) return { ok: false, code: "empty_input", message: "请输入要解析的安排" };
+-  const verdict = budget.begin({ owner, task: "intake" });
++  const verdict = await budget.begin({ owner, task: "intake" });
+   if (!verdict.allowed) return { ok: false, code: verdict.code, message: verdict.message, status: verdict.status };
+
+   try {
+@@ -77,7 +77,7 @@
+       responseFormat: "json",
+       maxOutputTokens: Math.min(config.maxOutputTokens, 1600),
+     });
+-    const costUsd = budget.record({ usage: response.usage });
++    const costUsd = await budget.record({ usage: response.usage });
+     const parsed = parseModelJson(response.content);
+     if (!parsed) return { ok: false, code: "invalid_output", message: "模型输出不是有效 JSON，已回退" };
+     const validated = validateIntakeOutput(parsed, { now, places, prefix: "ai" });
+@@ -129,7 +129,7 @@
+   const routeModes = {walking:"步行",transit:"地铁公交",driving:"打车",selfDrive:"自驾"};
+
+   for (let round = 0; round <= config.toolRoundLimit; round += 1) {
+-    const verdict = budget.begin({ owner: budgetOwner ?? owner, task: "copilot" });
++    const verdict = await budget.begin({ owner: budgetOwner ?? owner, task: "copilot" });
+     if (!verdict.allowed)
+       return { ok: false, code: verdict.code, message: verdict.message, status: verdict.status, trace, usage };
+     let response;
+@@ -144,7 +144,7 @@
+       return { ...failure(error), trace, usage };
+     }
+     addUsage(usage, response.usage);
+-    totalCost += budget.record({ usage: response.usage });
++    totalCost += await budget.record({ usage: response.usage });
+
+     if (response.toolCalls.length) {
+       messages.push({
+--- a/server/ai/proposals.mjs
++++ b/server/ai/proposals.mjs
+@@ -10,8 +10,8 @@
+
+ const TTL_MS = 10 * 60_000;
+
+-export function createProposalStore({ now = Date.now, ttlMs = TTL_MS } = {}) {
+-  const proposals = new Map();
++export function createProposalStore({ now = Date.now, ttlMs = TTL_MS, proposals = new Map() } = {}) {
++
+   const digest = (payload) => createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24);
+
+   const prune = () => {
