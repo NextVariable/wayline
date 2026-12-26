@@ -9,7 +9,7 @@ import "./styles/m3.css";
 import "./styles/experience.css";
 
 // 高德 JS API 2.0 安全配置（必须在 SDK 加载前设置）
-Object.assign(window, { _AMapSecurityConfig: isPublicPreview || localExample
+Object.assign(window, { _AMapSecurityConfig: import.meta.env.MODE==="mac" || isPublicPreview || localExample
   ? { serviceHost: new URL("/_AMapService", window.location.origin).href }
   : { securityJsCode: import.meta.env.VITE_AMAP_SECURITY_CODE as string }
 });
@@ -28,9 +28,9 @@ const showOpening = isDesktopShowcase && !matchMedia(spatialMedia.reduced).match
 
 // A reload of the showcase should always begin at the room, even mid-scroll.
 if (showOpening) history.scrollRestoration = "manual";
-const R3=import.meta.env.MODE!=="public-preview"&&new URLSearchParams(location.search).get("route")==="r3"?lazy(()=>import("./r3/Workspace")):null;
-const workspace = R3 ? <Suspense fallback={null}><R3/></Suspense> : <App />;
-
+const requestingLive=["r3","personal"].includes(new URLSearchParams(location.search).get("route")??"");
+const workspace = requestingLive && (localExample||isPublicPreview)
+  ? <main>个人行程仅在私人工作台开放，请从本机启动 Wayline。</main> : <App />;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ToastProvider>

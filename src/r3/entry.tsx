@@ -1,27 +1,7 @@
-import { lazy, Suspense } from "react";
-import { createRoot } from "react-dom/client";
-import Workspace from "./Workspace";
-import { spatialMedia } from "../lib/spatialMedia";
-const Intro =
-  new URLSearchParams(location.search).has("showcase") &&
-  !matchMedia(spatialMedia.compact).matches &&
-  !matchMedia(spatialMedia.reduced).matches
-    ? lazy(() =>
-        import("../components/SpatialShowcase").then((m) => ({
-          default: m.SpatialShowcase,
-        })),
-      )
-    : null;
-createRoot(document.getElementById("root")!).render(
-  Intro ? (
-    <Suspense
-      fallback={<div style={{ background: "#292b28", height: "100dvh" }} />}
-    >
-      <Intro>
-        <Workspace />
-      </Intro>
-    </Suspense>
-  ) : (
-    <Workspace />
-  ),
-);
+// Static exports cannot authenticate. Do not serve a sample trip as a personal workspace.
+const root = document.getElementById("root");
+if (root) {
+  const p = document.createElement("p");
+  p.textContent = "个人行程需要本机 Wayline 服务。请从 Mac 启动器打开 R3。";
+  root.replaceChildren(p);
+}

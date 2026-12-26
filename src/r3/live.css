@@ -1,0 +1,230 @@
+.r-live .live-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.r-live .live-unavailable {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 13px;
+  pointer-events: none;
+  color: var(--muted);
+}
+.r-live .live-unavailable button {
+  pointer-events: auto;
+  color: var(--blue);
+}
+.r-live .live-pin {
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  box-shadow: 0 2px 8px #0e245935;
+  border: 1px solid var(--line);
+}
+.r-live .live-pin.chosen {
+  color: white;
+  background: #1558ee;
+  border: 3px solid white;
+  width: 38px;
+  height: 38px;
+  box-shadow:
+    0 0 0 7px #1558ee20,
+    0 3px 9px #14246740;
+}
+.r-live .live-pin span {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  background: var(--paper);
+  color: var(--ink);
+  white-space: nowrap;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 3px 10px #17255120;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.r-live .live-date,
+.r-live .live-range,
+.r-live .live-start,
+.r-live .live-modes,
+.r-live .live-choices,
+.r-live .live-depart {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.r-live .live-date {
+  margin-top: 0;
+  font-weight: 600;
+}
+.r-live .live-date button {
+  margin-left: auto;
+  min-height: 40px;
+  width: 40px;
+}
+.r-live select {
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  border: 0;
+  max-width: 78%;
+  min-height: 35px;
+}
+.r-live .live-range strong,
+.r-live .live-depart strong {
+  font-size: 32px;
+  line-height: 1.16;
+  letter-spacing: -1px;
+  font-weight: 620;
+}
+.r-live .live-depart strong {
+  display: block;
+  color: var(--blue);
+}
+.r-live .live-depart {
+  justify-content: space-between;
+  border-block: 1px solid var(--line);
+  padding: 16px 0;
+}
+.r-live .live-range small {
+  margin-left: auto;
+}
+.r-live .live-warning {
+  border-left: 2px solid var(--amber);
+  padding-left: 12px;
+  margin: 17px 0;
+  color: var(--amber);
+  font-size: 13px;
+}
+.r-live .live-start button,
+.r-live .live-choices button,
+.r-live .live-modes button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  border-radius: 9px;
+  padding: 7px 10px;
+  background: var(--soft);
+  font: inherit;
+}
+.r-live .live-modes button {
+  flex: 1;
+}
+.r-live .live-start button {
+  font-size: 13px;
+}
+.r-live .live-choices button {
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  flex: 1;
+}
+.r-live .live-choices b {
+  font-size: 16px;
+}
+.r-live .r-body [aria-pressed="true"] {
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.r-live .live-access {
+  padding-top: 12%;
+}
+.r-live .live-access button {
+  margin-top: 24px;
+}
+.r-live .live-agenda button,
+.r-live .live-source {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  padding: 13px 8px;
+  text-align: left;
+  align-items: baseline;
+  border-radius: 10px;
+  line-height: 1.55;
+}
+.r-live .live-source {
+  display: grid;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  gap: 3px;
+  padding-inline: 0;
+}
+.r-live .live-agenda time {
+  min-width: 42px;
+}
+.r-live .live-agenda i {
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 22px;
+  font-style: normal;
+  text-align: center;
+  min-width: 22px;
+  border-radius: 50%;
+  background: var(--soft);
+}
+.r-live .live-agenda small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.r-live .live-agenda span {
+  font-weight: 600;
+}
+.r-live .r-body {
+  overflow-wrap: anywhere;
+}
+.r-live .r-talk p {
+  white-space: pre-wrap;
+}
+.r-live summary {
+  cursor: pointer;
+  min-height: 36px;
+  padding: 8px 0;
+}
+.r-live button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.r-live .r3-tools {
+  z-index: 3;
+}
+.r-live .r3-switch {
+  z-index: 2;
+}
+@media (max-width: 760px) {
+  .r-live .r3-tools {
+    right: 12px;
+  }
+  .r-live .live-access {
+    padding-top: 0;
+  }
+  .r-live .r3-tools button:last-child {
+    display: none;
+  }
+  .r-live .live-date {
+    margin-bottom: 0;
+  }
+  .r-live .r-body h1 {
+    margin-top: 8px;
+  }
+  .r-live .live-range strong {
+    font-size: 27px;
+  }
+}

@@ -1,3 +1,5 @@
+import { liveEntry } from "./lib/liveEntry";
+import {setDemoFlag} from "./lib/demoScope";
 import { JourneyIcon } from "./experience/JourneyIcon";
 import { JourneyPreview } from "./experience/JourneyPreview";
 import { presentRoute } from "./lib/routePresentation";
@@ -156,12 +158,19 @@ const defaultFilter: UserFilter = {
   value: "all",
   label: "地点",
 };
+const PersonalLive = lazy(()=>import('./r3/PersonalLive'));
+
 export default function App() {
   const mode = useMapAppearance();
   const [mapMode, setMapMode] = useState<MapMode>("explore");
 
   const [todayPin, setTodayPin] = useState<{ owner: string; event: string } | null>(null);
   const unifiedWorkspace = !isDesktopShowcase;
+  const [personalOpen] = useState(() => {
+    if (isPublicPreview || localExample || isShowcase) return false;
+    const url=new URL(location.href);
+    try {return liveEntry(url,sessionStorage)} catch {return liveEntry(url)}
+  });
   const [pickedDay, setPickedDay] = useState<string>();
   const [mapCompact, setMapCompact] = useState(false);
   const [miniMapOpen, setMiniMapOpen] = useState(false);
@@ -229,7 +238,8 @@ export default function App() {
   const [localUser, setActiveUser] = useState<AppUser>(() => localExample || isPublicPreview || isShowcase ? DEMO_USER : loadActiveUser());
   const [showLocalSpace, setShowLocalSpace] = useState(false);
   const [demoBoot] = useState(() => {
-    const active = readDemoMode();
+    if (personalOpen) setDemoFlag(false);
+    const active = !personalOpen && readDemoMode();
     // 演示时钟固定在 12/5 08:10，任何时候打开都回放同一段行程。
     if (active) ensureDemoWorkspace();
     return { active, now: DEMO_NOW };
@@ -368,7 +378,7 @@ export default function App() {
   const [customCities, setCustomCities, citiesSaved] =
     useUserCities(activeUser);
   
-  const currentLocation = useCurrentLocation(!demoActive);
+  const currentLocation = useCurrentLocation(!demoActive && !personalOpen);
   const userLocation = useMemo(
     () =>
       currentLocation.position
@@ -718,7 +728,7 @@ export default function App() {
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".experience-header [aria-label='搜索与收藏']")?.focus());
   }, []);
   const { legs: liveTodayLegs, loading: todayLoading } = useTodayLegs({
-    pairs: todayVisible && !demoActive ? pairs : [], choices, owner: activeUser.id, retryCount: retryTodayRoutes, compare: compareLeg, accessOverrides:roadAccessMinutes,
+    pairs: todayVisible && !demoActive && !personalOpen ? pairs : [], choices, owner: activeUser.id, retryCount: retryTodayRoutes, compare: compareLeg, accessOverrides:roadAccessMinutes,
   });
   const demoTodayLegs = useMemo(() => demoActive && todayVisible ? demoLegResults(pairs, demoNow, demoCongestion) : {},
     [demoActive, todayVisible, pairs, demoNow, demoCongestion]);
@@ -894,8 +904,13 @@ export default function App() {
     const scheduledPlaces = workspaceEvents.flatMap(event => event.place && eventIds.has(event.id) ? [event.place] : []);
     const physicalPlaces = [...new Map([...scheduledPlaces, ...userPlaces.filter(place => place.city === city.name)].map(place => [place.id,place])).values()]
       .filter(place => !place.tags?.includes("日程助手"));
-    const bookings = [...(selectedPlan?.legs ?? []), ...(selectedPlan?.nights ?? [])]
-      .flatMap(entry => entry.orders)
+    const bookings = (personalOpen
+      ? collectTripBookings(workspaceEvents.filter(e=>!e.google?.deletedAt && !e.google?.stale),
+        mailbox?.singleSample || mailbox?.needsReconnect ? [] : mailbox?.orders ?? [],
+        mailbox?.singleSample || mailbox?.needsReconnect ? [] : mailbox?.bookings ?? [], bookingCities,
+        mailbox?.singleSample || mailbox?.needsReconnect ? [] : mailbox?.changes,mailbox?.lastSync)
+        .filter(order=>days.has(localDateKey(order.start)))
+      : [...(selectedPlan?.legs ?? []), ...(selectedPlan?.nights ?? [])].flatMap(entry => entry.orders))
       .map(order => ({
         id: order.id,
         kind: order.kind,
@@ -947,7 +962,7 @@ export default function App() {
       })),
     });
   }, [activeUser.id, businessTrips, city.name, clockNow, roadAccessMinutes, demoActive, demoNow, effectiveTodayKey, displayedDay,
-    activeOverlay, selectedPlan, todayActions, todaySegments, userPlaces, workspaceEvents, pairs, selectedModel, tripCommuteAssessment]);
+    personalOpen, mailbox, bookingCities, activeOverlay, selectedPlan, todayActions, todaySegments, userPlaces, workspaceEvents, pairs, selectedModel, tripCommuteAssessment]);
   useEffect(() => {
     if (demoActive) return;
     let live = true;
@@ -1913,6 +1928,22 @@ export default function App() {
     <Passage onExit={leaveReview} direction={direction} pair={passage} city={allCities.find(c=>c.name===passage.from.place.city)??city}/>
   </Suspense>;
 
+  if(personalOpen && !activeOverlay && !demoActive && !copilotOpen) {
+    const signed = accountReady && activeUser.method === "google";
+    return <Suspense fallback={<main role="status">正在打开个人行程…</main>}>
+      <PersonalLive key={activeUser.id} owner={activeUser.id} today={effectiveTodayKey}
+        account={signed ? "ready" : account.status} sync={workspaceSync.state}
+        entries={signed ? workspaceEvents : []} calendar={signed ? calendarStatus : null}
+        calendarError={!!googleCalendar.error} mail={signed ? liveMailbox : undefined}
+        context={copilotContext} cities={bookingCities} now={clockNow}
+        day={pickedDay} onDay={setPickedDay} dark={mode==="business"}
+        signin={()=>void account.signIn().catch(()=>addToast("暂时无法登录，请检查本机服务","error"))}
+        accountPage={()=>openAccountPage("account")}
+        sources={()=>openScheduleAt("sources")} add={()=>openScheduleAt("compose")}
+        history={()=>goToArea("history")}
+        refresh={async()=>{await googleCalendar.action("sync");window.dispatchEvent(new Event("wayline:gmail-change"))}}/>
+    </Suspense>;
+  }
   return (
     <main
       ref={workspaceRef}
@@ -2307,7 +2338,7 @@ export default function App() {
               <h2>这一天还没有安排</h2>
               <button type="button" className="text-action" onClick={() => openScheduleAt("compose")}>新建安排</button>
               <button type="button" className="text-action" onClick={() => openScheduleAt("sources")}>连接日历或邮箱</button>
-              <button type="button" className="text-action" onClick={() => enterDemoWorkspace()}>体验示例</button>
+              {!personalOpen&&<button type="button" className="text-action" onClick={() => enterDemoWorkspace()}>体验示例</button>}
             </div>}
           </div>}
           {(googleCalendar.status?.configured || (googleCalendar.error && activeUser.method === "google")) && !googleCalendar.status?.lastSync && !unifiedWorkspace && <div className="calendar-first-use">
@@ -2614,7 +2645,7 @@ export default function App() {
    onSignIn={() => void account.signIn().catch(error => addToast(error instanceof Error ? error.message : "暂时无法登录，请稍后重试", "error"))}
           onSignOut={() => void account.signOut().catch(() => addToast("退出未完成，请重试", "error"))}
           onReturnToAccount={returnToAccount}
-          onDemo={() => enterDemoWorkspace()}
+          onDemo={personalOpen ? undefined : () => enterDemoWorkspace()}
           onDeleteAccount={async () => {
             await deleteAccount();
             try {

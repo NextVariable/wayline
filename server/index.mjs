@@ -1,3 +1,4 @@
+import {resolve as resolvePath} from 'node:path';
 import { createFlightSupplier } from './flight-supply.mjs';
 
 import { openResearchCache } from './persistent-research-cache.mjs';
@@ -26,7 +27,8 @@ import { isDemoRequest, demoResponse } from "./demo-guard.mjs";
 import http from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 
-if (existsSync(".env.local")) {
+const macLocal=process.env.WAYLINE_LOCAL_MAC==="1";
+if (!macLocal && existsSync(".env.local")) {
   const envFile = readFileSync(".env.local", "utf8");
   for (const line of envFile.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -53,7 +55,8 @@ if (!loopback && !process.env.WEB_ACCESS_PASSWORD)
   throw new Error('Public hosting requires WEB_ACCESS_PASSWORD');
 if (!loopback && process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://'))
   throw new Error('Public production hosting requires an HTTPS PUBLIC_ORIGIN');
-const serveWeb = createWebHost({ password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
+if(macLocal && (host!=='127.0.0.1'||process.env.PUBLIC_ORIGIN!=='http://127.0.0.1:8787'||port!==8787)) throw Error('Mac workspace requires loopback');
+const serveWeb = createWebHost({ ...(macLocal && {root:resolvePath(import.meta.dirname,'../dist'),macLocal}), password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
 // The anonymous API routes spend the operator's map quota. Limit each caller, add a
 // stricter budget for routes that fetch outside pages, and cap the whole site.
 const positiveInt = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
@@ -401,6 +404,7 @@ async function handleSearch(body) {
 }
 
 const server = http.createServer(async (request, response) => {
+  if(macLocal && request.headers.host!=='127.0.0.1:8787'){response.writeHead(403);response.end();return}
   const route = (request.url || '').split('?')[0];
   const origin=request.headers.origin;
   response.waylineCorsOrigin = origin && allowedOrigins.has(origin) ? origin : corsOrigin;
@@ -528,3 +532,5 @@ const server = http.createServer(async (request, response) => {
 server.listen(port, host, () => {
   console.log(`Wayline free planner listening on http://${host}:${port}`);
 });
+
+export {server};
