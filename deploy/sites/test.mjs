@@ -133,3 +133,52 @@ try {
 assert.equal((await call(path,'a','POST',{dismiss:true})).status,200);
 assert.deepEqual((await(await call(path)).json()).rows,[]);
 console.log("Pass: gated private feed, owner check, readback, stale and duplicate writes, field minimization");
+// Run both callback paths through the hosted Worker without contacting Google.
+{
+ const originalFetch=globalThis.fetch;
+ try {
+  for(const [start,statusPath,success] of [
+   [cal+'connect?owner='+owner,cal+'status?owner='+owner,200],
+   ['/api/auth/gmail/start','/api/auth/gmail/status',303]
+  ]){
+   const connected=async()=> (await (await call(statusPath)).json()).connected;
+   assert.equal(await connected(),false);
+   for(const email of ['b@example.org','a@example.org']){
+    const startResponse=await call(start,'a','POST',{});
+    const cookie=startResponse.headers.get('set-cookie').split(';')[0];
+    const payload=await startResponse.json();
+    const params=new URL(payload.url||payload.authUrl).searchParams;
+    assert.equal(params.get('access_type'),'offline');
+    const callback=new URL(params.get('redirect_uri'));
+    callback.searchParams.set('state',params.get('state'));
+    callback.searchParams.set('code','test-only');
+    const finish=()=>worker.fetch(new Request(callback,{headers:{cookie,
+     'oai-authenticated-user-id':'a','oai-authenticated-user-email':'a@example.org'}}),env,{});
+    let exchanges=0;
+    globalThis.fetch=async(url,options)=>{
+     if(String(url)==='https://oauth2.googleapis.com/token'){
+      exchanges++;
+      assert.equal(options.body.get('redirect_uri'),params.get('redirect_uri'));
+      assert(options.body.get('code_verifier'));
+      return Response.json({scope:params.get('scope'),access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600});
+     }
+     if(String(url)==='https://openidconnect.googleapis.com/v1/userinfo')
+      return Response.json({sub:'fixture',email,email_verified:true});
+     if(String(url).startsWith('https://www.googleapis.com/calendar/v3/users/me/calendarList?'))
+      return Response.json({items:[{id:email,primary:true,accessRole:'owner'}]});
+     throw Error('Unexpected request in isolated callback test');
+    };
+    const result=await finish();
+    const matches=email==='a@example.org';
+    assert.equal(result.status,matches?success:403);
+    if(matches&&success===303)assert.equal(result.headers.get('location'),'/?gmail=connected');
+    if(matches&&success===200)assert.match(await result.text(),/calendar=connected/);
+    assert.equal((await finish()).status,400);
+    assert.equal(exchanges,1);
+    assert.equal(await connected(),matches);
+   }
+  }
+  for(const item of storage.values())assert(!Buffer.from(await item.arrayBuffer()).includes('fixture-refresh'));
+ } finally { globalThis.fetch=originalFetch; }
+ console.log('Pass: simulated Calendar and Gmail callbacks, matching identity, single-use state and persisted connection');
+}

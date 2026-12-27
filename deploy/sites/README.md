@@ -48,6 +48,14 @@
 | Gmail | 与日历共用 OAuth 客户端，独立授权 | 核对同步时间和支持的订单。没有订单时不把空结果当作连接失败 |
 | DeepSeek | `DEEPSEEK_API_KEY`、`AI_DAILY_CALL_LIMIT`、`AI_DAILY_BUDGET_USD`、`AI_BUDGET_ACKNOWLEDGED` | 按原批准额度验证一次模型响应及用量。没有原额度时保持停用，不用本地回答代替 |
 
+### Google 直连验收
+
+1. 站点身份仍由 ChatGPT 提供。先确认站点登录邮箱与 Google 主日历、Gmail 账号一致。不同邮箱会被拒绝，即使已经在浏览器登录 Google。
+2. 在同一个 Google Cloud 项目确认已启用 Calendar API 和 Gmail API。使用 Web 应用客户端，测试阶段将受邀账号加入测试用户。按下方地址核对重定向 URI。
+3. 在站点服务端配置客户端 ID 和密钥并重新部署。不要把下载的凭据、授权码、令牌或回调查询参数贴到仓库、聊天或截图。
+4. 分别授权日历和邮箱。选中目标日历，核对一条真实事件的时间、地点，再核对订单同步时间。重新打开后检查连接是否保留。用另一受邀账号验证数据隔离后再开放。
+5. `npm run test:sites` 模拟 Google 返回，覆盖两个回调、邮箱不一致、重复回调和再次读取连接状态。它无法验证 Google 控制台设置、线上 Cookie 传递或真实数据同步。
+
 在 Google 的同一网页客户端登记以下两个完整地址。把域名换成实际站点域名，保留路径，不添加末尾斜线。
 
 - `https://wayline.example.com/api/calendar/google/callback`
