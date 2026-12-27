@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'codex/wayline-v5', 'codex/wayline-v6', 'feat/uiux-v2', 'feat/wayline-v3-frontend', 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
+    branches: [main, 'codex/wayline-r3-live', 'codex/wayline-v5', 'codex/wayline-v6', 'feat/uiux-v2', 'feat/wayline-v3-frontend', 'codex/v1.0-rc.*', 'trae/v1.0-rc.*', 'release/wayline-preview']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -47,6 +47,11 @@ jobs:
       - run: npm run build
       - name: Verify TypeScript
         run: node_modules/.bin/tsc --noEmit
+      - name: Check the private R3 application and Sites adapter without credentials
+        run: |
+          npm run build:hosted
+          npm run test:hosted
+          npm run test:sites
       - name: Public artifacts and edge isolation
         run: |
           npm run build:public

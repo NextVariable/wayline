@@ -1,60 +1,43 @@
-# Wayline
+# Wayline · R3
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![CI](https://github.com/NextVariable/wayline/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/wayline/actions/workflows/ci.yml)
+**在一张地图上看懂整趟出差。** 把已确定的会议、车次与住宿放回时间线。出门前核对缺项，转场时比较路线，结束后按计划回看。助手说明依据，选路和改期由你决定。
 
-**把行程可视化。**
+当前分支是 [R3 个人行程工作台](https://github.com/NextVariable/wayline/tree/codex/wayline-r3-live)。[main](https://github.com/NextVariable/wayline/tree/main) 保留独立发布节奏。两个分支、私有站和公开演示各自有版本，不能用一个入口的结果验收另一个。
 
-Wayline 为经常出差的人把日历、地图和已订交通住宿放在一起。打开就能看见今天去哪、两场会之间怎么走、时间够不够。跨城日程可以归成一趟出差，已确认的订单和未安排的部分一目了然。
+[产品需求](docs/PRD.md) · [体验与设计](DESIGN.md) · [验收场景](docs/PRD.md#验收场景) · [文档目录](docs/README.md)
 
-**R3 受邀版**　[同一网址、独立 Google 账号和共享服务的运行说明](docs/r3-hosted.md)。此分支提供部署代码，以下公开演示链接仍使用示例行程。
+## 选对入口
 
-## 开发中的公开原型
+| 目标 | 从这里开始 | 如何确认 |
+| --- | --- | --- |
+| 使用自己的行程 | [ChatGPT Sites 私有站](deploy/sites/README.md) | 用获准的账号打开已有私有链接，在「信息来源」核对最近同步。网址和个人数据不写入仓库 |
+| 在 Mac 运行 R3 | [本机启动](docs/r3-local.md) | 启动器打开本机 Chrome，读取本机配置和账号资料 |
+| 在独立服务器部署 | [Node 受邀版](docs/r3-hosted.md) | 使用独立数据目录与邀请名单，按部署域名登记 Google 回调 |
+| 研究旧版界面 | [对照与历史](docs/README.md#版本与分支) | V6、静态 R3 和 Cloudflare 公开演示使用各自的资料与构建方式 |
 
-[在线体验 Wayline](https://wayline-preview.pages.dev/)。公网目前仍运行上一版上海至苏州三日案例。V2 候选统一使用 2026 年 12 月 5–6 日苏州往返上海案例，含参考车次、公开地点及合成订单。演示支持本地模拟录入与确认。当前视觉、信息架构及交互仍在迭代，见[公开发布说明](docs/public-preview.md)。
+## 从源码开始
 
-## 完整工作台
+使用 Node.js 22.13 或以上版本及 npm。新建工作副本时直接指定目标分支。
 
-- **出发前**连接 Google Calendar 和 Gmail。会议和已订交通、住宿可按出差归组，缺少的地点或订单标为待核对。
-- **当天**查看下一站、逐段通勤和时间余量，在时间线上补全地点或进入高德导航。
-- **结束后**按月份和城市回看计划及已关联订单。
-
-当前产品是面向中国大陆的 **AI-native Business Travel Workspace**。高德提供地图和路线，DeepSeek 解析主动录入的安排。Google 来源均只读，订单解析和私人行程问答在本地处理。当前范围以 [PRODUCT.md](PRODUCT.md) 为准。
-
-## 当前版本与证据
-
-稳定基线为 main 上的 RC.5（751db29，[PR #11](https://github.com/NextVariable/wayline/pull/11)）。V2 体验改进统一在 feat/uiux-v2 开发；该分支包含 bd51c45 的信息架构及 36da384 的 Today 地图工作台。视觉候选等待产品负责人实际体验。真实账号验证覆盖 Calendar 同步、Gmail 铁路订单和双来源状态保留。已用隔离的真实历史日程回放修复跨日显示、航站楼识别及香港通勤提示。手机浏览器尺寸、其他订单状态和失败路径的验证边界见[当前验收状态](docs/product-integration.md#当前验收状态)。
-
-## 本地运行
-
-准备 **Node.js 22.13+** 和 npm。
-
-```bash
-git clone https://github.com/NextVariable/wayline.git
-cd wayline
-git switch feat/uiux-v2
+```sh
+git clone --branch codex/wayline-r3-live https://github.com/NextVariable/wayline.git wayline-r3
+cd wayline-r3
 npm ci
-npm run build
-npm start
 ```
 
-打开 [http://127.0.0.1:8787](http://127.0.0.1:8787/)。游客空间可用于体验基础界面和导入功能。独立桌面展示入口为 [`/showcase`](http://127.0.0.1:8787/showcase)，不影响日常工作台。实时地图、道路及 Google 集成需要相应配置。
+**Mac 本机**　运行 `npm run build:mac`，再运行 `node scripts/mac-local.mjs`。本机服务停止后，浏览器的本机地址也会失效。远程使用需部署到私有站或受邀服务器。
 
-配置从 [`.env.example`](.env.example) 复制到 `.env.local`。Google 本机回调路径为 `/api/auth/google/callback` 和 `/api/calendar/google/callback`。开发模式、凭证边界和可选供应服务见[开发与配置](docs/development.md)。
+**私有站验证**　运行 `npm run test:sites`。它在临时目录应用部署补丁、构建工作台和 Worker，验证账号隔离与接口，不发布站点。仅需检查供应商字段时运行 `npm run check:r3 -- /path/to/.env.local`，详见[配置与验收](deploy/sites/README.md#逐项验收)。
 
-## 仓库结构
+**Google 授权**　同一 OAuth 网页客户端需登记当前环境的两个完整回调地址。Gmail 和登录使用 `/api/auth/google/callback`，Calendar 使用 `/api/calendar/google/callback`。本机地址和线上域名分别登记。
 
-| 目录 | 内容 |
+## 在哪里改
+
+| 任务 | 代码 |
 | --- | --- |
-| [`src/`](src/) | React 网页、地图界面、产品逻辑与自动测试 |
-| [`server/`](server/) | Node 同源服务、账号与同步、地图及交通供应接入 |
-| [`shared/`](shared/) | 跨客户端和服务端共用的解析规则 |
-| [`public/`](public/) · [`tests/fixtures/`](tests/fixtures/) | 静态资源与隔离验收样本 |
-| [`docs/`](docs/README.md) | 当前设计、运行说明与验收记录 |
+| 真实行程、地图和交互 | [个人工作台](src/r3/PersonalLive.tsx) · [地图](src/r3/LiveMap.tsx) · [日程归组](src/r3/personalAgenda.ts) |
+| 高德及路线 | [地图连接](src/r3/MapConnection.tsx) · [地图代理](server/mac-map.mjs) · [交通服务](server/travel-services.mjs) |
+| 日历、邮件与助手 | [Calendar](server/google-calendar.mjs) · [账号与 Gmail](server/accounts.mjs) · [AI](server/ai/) |
+| 运行环境 | [Sites](deploy/sites/) · [Node](server/hosted.mjs) · [Mac](scripts/mac-local.mjs) |
 
-修改后运行 `npm test` 和 `npm run build`。
-
-参见[更新记录](CHANGELOG.md)、[安全报告](SECURITY.md)和[行为准则](CODE_OF_CONDUCT.md)。
-
-## 许可证
-
-本项目采用 [MIT 许可证](LICENSE)。第三方代码与数据的来源及许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
+提交前查看[协作约定](AGENTS.md)和[贡献指南](CONTRIBUTING.md)。仓库采用 [MIT 许可](LICENSE)，第三方服务另见[说明](THIRD_PARTY_NOTICES.md)。

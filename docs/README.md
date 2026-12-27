@@ -1,25 +1,50 @@
 # Wayline 文档
 
-| 文档 | 内容 |
+[仓库首页](../README.md) · [产品需求](PRD.md) · [开发路线](ROADMAP.md) · [历史档案](archive/README.md)
+
+## R3 个人工作台
+
+使用 [codex/wayline-r3-live](https://github.com/NextVariable/wayline/tree/codex/wayline-r3-live) 继续当前任务。按实际环境选择 [Sites](../deploy/sites/README.md)、[Mac](r3-local.md) 或 [独立 Node 服务](r3-hosted.md)。[静态 R3](r3-candidate.md)和[公开原型](public-preview.md)仅用于对照。
+
+## 产品与开发
+
+| 想回答的问题 | 依据 |
 | --- | --- |
-| [当前基线与验收](product-integration.md) | 分支、等效补丁、验收边界与统一 PR 方案 |
-| [开发与配置](development.md) | 本地运行、环境变量、Google 与地图服务接入、部署 |
-| [定位与设计](design/positioning.md) | 产品定位、功能边界与取舍 |
-| [城市图层核对](design/city-layers.md) | 45 城商务区与交通枢纽的核对方法与结果 |
+| 用户要解决什么问题 | [PRD](PRD.md) 记录产品约定、[两日出行](PRD.md#用户旅程)和[验收场景](PRD.md#验收场景) |
+| 主线能做什么 | [主线功能](../PRODUCT.md) · [工作台定位](design/positioning.md) |
+| 怎么设计和评审 | [界面与交互](../DESIGN.md) · [城市图层](design/city-layers.md) |
+| 下一步先验证什么 | [开发路线](ROADMAP.md) |
+| 在哪里改、如何运行 | [架构与代码入口](ARCHITECTURE.md) · [开发与配置](development.md) |
+| 怎么提交和回查 | [协作约定](../AGENTS.md) · [贡献指南](../CONTRIBUTING.md) · [变更记录](../CHANGELOG.md) · [安全报告](../SECURITY.md) |
 
-## 历史开发档案
+## 版本与分支
 
-以下报告记录当时版本；原路径保留，便于追溯旧提交和问题链接。
+| 用途 | 入口 | 使用方式 |
+| --- | --- | --- |
+| R3 个人工作台 | [当前分支入口](../README.md) | 用真实来源验收，保留发布前评审 |
+| 主线维护 | [main](https://github.com/NextVariable/wayline/tree/main) | 从这里新建任务分支。日常工作台为 `/`，单独的桌面展示为 `/showcase` |
+| 公开演示 | [release/wayline-preview](https://github.com/NextVariable/wayline/tree/release/wayline-preview) | [预览说明](https://github.com/NextVariable/wayline/blob/08c7f42098a69354d28fee7a4176acc92691ff14/docs/public-preview.md)记录合成行程和演示范围。线上版本另查部署记录 |
+| 界面对照 | [codex/wayline-v6](https://github.com/NextVariable/wayline/tree/codex/wayline-v6) | [固定快照](https://github.com/NextVariable/wayline/tree/06e62da1a40be32228eadbd235feed8b75341d84)保留 V6 和更早的探索。评审以主线 PRD 为准 |
 
-| 文档 | 内容 |
-| --- | --- |
-| [V1.0 候选版](v1.0-rc.md) | 统一行程模型、风险规则、验证证据与发布检查表 |
-| [V1.0 RC.2 验收](v1.0-rc2.md) | 订单与接驳规则、回归证据和预发布检查 |
-| [V1.0 RC.3 Beta 就绪](v1.0-rc3.md) | 数据正确性修复、断网恢复、发布工程与验证矩阵 |
-| [M5 验收基线](M5-final-acceptance.md) | M5 NO-GO 结论、F/AC 矩阵与阻断项基线 |
-| [M5 RC.5 收口报告](M5-rc5-closure.md) | 阻断项关闭状态、跨午夜与全量评测、CI 与剩余差距 |
-| [阶段范围与未决事项](m5-scope-and-decisions.md) | 中国大陆阶段范围、G0/R02–R05 与产品负责人裁决清单 |
-| [RC.5 Private Beta 准备](rc5-private-beta.md) | 启动方式、局域网手机访问、连接状态与内测清单 |
-| [发布验收](release-readiness.md) | 已验证范围和公开发布前的剩余条件 |
+### 历史分支怎么处理
 
-仓库根目录的 [`PRODUCT.md`](../PRODUCT.md) 和 [`DESIGN.md`](../DESIGN.md) 是产品与界面约束，[返回首页](../README.md)。
+V2、V3、V5、V6 和旧演示的提交已包含在 R3 中。保留[历史快照](archive/README.md#按旧分支名查找)，不从旧版说明启动当前产品。`codex/experience-correction` 和 `codex/route-time-accuracy` 留作独立差异核对。展示动效按 [主线 #16](https://github.com/NextVariable/wayline/pull/16) 追溯。依赖更新单独评审。
+
+### 单独查看 V6
+
+V6 快照自带的旧说明包含切到 V2 的命令。请在主线仓库根目录执行以下命令，在独立目录打开 V6，避免切走手头的工作。
+
+```bash
+git fetch origin codex/wayline-v6
+git worktree add --detach ../wayline-v6-review 06e62da1a40be32228eadbd235feed8b75341d84
+cd ../wayline-v6-review
+npm ci
+npm run build
+npm start
+```
+
+本地完整工作台与 A+ 样例使用不同入口。A+ 另需该快照的本机地图配置，见[历史档案](archive/README.md#界面版本)。勿提交本机密钥或个人行程。
+
+## 历史档案
+
+[版本目录](archive/README.md)可按界面版本、旧分支名或验收阶段查找。[主线验收记录](archive/product-integration.md#当前验收状态)只覆盖当时测试的范围。历史报告引用的部分 JSON 也由现有脚本读写，保留在原有目录。

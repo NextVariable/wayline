@@ -1,5 +1,7 @@
 # Wayline 公开交互原型
 
+**公开演示档案**　下文描述当时的样例环境。真实账号、地图和同步只在对应的 [R3 环境](../README.md)验收。
+
 [打开公开原型](https://wayline-preview.pages.dev/)。版本用于展示和体验，产品视觉、信息架构及交互尚未通过最终验收。
 
 当前公网为发布分支的三日案例。开发候选的两日案例等待产品负责人审美验收与发布授权。
@@ -20,7 +22,7 @@ V2 候选按北京时间 12/5–12/6 回放。西岸至张江的 28→40 分钟�
 
 ## 发布与回退
 
-稳定基线保留在 `main`，日常开发在 `feat/uiux-v2`。Cloudflare Pages 项目 `wayline-preview` 采用直接上传，生产分支为 `release/wayline-preview`。GitHub CI 在预览分支检查普通构建、公开构建及服务回归，Cloudflare 发布单独执行。
+当时的开发分支为 `feat/uiux-v2`。Cloudflare Pages 项目 `wayline-preview` 采用直接上传，生产分支为 `release/wayline-preview`。GitHub CI 在预览分支检查普通构建、公开构建及服务回归，Cloudflare 发布单独执行。
 
 1. 将本次决定公开的变更带入 `release/wayline-preview`，提交并推送。检查 GitHub CI。
 2. 从该提交运行 `npm ci`、`npm run lint`、`npm test` 及 `npm run build:public`。公开构建隔离环境变量和默认静态目录，并校验发布文件。

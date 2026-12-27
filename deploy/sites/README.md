@@ -1,10 +1,36 @@
-# Private Sites build
+# R3 · ChatGPT Sites 私有站
 
-The normal Node and Mac builds use the repository directly. This adapter is for a private Sites deployment with trusted signed-in identity headers and a private bucket. Never expose the adapter to an unauthenticated proxy. The local preview process is for isolated UI tests only.
+[返回仓库](../../README.md) · [字段模板](.env.example) · [Mac 本机](../../docs/r3-local.md) · [独立 Node 服务](../../docs/r3-hosted.md)
 
-1. In an isolated staging directory, copy this folder's contents. Export the candidate revision to its upstream/ directory and run git apply ../sites.patch inside upstream/. The patch adapts the server modules and identity integration for this target.
-2. Set the exact private origin in the worker, test and local preview in place of the example origin. Keep the Site's own .openai/hosting.json, with R2 binding BUCKET. Install locked dependencies with npm ci in upstream/. Run npm run build and node test.mjs from staging.
-3. Retain WAYLINE_VAULT_KEY across versions. Set provider values via private runtime settings only. Google needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET with /api/calendar/google/callback and /api/auth/google/callback registered for the exact site origin. Each signed-in user grants access separately. Refresh occurs while using the app.
-4. The AMap JS integration uses VITE_AMAP_KEY with VITE_AMAP_SECURITY_CODE on the proxy. AMAP_WEB_SERVICE_KEY enables routing, geocoding and location lookup. VITE_AMAP_DAY_STYLE is optional. WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE is accepted as a legacy style ID. Register the exact private site hostname in AMap. The live canvas uses the JS SDK exclusively. If disconnected, the itinerary remains available without an embedded third-party website. Set WAYLINE_MAP_OWNER to the owner's signed-in email to enable optional personal map restoration. The owner previews recognized map fields locally and confirms before the selected fields are saved in that account’s encrypted vault. Only the browser key and style ID are injected into the page. Removing a personal connection restores the site defaults.
-5. DeepSeek requires DEEPSEEK_API_KEY and the existing AI_DAILY_BUDGET_USD, AI_DAILY_CALL_LIMIT and AI_BUDGET_ACKNOWLEDGED. The encrypted usage ledger is shared across invited accounts.
-6. WAYLINE_OWNER_IMPORT is optional private runtime data with an expiration. Only use it for an explicitly authorized, single-owner import on an owner-only site. The server checks owner email and binds the import to the first matching authenticated Site identity. Live Calendar supersedes this temporary view. Dismissal hides it, expiration ends access. Remove the variable in the next deployment after expiration. Never commit real records, secrets, or provider tokens.
+只更新原私有站，保留项目标识、本人访问范围、存储绑定和加密密钥。GitHub 存代码，Sites 保存运行配置。Git 提交、站点发布、用户授权和首次同步分别验收。
+
+## 从仓库复现
+
+在仓库根目录完成 `npm ci` 后运行 `npm run test:sites`。命令在临时目录从 Git 所跟踪的路径读取工作区文件，应用 [适配补丁](sites.patch)，构建真实工作台和 Worker，并执行[隔离测试](test.mjs)。本地验证使用保留的示例域名、随机测试凭据和临时存储，不连接外部账号。
+
+部署时，在原 Sites 检出目录保留 `.openai/hosting.json` 与 `BUCKET`，使用已核实的 R3 提交生成干净的 `upstream/`。复制本目录的适配文件，在 `upstream/` 应用一次 `git apply ../sites.patch` 并执行 `npm ci`。将 Worker、测试与本地预览中的示例来源替换为同一私有站 HTTPS 来源。站点根目录执行 `npm run build` 和 `node test.mjs`，确认仅打包 `dist/`。预览程序只用于本机测试，不能作为身份服务部署。
+
+## 配置边界
+
+- 在 Sites 私有运行设置中按[模板](.env.example)配置。保留原 `WAYLINE_VAULT_KEY`，更换会使旧数据无法读取。不要复制其他项目的值。
+- 本机可用 `npm run check:r3 -- /path/to/.env.local` 核对一份原始文件。不加路径只检查当前进程。检查只列字段状态，不上传、不改写、不验证凭据有效性。
+- `WAYLINE_MAP_OWNER` 仅为指定账号开启「恢复个人地图」。个人选择配置文件并确认后，地图字段按账号加密保存。浏览器只收到地图 JS Key 和样式 ID。私有账号配置与站点共享配置分别核对。
+- 可选的 `WAYLINE_OWNER_IMPORT` 仅用于本人授权的限时导入。按邮箱和站点身份隔离，到期停止读取。正式同步后核对来源，下一次部署清理已过期的导入。个人记录永不提交到 Git。
+
+## 逐项验收
+
+| 能力 | 需要的配置 | 通过条件 |
+| --- | --- | --- |
+| 高德 JS 地图 | `VITE_AMAP_KEY`、`VITE_AMAP_SECURITY_CODE`，控制台允许本站域名 | 在工作台内缩放、点选地点，看到自有标记。加载失败保留行程，禁止自动嵌入第三方网页 |
+| GeoHUB | `VITE_AMAP_DAY_STYLE`，旧字段 `WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE` 仍可用 | 切换日间，核对「上海晴昼」样式编号、样式请求和同视野显示。底图加载事件单独不足以证明样式生效 |
+| 路线 | 独立的 `AMAP_WEB_SERVICE_KEY`，兼容旧名 `AMAP_KEY` | 选择两处已确认地点，分别查驾车与公交，核对分段路径与时间 |
+| Google Calendar | `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` | 登录后独立授权只读日历，选择日历，核对新同步事件和时间 |
+| Gmail | 与日历共用 OAuth 客户端，独立授权 | 核对同步时间和支持的订单。没有订单时不把空结果当作连接失败 |
+| DeepSeek | `DEEPSEEK_API_KEY`、`AI_DAILY_CALL_LIMIT`、`AI_DAILY_BUDGET_USD`、`AI_BUDGET_ACKNOWLEDGED` | 按原批准额度验证一次模型响应及用量。没有原额度时保持停用，不用本地回答代替 |
+
+在 Google 的同一网页客户端登记以下两个完整地址。把域名换成实际站点域名，保留路径，不添加末尾斜线。
+
+- `https://wayline.example.com/api/calendar/google/callback`
+- `https://wayline.example.com/api/auth/google/callback`
+
+已登录的 `/api/r3/providers` 只反映配置线索。分别查看日历、Gmail 和 AI 的状态及真实结果后，才能判断服务是否可用。修改凭据后需重新部署对应私有版本，并核对其他账号无法访问个人数据。
