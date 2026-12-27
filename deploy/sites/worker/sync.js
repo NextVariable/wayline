@@ -44,7 +44,11 @@ export async function readSync(request,env,email,id,json,fail){
   const vault=await openVault(env,await keyFor(email));
   const s=vault.data.current;
   if(!s)return;
-  if(s.expires<=Date.now()||vault.data.subject&&vault.data.subject!==id)return json({rows:[]});
+  if(vault.data.subject&&vault.data.subject!==id)return json({rows:[]});
+  if(s.expires<=Date.now()){
+    if(vault.data.dismissed===s.updated||request.method!=="GET")return json({rows:[]});
+    return json({rows:[],expired:true,updated:s.updated});
+  }
   if(request.method==="POST"){
     const cmd=await request.json();
     if(cmd?.dismiss!==true)return fail(400,"请确认操作");

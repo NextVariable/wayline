@@ -22,6 +22,10 @@ R3 整理前的[产品说明](https://github.com/NextVariable/wayline/blob/bca27
 
 ## 按旧分支名查找
 
+2026 年 12 月 28 日，已从独立备份逐条还原 11 个历史分支并比对提交编号。恢复时，`docs/wayline-product` 使用 [2cc35a3](https://github.com/NextVariable/wayline/tree/2cc35a371a5180b44d028e5e7ae5a89353a0f15e)，其余 10 条使用下表对应的提交。所有提交均已包含在 R3 的历史中。
+
+在完整克隆中执行 `git branch <旧分支名> <完整提交编号>` 即可本地恢复。需要恢复远端名称时再执行 `git push origin <旧分支名>`，不要强制覆盖已有分支。
+
 下表固定在 2026 年 12 月 16 日整理前。每个链接使用完整提交编号，读取快照无需保留同名分支。原来的 [文档目录](https://github.com/NextVariable/wayline/tree/fbd24afadbf3e191ef1a51cd76466f9be5999283/docs) 也可按原路径查看。
 
 | 原分支名 | 用途 | 历史保存在 | 整理前快照 |

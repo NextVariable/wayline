@@ -124,6 +124,12 @@ assert.deepEqual((await(await call(path,'b')).json()).rows,[]);
 const read=await(await call(path)).json();
 assert.equal(read.rows.length,2);assert(!read.rows[0].body);
 for(const entry of storage.values())assert(!Buffer.from(await entry.arrayBuffer()).includes(row.title));
+const realNow=Date.now;
+try {
+  Date.now=()=>receipt.expires+1;
+  assert.deepEqual(await(await call(path)).json(),{expired:true,updated:data.observed,rows:[]});
+  assert.deepEqual(await(await call(path,"b")).json(),{rows:[]});
+} finally {Date.now=realNow}
 assert.equal((await call(path,'a','POST',{dismiss:true})).status,200);
 assert.deepEqual((await(await call(path)).json()).rows,[]);
 console.log("Pass: gated private feed, owner check, readback, stale and duplicate writes, field minimization");

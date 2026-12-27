@@ -451,10 +451,12 @@ export default function PersonalLive(props: Props) {
       </label>
     </div>
   );
+  const lastUpdate=archive.updated?new Date(archive.updated+28800000).toISOString().slice(5,16).replace("T"," ").replace("-","/"):"";
+  const stale=archive.updated&&p.now-archive.updated>2*3600000;
   const settings = (
     <>
       <h1>信息来源</h1>
-      {archive.updated?<section className="journey-check"><h3>私人行程 · 未来 7 天</h3><p>通过 ChatGPT 更新 · 北京时间 {archive.date} {clock(new Date(archive.updated).toISOString())}。日历 {archive.calendar} 项 · Gmail 出行订单 {archive.gmail} 项。下方单独列出 Google 直接授权状态。</p><button className="r-link" onClick={archive.refresh}>重新读取</button><button className="r-link" onClick={archive.hide}>隐藏到下次同步</button></section>:archive.date&&<section className="journey-check"><h3>已一次性导入</h3><p>{archive.date} · 日历安排和高德门址，仅本人可见。Google 授权后使用实时来源。</p><button className="r-link" onClick={archive.hide}>隐藏本次导入</button></section>}
+      {archive.expired?<section className="journey-check"><h3>私人行程已过期</h3><p>上次更新于北京时间 {lastUpdate}。已隐藏旧安排，请核对定时任务或查看原日历。</p><button className="r-link" onClick={archive.refresh}>重新读取</button></section>:archive.updated?<section className="journey-check"><h3>私人行程 · 未来 7 天</h3><p>通过 ChatGPT 更新 · 北京时间 {archive.date} {clock(new Date(archive.updated).toISOString())}。日历 {archive.calendar} 项 · Gmail 出行订单 {archive.gmail} 项。下方单独列出 Google 直接授权状态。</p><button className="r-link" onClick={archive.refresh}>重新读取</button><button className="r-link" onClick={archive.hide}>隐藏到下次同步</button></section>:archive.date&&<section className="journey-check"><h3>已一次性导入</h3><p>{archive.date} · 日历安排和高德门址，仅本人可见。Google 授权后使用实时来源。</p><button className="r-link" onClick={archive.hide}>隐藏本次导入</button></section>}
       <MapConnection/>
       <ProviderCheck/>
       <button className="live-source" onClick={p.sources}>
@@ -764,6 +766,7 @@ export default function PersonalLive(props: Props) {
               <>
                 {dateNav}
                 {archive.failed&&<button className="r-link amber" onClick={archive.refresh}>读取个人安排失败 · 重试</button>}
+                {archive.expired?<button className="r-link amber" onClick={info}>私人行程已过期 · {lastUpdate} 更新</button>:stale?<button className="r-link amber" onClick={info}>超过两小时未更新 · 请核对原日历</button>:null}
                 {archive.date&&<button className="import-note" onClick={info}>{archive.updated?"日历与订单 · "+archive.date.slice(5).replace("-","/")+" "+clock(new Date(archive.updated).toISOString())+" 更新":"Google 日历 · "+archive.date.slice(5).replace("-","/")+" 一次导入"} <Info/></button>}
                 {kept&&<button className="r-link" onClick={()=>choose("")}>正在预览一场 · 恢复所有安排 <RotateCcw/></button>}
                 {selected&&<Readiness rows={all} p={p} day={day}/>}
@@ -831,8 +834,8 @@ export default function PersonalLive(props: Props) {
                   </>
                 ) : (
                   <>
-                    <h1>下一程，去哪里？</h1>
-                    <p>添加会议或车次，按时间查看今天的安排。</p>
+                    <h1>{archive.expired||archive.failed?"暂时无法确认行程":"下一程，去哪里？"}</h1>
+                    <p>{archive.expired?"超过 24 小时未更新，旧安排已隐藏。请查看原日历。":archive.failed?"请重试或查看原日历。":"添加会议或车次，按时间查看今天的安排。"}</p>
                     <div className="atlas-list atlas-empty">
                       <button onClick={()=>go("trips")}><BriefcaseBusiness/><span><b>跨城行程</b><small>{p.planned.length?p.planned.length+" 趟待出发":"查看多日安排和订单"}</small></span><ChevronRight/></button>
                       <button onClick={()=>go("past")}><History/><span><b>出行回顾</b><small>{p.past.length?p.past.length+" 趟历史行程":"查看过去的计划和记录"}</small></span><ChevronRight/></button>

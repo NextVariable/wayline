@@ -23,7 +23,7 @@ export function toEvents(items:RecordRow[],date:string):CalendarEntry[]{
 }
 export function useOwnerImport(p:Props){
   const ready=isSite&&p.account==="ready";
-  const [view,set]=useState<{date?:string;updated?:number;calendar?:number;gmail?:number;rows:CalendarEntry[];failed?:boolean}>();
+  const [view,set]=useState<{date?:string;expired?:boolean;updated?:number;calendar?:number;gmail?:number;rows:CalendarEntry[];failed?:boolean}>();
   const [attempt,retry]=useState(0);
   useEffect(()=>{
     if(!ready)return;
@@ -34,19 +34,20 @@ export function useOwnerImport(p:Props){
        if(!r.ok)throw Error();
        const v=await r.json();
        if(controller.signal.aborted)return;
+       if(v.updated&&(v.expired||v.expires<=Date.now())){set({rows:[],updated:v.updated,expired:true});return}
        if(!v.date||v.expires<=Date.now()){set({rows:[]});return}
        set({rows:toEvents(v.rows,v.date),date:v.date,updated:v.updated,calendar:v.calendar,gmail:v.gmail});
-       timer=window.setTimeout(()=>set({rows:[]}),Math.min(2147483647,v.expires-Date.now()));
+       timer=window.setTimeout(()=>set({rows:[],expired:!!v.updated,updated:v.updated}),Math.min(2147483647,v.expires-Date.now()));
      }).catch(()=>{if(!controller.signal.aborted)set({rows:[],failed:true})});
     return ()=>{controller.abort();clearTimeout(timer)};
   },[ready,attempt]);
   useEffect(()=>{
-    if(!ready||!view?.updated)return;
+    if(!ready)return;
     const refresh=()=>{if(!document.hidden)retry(n=>n+1)};
     const timer=window.setInterval(refresh,300000);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
-  },[ready,view?.updated]);
+  },[ready]);
   const rows=ready&&view?view.rows.filter(r=>(r.calendar==="Gmail 订单"?!p.mail?.connected:!p.calendar?.connected)&&!p.entries.some(e=>e.title===r.title&&Date.parse(e.start)===Date.parse(r.start))):[];
   const entries=rows.length?[...p.entries,...rows]:p.entries;
   const planned=rows.length?p.home?groupBusinessTrips(entries,{home:p.home,boundaries:{}},p.today):
@@ -62,5 +63,5 @@ export function useOwnerImport(p:Props){
       set({rows:[]});
     }catch{window.alert("隐藏失败，请重试。")}
   }
-  return {waiting:ready&&!view,failed:ready&&view?.failed,refresh:()=>retry(n=>n+1),entries,planned,hide,date:rows.length||view?.updated?view?.date:undefined,updated:view?.updated,calendar:view?.calendar,gmail:view?.gmail};
+  return {waiting:ready&&!view,failed:ready&&view?.failed,refresh:()=>retry(n=>n+1),entries,planned,hide,expired:view?.expired,date:rows.length||view?.updated?view?.date:undefined,updated:view?.updated,calendar:view?.calendar,gmail:view?.gmail};
 }
