@@ -28,6 +28,7 @@ try {
   run(upstream,"git","apply","--whitespace=nowarn","../sites.patch");
   run(stage,"npm","run","build");
   run(stage,process.execPath,"test.mjs");
+  run(stage,"python3","-B",join(root,"tests/hosted/sites-refresh.py"));
 } finally {
   rmSync(stage,{recursive:true,force:true});
 }

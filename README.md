@@ -15,6 +15,10 @@
 | 在独立服务器部署 | [Node 受邀版](docs/r3-hosted.md) | 使用独立数据目录与邀请名单，按部署域名登记 Google 回调 |
 | 研究旧版界面 | [对照与历史](docs/README.md#版本与分支) | V6、静态 R3 和 Cloudflare 公开演示使用各自的资料与构建方式 |
 
+## 私人行程如何更新
+
+[站主定时更新](deploy/sites/README.md#仅本人使用的定时更新)和 [Google 账号直连](deploy/sites/README.md#逐项验收)是两条独立路径。前者需要已授权的外部任务，后者需要各用户分别授权。检查线上版本时请看[部署对照](deploy/sites/README.md#核对正在运行的版本)和 [R3 评审单](https://github.com/NextVariable/wayline/pull/17)。
+
 ## 从源码开始
 
 使用 Node.js 22.13 或以上版本及 npm。新建工作副本时直接指定目标分支。
