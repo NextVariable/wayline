@@ -28,13 +28,12 @@
 
 ### GitHub 整理记录
 
-2026 年 12 月 28 日整理前共有 23 条远端分支。下表按当时的用途归类。11 条历史分支已在 R3 中保留，见[快照与恢复方法](archive/README.md#按旧分支名查找)。
+2026 年 12 月 28 日整理后远端从 23 条分支减至 12 条，保留项如下。已移除的 11 条历史分支均可从 R3 恢复，见[快照与恢复方法](archive/README.md#按旧分支名查找)。
 
 | 数量 | 用途 | 处理方式 |
 | --- | --- | --- |
 | 2 | R3、main | 产品改动集中在 [#17](https://github.com/NextVariable/wayline/pull/17)，主线单独维护 |
 | 2 | 公开演示、V6 | 仅作演示或视觉对照 |
-| 11 | 已包含在 R3 的早期开发和交接工作 | [按原分支查找](archive/README.md#按旧分支名查找)，无需逐条合并 |
 | 3 | 体验修复、路线计时、空间入场 | 两条已有等价补丁，路线计时保留差异对照 |
 | 5 | 自动依赖更新 | 当次有 4 个开放 PR，见 [#3](https://github.com/NextVariable/wayline/pull/3)、[#4](https://github.com/NextVariable/wayline/pull/4)、[#12](https://github.com/NextVariable/wayline/pull/12)、[#13](https://github.com/NextVariable/wayline/pull/13)。Vitest 分支没有开放 PR |
 

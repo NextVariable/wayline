@@ -4,7 +4,7 @@
 
 ## 当前未结问题
 
-2026 年 12 月 28 日核对，[R3 草稿](https://github.com/NextVariable/wayline/pull/17)对应[私有站 v12](../deploy/sites/README.md#核对正在运行的版本)。运行状态以任务记录和站点回执为准。
+2026 年 12 月 28 日核对，[R3 草稿](https://github.com/NextVariable/wayline/pull/17)对应[私有站 v13](../deploy/sites/README.md#核对正在运行的版本)。运行状态以任务记录和站点回执为准。
 
 | 优先级 | 问题 | 关闭条件 |
 | --- | --- | --- |

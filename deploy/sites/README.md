@@ -16,7 +16,8 @@
 
 | 已核对的私有版本 | 对应 R3 应用代码 | 说明 |
 | --- | --- | --- |
-| v12 · `b959f7a` | [`d101770`](https://github.com/NextVariable/wayline/commit/d101770fe1f55bec4f00a601fcbc4147f917bacb) | 当前私有部署。已对齐刷新脚本、检查命令、测试和说明。工作台与 Worker 合并产物和 v11 逐字节一致。 |
+| v13 · `7bfe1f3` | [`0a53e36`](https://github.com/NextVariable/wayline/commit/0a53e3635464ddaeba1dbd2938264f61f81e60ef) | 当前私有部署。更新延迟时提示核对原日历，过期时隐藏旧安排，读取失败后自动重试。 |
+| v12 · `b959f7a` | [`d101770`](https://github.com/NextVariable/wayline/commit/d101770fe1f55bec4f00a601fcbc4147f917bacb) | 已对齐刷新脚本、检查命令、测试和说明。工作台与 Worker 合并产物和 v11 逐字节一致。 |
 | v11 · `28c8894` | [`107cd8f`](https://github.com/NextVariable/wayline/commit/107cd8f00ace208d1705922fa6208108c7f8639d) | 界面、地图、助手及服务端实现已核对。该历史版本未包含全部检查命令。定时刷新脚本使用本站来源。 |
 
 ## 配置边界
