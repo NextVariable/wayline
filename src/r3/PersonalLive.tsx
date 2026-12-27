@@ -1,3 +1,5 @@
+import {StyleCheck} from "./StyleCheck";
+import {arrivalTime} from "./arrivalTime";
 import {MapConnection} from "./MapConnection";
 import {ProviderCheck,Choices,Readiness,Explain,BreakPlan,Resolve} from "./DecisionPanels";
 import {isSite,readPad,readPref,routesAvailable,setPref,timing,offsetLabel} from "./decisions";
@@ -354,6 +356,11 @@ export default function PersonalLive(props: Props) {
   async function ask() {
     const q = draft.trim();
     if (!q || !ready || sending) return;
+    const arrival=arrivalTime(q,selected&&!selected.allDay?clock(selected.start):undefined);
+    if(arrival){
+      say(old=>[...old,{q,day,a:arrival,source:"Wayline · 本机时间计算"}]);
+      write("");show("ask");resize(1);return;
+    }
     if(!enabled){
       const reply=/冲突|重叠|同时/.test(q)?
         rows.filter(r=>conflicts(source,r).length).map(v=>clock(v.start)+" "+v.title).join("、")||"当日未发现时间重叠。":
@@ -389,7 +396,7 @@ export default function PersonalLive(props: Props) {
     const prompt =
       "当前查看 " +
       day +
-      (selected ? "，焦点安排 " + selected.title.slice(0, 80) : "") +
+      (selected ? "，焦点安排 " + selected.title.slice(0, 80)+(selected.allDay?"（全天）":" "+clock(selected.start)+"–"+clock(selected.end)) : "") +
       routeInfo +
       "。只提供建议，不修改安排。\n" +
       q;
@@ -447,11 +454,11 @@ export default function PersonalLive(props: Props) {
   const settings = (
     <>
       <h1>信息来源</h1>
-      {archive.date&&<section className="journey-check"><h3>已一次性导入</h3><p>{archive.date} · 日历安排和高德门址，仅本人可见。Google 授权后使用实时来源。</p><button className="r-link" onClick={archive.hide}>隐藏本次导入</button></section>}
+      {archive.updated?<section className="journey-check"><h3>私人行程 · 未来 7 天</h3><p>通过 ChatGPT 更新 · 北京时间 {archive.date} {clock(new Date(archive.updated).toISOString())}。日历 {archive.calendar} 项 · Gmail 出行订单 {archive.gmail} 项。下方单独列出 Google 直接授权状态。</p><button className="r-link" onClick={archive.refresh}>重新读取</button><button className="r-link" onClick={archive.hide}>隐藏到下次同步</button></section>:archive.date&&<section className="journey-check"><h3>已一次性导入</h3><p>{archive.date} · 日历安排和高德门址，仅本人可见。Google 授权后使用实时来源。</p><button className="r-link" onClick={archive.hide}>隐藏本次导入</button></section>}
       <MapConnection/>
       <ProviderCheck/>
       <button className="live-source" onClick={p.sources}>
-        <b>Google 日历</b>
+        <b>{archive.updated?"Google 日历直连":"Google 日历"}</b>
         <small>
           {p.calendar?.configured === false ? "站点未配置 Google 授权" : p.calendarError || p.calendar?.needsReconnect
             ? "同步失败，点击核对"
@@ -463,7 +470,7 @@ export default function PersonalLive(props: Props) {
         </small>
       </button>
       <button className="live-source" onClick={p.sources}>
-        <b>Gmail 订单</b>
+        <b>{archive.updated?"Gmail 订单直连":"Gmail 订单"}</b>
         <small>
           {p.mail?.enabled === false ? "站点未启用 Gmail 授权" : p.mail?.singleSample
             ? "当前仅限单条测试，已排除"
@@ -477,6 +484,7 @@ export default function PersonalLive(props: Props) {
       <div className="live-source">
         <b>高德地图</b>
         <small>{mapStatus}</small>
+        {isSite&&<StyleCheck/>}
       </div>
       <div className="live-source">
         <b>高德路线</b>
@@ -645,7 +653,7 @@ export default function PersonalLive(props: Props) {
   const base=()=>{go(undefined);show("day");resize(0);if(readPad(p.owner)!==remember){setRemember(readPad(p.owner));pad(readPad(p.owner)??10)}};
   const info=()=>{go(undefined);show("settings");resize(1)};
   if(archive.waiting)return <main className="r3 live-unavailable" role="status">正在读取私人行程…</main>;
-  if (ready&&!archive.failed&&welcome&&!source.length&&!p.calendar?.connected&&!p.mail?.connected)
+  if (ready&&!archive.updated&&!archive.failed&&welcome&&!source.length&&!p.calendar?.connected&&!p.mail?.connected)
     return <Welcome p={p} done={done} locate={handleLocation} busy={busy} located={!!position} warning={warning}/>;
   if (ready&&page) return <Atlas page={page} p={p} go={go} close={base} sources={info} dark={dark} select={(date,id)=>{base();p.onDay(dayOf(date));activate("event:"+id)}}/>;
   const following=rows[rows.indexOf(selected)+1];
@@ -756,7 +764,7 @@ export default function PersonalLive(props: Props) {
               <>
                 {dateNav}
                 {archive.failed&&<button className="r-link amber" onClick={archive.refresh}>读取个人安排失败 · 重试</button>}
-                {archive.date&&<button className="import-note" onClick={info}>Google 日历 · {archive.date.slice(5).replace("-","/")} 一次导入 <Info/></button>}
+                {archive.date&&<button className="import-note" onClick={info}>{archive.updated?"日历与订单 · "+archive.date.slice(5).replace("-","/")+" "+clock(new Date(archive.updated).toISOString())+" 更新":"Google 日历 · "+archive.date.slice(5).replace("-","/")+" 一次导入"} <Info/></button>}
                 {kept&&<button className="r-link" onClick={()=>choose("")}>正在预览一场 · 恢复所有安排 <RotateCcw/></button>}
                 {selected&&<Readiness rows={all} p={p} day={day}/>}
                 {((p.calendarError && p.calendar?.configured !== false) ||

@@ -75,6 +75,11 @@ export default function LiveMap({
       onStatus("地图连接超时");
       setFailed(true);
     }, 12500);
+    // Custom styles require vector tiles. Allow software WebGL where supported.
+    if (/^[a-f0-9]{32}$/i.test(custom)) {
+      const gl=document.createElement("canvas").getContext("webgl");
+      if(gl){ Object.assign(window,{forceWebGL:true}); gl.getExtension("WEBGL_lose_context")?.loseContext(); }
+    }
     AMapLoader.load({ key, version: "2.0", plugins: ["AMap.AutoComplete"] })
       .then((sdk: AMapSdk) => {
         if (disposed || !ref.current) return;
@@ -103,12 +108,19 @@ export default function LiveMap({
       clearTimeout(timer);
       map?.destroy();
     };
-  }, [key, retry, onStatus]);
+  }, [key, retry, onStatus, custom]);
   useEffect(() => {
     value?.map.setMapStyle(style);
   }, [value, style]);
   useEffect(() => {
-    if(loaded)onStatus(dark?"夜间底图 · 仅白天使用专属样式":style.endsWith("/normal")?"标准底图 · 未配置专属样式":"底图已加载 · 已请求专属日间样式");
+    if(!loaded)return;
+    const status=()=>{
+      const requested=performance.getEntriesByType("resource").some(r=>(r as PerformanceResourceTiming).initiatorType!=="fetch"&&/\/v4\/map\/styles(?:\?|$)/.test(r.name));
+      const vector=Array.from(ref.current?.querySelectorAll("canvas")??[]).some(c=>c.getContext("webgl")||c.getContext("webgl2"));
+      onStatus(!vector?"标准底图 · 当前未启用矢量渲染":dark?"已选择夜间底图":style.endsWith("/normal")?"标准底图 · 未配置专属样式":requested?"矢量底图 · 已请求专属日间样式":"矢量底图 · 专属样式未核实");
+    };
+    const timer=window.setTimeout(status,1250);
+    return ()=>clearTimeout(timer);
   },[loaded,dark,style,onStatus]);
   const pins = JSON.stringify(
     rows.flatMap((x, i) => (x.to ? [{ id: x.id, n: i + 1, ...x.to }] : [])),

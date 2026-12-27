@@ -33,3 +33,11 @@ it("hands only places to AMap and honors explicit mode selection",()=>{
  expect(link.searchParams.get("to")).toBe("110,35,会场");
  expect(decodeURIComponent(link.href)).not.toContain(sample.title);
 });
+it("retains unmapped entries, provenance and identity across refreshes",()=>{
+ const x={...sample,source:"calendar" as const,lng:undefined,lat:undefined};
+ const y={...sample,source:"gmail" as const,title:"train"};
+ const rows=toEvents([x,y],"2030-01-31");
+ expect(rows[0].place).toBeUndefined();
+ expect(rows[0].id).toBe(toEvents([y,x],"2030-02-01")[1].id);
+ expect(rows.map(r=>r.calendar)).toEqual(["Google 日历","Gmail 订单"]);
+});

@@ -72,7 +72,7 @@ export function upcoming(
     start: e.start,
     end: e.end,
     where: e.location || e.place?.name || "地点待定",
-    source: e.id.startsWith("owner-import:")?"Google 日历 · 一次导入":e.google ? "Google 日历" : "Wayline",
+    source: e.id.startsWith("owner-import:")?e.calendar:e.google ? "Google 日历" : "Wayline",
     allDay: e.allDay,
     to: coord(e.place),
   }));

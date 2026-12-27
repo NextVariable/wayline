@@ -1,3 +1,4 @@
+import {receive,readSync} from "./sync.js";
 import {mapSettings,editMap,forgetMap} from "./personal-map.js";
 import assets from "./assets.js";
 import {openVault} from "./storage.js";
@@ -27,6 +28,7 @@ const bridge=(request,u)=>{
 };
 async function serve(request,bindings,ctx){
   const u=new URL(request.url),route=u.pathname;
+  if(route==="/api/r3/sync"&&u.origin===origin)return receive(request,bindings,json,fail);
   const subject=request.headers.get("oai-authenticated-user-id");
   const email=request.headers.get("oai-authenticated-user-email")?.trim().toLowerCase();
   if(!subject||!email)return fail(401,'请先登录 ChatGPT');
@@ -58,6 +60,8 @@ async function serve(request,bindings,ctx){
   if(route==='/api/r3/personal-map')return personal?await editMap(request,env,id,json,fail):fail(403,'只有本人可以更改地图');
   if(route==='/api/r3/import'){
     if(request.method!=='GET'&&request.method!=='POST')return fail(405,'操作不支持');
+    const active=personal&&await readSync(request,env,email,id,json,fail);
+    if(active)return active;
     const snapshot=JSON.parse(env.WAYLINE_OWNER_IMPORT||'null');
     if(!snapshot||snapshot.owner!==email||!(snapshot.expires>Date.now())||!Array.isArray(snapshot.rows))return json({rows:[]});
     const vault=await openVault(env,'personal-import/'+snapshot.date);
