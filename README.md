@@ -2,7 +2,9 @@
 
 **在一张地图上看懂整趟出差。** 把已确定的会议、车次与住宿放回时间线。出门前核对缺项，转场时比较路线，结束后按计划回看。助手说明依据，选路和改期由你决定。
 
-当前分支是 [R3 个人行程工作台](https://github.com/NextVariable/wayline/tree/codex/wayline-r3-live)。[main](https://github.com/NextVariable/wayline/tree/main) 保留独立发布节奏。两个分支、私有站和公开演示各自有版本，不能用一个入口的结果验收另一个。
+**当前产品开发与评审只看 [R3 分支](https://github.com/NextVariable/wayline/tree/codex/wayline-r3-live) 和 [草稿 PR #17](https://github.com/NextVariable/wayline/pull/17)。** [main](https://github.com/NextVariable/wayline/tree/main) 仍是仓库默认分支，尚未合入 R3。查看真实行程请使用本人私有站。
+
+[待解决问题](docs/ROADMAP.md#当前未结问题) · [线上版本对照](deploy/sites/README.md#核对正在运行的版本) · [分支与历史](docs/README.md#版本与分支)
 
 [产品需求](docs/PRD.md) · [体验与设计](DESIGN.md) · [验收场景](docs/PRD.md#验收场景) · [文档目录](docs/README.md)
 

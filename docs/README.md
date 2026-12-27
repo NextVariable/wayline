@@ -26,9 +26,21 @@
 | 公开演示 | [release/wayline-preview](https://github.com/NextVariable/wayline/tree/release/wayline-preview) | [预览说明](https://github.com/NextVariable/wayline/blob/08c7f42098a69354d28fee7a4176acc92691ff14/docs/public-preview.md)记录合成行程和演示范围。线上版本另查部署记录 |
 | 界面对照 | [codex/wayline-v6](https://github.com/NextVariable/wayline/tree/codex/wayline-v6) | [固定快照](https://github.com/NextVariable/wayline/tree/06e62da1a40be32228eadbd235feed8b75341d84)保留 V6 和更早的探索。评审以主线 PRD 为准 |
 
+### GitHub 整理记录
+
+2026 年 12 月 28 日核对了 23 条远端分支。下面按用途归类，保留原引用和历史记录。
+
+| 数量 | 用途 | 处理方式 |
+| --- | --- | --- |
+| 2 | R3、main | 产品改动集中在 [#17](https://github.com/NextVariable/wayline/pull/17)，主线单独维护 |
+| 2 | 公开演示、V6 | 仅作演示或视觉对照 |
+| 11 | 已包含在 R3 的早期开发和交接工作 | [按原分支查找](archive/README.md#按旧分支名查找)，无需逐条合并 |
+| 3 | 体验修复、路线计时、空间入场 | 两条已有等价补丁，路线计时保留差异对照 |
+| 5 | 自动依赖更新 | 当次有 4 个开放 PR，见 [#3](https://github.com/NextVariable/wayline/pull/3)、[#4](https://github.com/NextVariable/wayline/pull/4)、[#12](https://github.com/NextVariable/wayline/pull/12)、[#13](https://github.com/NextVariable/wayline/pull/13)。Vitest 分支没有开放 PR |
+
 ### 历史分支怎么处理
 
-V2、V3、V5、V6 和旧演示的提交已包含在 R3 中。保留[历史快照](archive/README.md#按旧分支名查找)，不从旧版说明启动当前产品。`codex/experience-correction` 和 `codex/route-time-accuracy` 留作独立差异核对。展示动效按 [主线 #16](https://github.com/NextVariable/wayline/pull/16) 追溯。依赖更新单独评审。
+V2、V3、V5、V6 和旧演示的提交已包含在 R3 中。保留[历史快照](archive/README.md#按旧分支名查找)，不从旧版说明启动当前产品。`codex/experience-correction`、`codex/showcase-motion-r3` 已有等价补丁。展示动效按 [主线 #16](https://github.com/NextVariable/wayline/pull/16) 追溯。`codex/route-time-accuracy` 的核心改动已在 [895d3ca](https://github.com/NextVariable/wayline/commit/895d3ca) 整合，原提交仍有差异，保留核对。依赖更新单独评审。
 
 ### 单独查看 V6
 
