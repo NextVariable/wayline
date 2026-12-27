@@ -79,25 +79,17 @@ export function Preferences({owner}:{owner:string}){
 
 export function ProviderCheck(){
  const [callbacks,show]=useState<string[]>([]);
- const [found,result]=useState<string>();
+
  useEffect(()=>{
   if(!isSite)return;
   const controller=new AbortController();
   fetch("/api/r3/providers",{signal:controller.signal,cache:"no-store"}).then(r=>r.json()).then(v=>{if(Array.isArray(v.callbacks))show(v.callbacks)}).catch(()=>{});
   return ()=>controller.abort();
  },[]);
- if(!isSite)return null;
+ if(!callbacks.length)return null;
  return <details className="journey-check">
-  <summary>检查原有配置</summary>
-  <p>选择 Mac 上的 .env.local，仅在此设备检查配置项。不会上传文件、保存密钥或启用服务。</p>
-  <input aria-label="检查本机配置" type="file" onChange={async e=>{
-    const file=e.target.files?.[0];e.target.value="";if(!file)return;
-    if(file.size>65536){result("文件过大，请选择配置文件。");return}
-    const names=new Set((await file.text()).split(/\r?\n/).map(l=>l.match(/^\s*(?:export\s+)?([A-Z_0-9]+)\s*=\s*["']?([^\s"'#]+)/)?.[1]));
-    result(Object.entries({"高德地图":["VITE_AMAP_KEY","VITE_AMAP_SECURITY_CODE"],"路线":[names.has("AMAP_KEY")?"AMAP_KEY":"AMAP_WEB_SERVICE_KEY"],"Google":["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET"],"DeepSeek":["DEEPSEEK_API_KEY","AI_DAILY_CALL_LIMIT","AI_DAILY_BUDGET_USD","AI_BUDGET_ACKNOWLEDGED"]}).map(([k,keys])=>k+" "+keys.filter(x=>names.has(x)).length+"/"+keys.length).join(" · "));
-  }}/>
-  {found&&<p role="status">{found}。只核对字段，未验证有效性。</p>}
-  {!!callbacks.length&&<><p>Google 需要登记以下两个本站回调地址</p>{callbacks.map(url=><code key={url}>{url}</code>)}</>}
+  <summary>Google 授权回调地址</summary>
+  {callbacks.map(url=><code key={url}>{url}</code>)}
  </details>
 }
 

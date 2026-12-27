@@ -1,4 +1,5 @@
-import {Preferences,Recap,ProviderCheck} from "./DecisionPanels";
+import {MapConnection} from "./MapConnection";
+import {Preferences,Recap} from "./DecisionPanels";
 import {useState} from "react";
 import {ArrowLeft,CalendarDays,ChevronRight,CircleCheck,LocateFixed,Mail,MapPin,Settings2,History,BriefcaseBusiness,Plus,Layers,UserRound} from "lucide-react";
 import {Wordmark} from "../experience/WorkspaceHeader";
@@ -34,7 +35,7 @@ export function Welcome({p,done,locate,located,busy,warning}:{
      <p role="status">{warning||"仅在你点击定位时获取位置，5 分钟后失效。"}</p>
      <button className="primary" onClick={()=>{done();if(!canLink&&!cal)p.add();else if(!cal)p.sources()}}>{cal?"查看行程":canLink?"连接 Google 日历":"添加第一项安排"}</button>
      <button className="r-link" onClick={done}>稍后设置</button>
-     {!canLink&&<ProviderCheck/>}
+     <MapConnection/>
    </section>
  </main>
 }

@@ -121,16 +121,11 @@
  .workspace.workspace-v2.atlas-aux.v2-task>.workspace-panel{inset:0!important;max-height:100dvh;height:100dvh!important;width:100%!important;border-radius:0;padding:18px 18px calc(30px + env(safe-area-inset-bottom))!important}
 }
 
-.r3 .map-status,.r3 .amap-web{position:absolute;inset:0;display:grid;place-content:center;text-align:center;justify-items:center;gap:9px;color:var(--muted);background:var(--soft)}
+.r3 .map-status{position:absolute;inset:0;display:grid;place-content:center;text-align:center;justify-items:center;gap:9px;color:var(--muted);background:var(--soft)}
 .r3 .map-status>svg{width:34px;height:34px;color:var(--blue)}
 .r3 .map-status h2,.r3 .map-status p{margin:0;color:var(--ink)}
-.r3 .map-status :is(a,button),.r3 .web-rail :is(a,button){display:inline-flex;gap:5px;align-items:center;color:var(--blue);font-size:14px;min-height:42px;padding:0 11px;text-decoration:none}
-.r3 .amap-web{display:flex;flex-direction:column;gap:0;padding:100px 0 0}
-.r3 .amap-web iframe{width:100%;flex:1;min-height:0;border:none;background:var(--paper)}
-.r3 .web-rail{display:flex;align-items:center;justify-content:space-between;padding:6px 16px;background:var(--paper)}
-.r3 .web-rail button{color:var(--muted)}
-.r3 .web-rail svg,.r3 .map-status a svg,.r3 .import-note svg{width:15px;height:15px}
-.r3 .amap-web~.r3-tools{bottom:auto;flex-direction:row}
+.r3 .map-status :is(a,button){display:inline-flex;gap:5px;align-items:center;color:var(--blue);font-size:14px;min-height:42px;padding:0 11px;text-decoration:none}
+.r3 .import-note svg{width:15px;height:15px}
 .r3 .journey-check{margin:14px 0;padding:14px 16px;background:var(--soft);border-radius:16px;font-size:14px;color:var(--ink);overflow-wrap:anywhere}
 .r3 .journey-check summary{font-weight:580;cursor:pointer;list-style:none;display:flex;gap:10px;justify-content:space-between;align-items:center}
 .r3 .journey-check summary:after{content:"";width:7px;height:7px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-right:4px;transition:transform .22s}
@@ -166,13 +161,9 @@
 .r3 .live-modes button[aria-busy=true]{opacity:.7}
 @keyframes pin-arrive{from{opacity:0;scale:.68}to{opacity:1;scale:1}}
 @media(max-width:760px){
- .r3 .amap-web{padding:calc(50px + var(--edge)) 0 20px}
- .r3 .web-rail{padding:0 4px}
- .r3 .web-rail :is(a,button){min-height:33px;font-size:12px}
  .r3 .map-status{padding:52px 10px 12px;gap:4px}
  .r3 .map-status h2{font-size:16px}
  .r3 .map-status>svg,.r3.raised .map-status p{display:none}
- .r3.raised .amap-web iframe{visibility:hidden}
  .r3.r-live .r-in h1{font-size:23px}
  .r3.r-live .r3-switch button{width:auto;padding-inline:11px}
  .r3.r-live .r3-tools{bottom:auto}
@@ -185,3 +176,15 @@
 .r3 .decision-row>svg{width:17px;flex:none}
 .r3 .decision-row span{overflow-wrap:anywhere}
 .r3 .journey-check summary::-webkit-details-marker{display:none}
+
+.r3 .map-choose{display:flex;align-items:center;justify-content:center;position:relative;min-height:44px;border-radius:12px;background:var(--blue);color:white;cursor:pointer;overflow:hidden}
+.r3 .map-choose input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.r3 .map-choose:focus-within{outline:2px solid var(--blue);outline-offset:3px}
+.r3 .map-style{display:grid;gap:6px}
+.r3 .map-style input{min-width:0;background:var(--paper);padding:10px;color:var(--ink);border:1px solid var(--muted);border-radius:8px}
+.r3 .map-status .map-recovery{width:min(430px,40vw);max-height:32vh;overflow:auto}
+.r3 .map-recovery button{width:100%;gap:18px;text-align:left;color:var(--ink);border-top:1px solid color-mix(in srgb,var(--muted) 25%,transparent)}
+.r3 .map-recovery time{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.r3 .map-recovery span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r3 .map-recovery button:is(:hover,[aria-pressed=true]){color:var(--blue);background:var(--paper)}
+@media(max-width:900px),(max-height:540px){.r3 .map-recovery{display:none}.r3 .map-status p{max-width:70%;font-size:13px}}

@@ -1,3 +1,4 @@
+import {mapSettings,editMap,forgetMap} from "./personal-map.js";
 import assets from "./assets.js";
 import {openVault} from "./storage.js";
 import {ai} from "./ai.js";
@@ -8,7 +9,7 @@ import {createCalendarPlaceResolver} from "../upstream/server/calendar-places.mj
 import {handleMap} from "../upstream/server/mac-map.mjs";
 import {createRateLimiter} from "../upstream/server/rate-limit.mjs";
 const origin='https://wayline.example.com';
-const headers={'Cache-Control':'private, no-store','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff','X-Wayline-Revision':'r3-live-6'};
+const headers={'Cache-Control':'private, no-store','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff','X-Wayline-Revision':'r3-native-map'};
 const json=(data,status=200)=>Response.json(data,{status,headers});
 const fail=(status,error)=>json({error},status);
 const perUser=createRateLimiter({limit:90}),shared=createRateLimiter({limit:1500});
@@ -29,15 +30,17 @@ async function serve(request,bindings,ctx){
   const subject=request.headers.get("oai-authenticated-user-id");
   const email=request.headers.get("oai-authenticated-user-email")?.trim().toLowerCase();
   if(!subject||!email)return fail(401,'请先登录 ChatGPT');
+  const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode("wayline-sites:"+subject))),b=>b.toString(16).padStart(2,'0')).join('');
+  const personal=!!bindings.WAYLINE_MAP_OWNER&&email===bindings.WAYLINE_MAP_OWNER.trim().toLowerCase();
   const env={...bindings,WAYLINE_HOSTED:'1',WAYLINE_INVITED_EMAILS:email,PUBLIC_ORIGIN:origin,GMAIL_ORDERS_ENABLED:'1',GMAIL_ORDERS_SINGLE_SAMPLE:'0'};
-  const mapKey=env.AMAP_WEB_SERVICE_KEY||env.AMAP_KEY;
+
   if(!route.startsWith('/api/')&&!route.startsWith('/_AMapService/')){
     const path=['/','/workspace','/workspace/','/showcase','/showcase/'].includes(route)?'/index.html':route;
     if(!Object.hasOwn(assets,path))return fail(404,'页面不存在');
     let content=assets[path];
     if(path==='/index.html'){
-      const key=env.VITE_AMAP_SECURITY_CODE && /^[\w-]{10,100}$/.test(env.VITE_AMAP_KEY||'')?env.VITE_AMAP_KEY:'';
-      const config=JSON.stringify({waylineSite:true,waylineBrowserKey:key,waylineMapStyle:env.VITE_AMAP_DAY_STYLE||'',waylineRoutes:!!mapKey}).replaceAll('<','\\u003c');
+      const map=await mapSettings(env,id,personal);
+      const config=JSON.stringify({waylineSite:true,waylineBrowserKey:map.js,waylineMapStyle:map.style,waylineRoutes:!!map.route,waylineMapOwner:personal,waylinePersonalMap:map.connected}).replaceAll('<','\\u003c');
       content=content.replace('<head>',()=>'<head><script>Object.assign(window,'+config+')</script>');
     }
     return new Response(content,{headers:{...headers,'Content-Type':types[path.split('.').pop()]+'; charset=utf-8'}});
@@ -46,9 +49,13 @@ async function serve(request,bindings,ctx){
   if(request.method!=='GET'&&(request.headers.get('origin')!==origin||!request.headers.get('content-type')?.startsWith('application/json')))return fail(403,'请从本站操作');
   if(Number(request.headers.get('content-length'))>30000000)return fail(413,'请求过大');
   const {req,res}=bridge(request,u);
-  if(await handleMap(req,res,route,env))return res.result;
-  const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode("wayline-sites:"+subject))),b=>b.toString(16).padStart(2,'0')).join('');
+  if(route.startsWith('/_AMapService/')){
+    const map=await mapSettings(env,id,personal);
+    if(await handleMap(req,res,route,{PUBLIC_ORIGIN:origin,VITE_AMAP_KEY:map.js,VITE_AMAP_SECURITY_CODE:map.security}))return res.result;
+  }
+
   if(!perUser.take(id).allowed||!shared.take('site').allowed)return fail(429,'请稍后再试');
+  if(route==='/api/r3/personal-map')return personal?await editMap(request,env,id,json,fail):fail(403,'只有本人可以更改地图');
   if(route==='/api/r3/import'){
     if(request.method!=='GET'&&request.method!=='POST')return fail(405,'操作不支持');
     const snapshot=JSON.parse(env.WAYLINE_OWNER_IMPORT||'null');
@@ -74,13 +81,15 @@ async function serve(request,bindings,ctx){
   const siteAccount={id,email,name:email.split('@')[0]};
   const accountFor=async()=>siteAccount;
   const calendar=createGoogleCalendarService({env,accountFor,openVault:()=>openVault(env,id+'/calendar')});
-  const account=createAccountService({env,siteAccount,openVault:()=>openVault(env,id+'/account'),onOwnerDeleted:calendar.forgetOwner});
+  const account=createAccountService({env,siteAccount,openVault:()=>openVault(env,id+'/account'),onOwnerDeleted:async owner=>{await calendar.forgetOwner(owner);await forgetMap(env,id)}});
   if(await account.handle(req,res))return res.result;
   if(await calendar.handle(req,res)){
     if(route==='/api/calendar/google/status'&&res.status===200&&ctx?.waitUntil)ctx.waitUntil(calendar.tick().catch(()=>{}));
     return res.result;
   }
   if(!['GET','POST'].includes(req.method))return fail(405,'操作不支持');
+  const map=await mapSettings(env,id,personal);
+  const mapKey=map.route;
   const services=createTravelServices({amapKey:mapKey,amapEtdKey:env.AMAP_ETD_WEB_SERVICE_KEY||env.AMAP_ETD_KEY,minRequestIntervalMs:500});
   const body=req.method==='GET'?{}:await request.json().catch(()=>null);
   if(!body||typeof body!=='object')return fail(400,'请检查输入');
@@ -90,7 +99,7 @@ async function serve(request,bindings,ctx){
     return r?json(r.payload,r.status):fail(404,'未知功能');
   }
   if(route==='/api/r3/providers' && request.method==='GET'){
-    return json({map:!!(env.VITE_AMAP_KEY&&env.VITE_AMAP_SECURITY_CODE),routes:!!mapKey,
+    return json({map:!!map.js,style:!!map.style,routes:!!mapKey,
       google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),model:!!env.DEEPSEEK_API_KEY,
       callbacks:['/api/calendar/google/callback','/api/auth/google/callback'].map(path=>origin+path)});
   }

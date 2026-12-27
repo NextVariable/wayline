@@ -1,3 +1,4 @@
+import {MapConnection} from "./MapConnection";
 import {ProviderCheck,Choices,Readiness,Explain,BreakPlan,Resolve} from "./DecisionPanels";
 import {isSite,readPad,readPref,routesAvailable,setPref,timing,offsetLabel} from "./decisions";
 import {useOwnerImport} from "./PersonalImport";
@@ -447,6 +448,7 @@ export default function PersonalLive(props: Props) {
     <>
       <h1>信息来源</h1>
       {archive.date&&<section className="journey-check"><h3>已一次性导入</h3><p>{archive.date} · 日历安排和高德门址，仅本人可见。Google 授权后使用实时来源。</p><button className="r-link" onClick={archive.hide}>隐藏本次导入</button></section>}
+      <MapConnection/>
       <ProviderCheck/>
       <button className="live-source" onClick={p.sources}>
         <b>Google 日历</b>
@@ -474,7 +476,7 @@ export default function PersonalLive(props: Props) {
       </button>
       <div className="live-source">
         <b>高德地图</b>
-        <small>{mapStatus==="未载入地图配置"?"未启用站内底图 · 有坐标时可用高德网页版":mapStatus}</small>
+        <small>{mapStatus}</small>
       </div>
       <div className="live-source">
         <b>高德路线</b>
@@ -565,7 +567,6 @@ export default function PersonalLive(props: Props) {
           {busy ? "定位中…" : "从我的位置"}
         </button>
       </div>
-      {origin&&!routesAvailable&&<div className="decision-actions">{(["driving","transit"] as const).map(mode=><a key={mode} href={amap(selected.to!,origin,mode)} target="_blank" rel="noreferrer">{modes[mode]}路线 <ArrowUpRight/></a>)}</div>}
       {origin && routesAvailable && (
         <div className="live-modes">
           {(["driving", "transit"] as const).map((mode) => (
@@ -590,7 +591,7 @@ export default function PersonalLive(props: Props) {
       {moving && <p role="status">正在查询高德路线…</p>}
       {failMode&&<button className="r-link amber" onClick={()=>compare(failMode)}>查询失败{shape?"，保留原路线":""} · 重试{modes[failMode]}</button>}
       {shape&&state&&!moving&&<button className="r-link" onClick={()=>compare(state.mode)}>更新路况 <RotateCcw/></button>}
-      {!routesAvailable&&<p>站内路线尚未配置，可在高德查看。</p>}
+      {!routesAvailable&&<p>未连接高德路线服务。</p>}
       {shape && state?.response && (
         <>
           <div className="live-choices">

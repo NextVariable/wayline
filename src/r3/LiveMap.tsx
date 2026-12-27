@@ -2,14 +2,14 @@ import AMapLoader from "@amap/amap-jsapi-loader";
 import { useEffect, useRef, useState } from "react";
 import {
   Plus,Minus,Layers,
-  MapPinned, ArrowUpRight,
+  MapPinned,
   Sun,
   LocateFixed,
   Maximize2,
 } from "lucide-react";
 import type { AMapInstance, AMapSdk, AMapOverlay } from "../lib/amapTypes";
 import type { RouteShape } from "../lib/routeShapes";
-import { amap, type Coord, type Visit } from "./personalAgenda";
+import { clock, dayOf, type Coord, type Visit } from "./personalAgenda";
 
 type Props = {
   day:string;
@@ -54,13 +54,13 @@ export default function LiveMap({
   const custom = import.meta.env.VITE_AMAP_DAY_STYLE;
   const style =
     "amap://styles/" +
-    (dark ? "dark" : /^[a-f0-9]{32}$/i.test(custom) ? custom : "fresh");
+    (dark ? "dark" : /^[a-f0-9]{32}$/i.test(custom) ? custom : "normal");
   const first = useRef(style);
   const pick = useRef(onPick);
   pick.current = onPick;
   useEffect(() => {
     if (!key || !ref.current) {
-      onStatus("未载入地图配置");
+      onStatus("未连接 · 缺少 JS Key 或安全码");
       return;
     }
     onStatus("正在加载");
@@ -87,7 +87,7 @@ export default function LiveMap({
         });
         onStatus("已初始化 · 等待底图");
         map.on("complete", () => {
-          if (!disposed) {clearTimeout(timer); setLoaded(true); onStatus("底图已加载")}
+          if (!disposed) {clearTimeout(timer); setLoaded(true)}
         });
         setValue({ sdk, map });
       })
@@ -107,6 +107,9 @@ export default function LiveMap({
   useEffect(() => {
     value?.map.setMapStyle(style);
   }, [value, style]);
+  useEffect(() => {
+    if(loaded)onStatus(dark?"夜间底图 · 仅白天使用专属样式":style.endsWith("/normal")?"标准底图 · 未配置专属样式":"底图已加载 · 已请求专属日间样式");
+  },[loaded,dark,style,onStatus]);
   const pins = JSON.stringify(
     rows.flatMap((x, i) => (x.to ? [{ id: x.id, n: i + 1, ...x.to }] : [])),
   );
@@ -193,29 +196,24 @@ export default function LiveMap({
   const scale=(step:number)=>{
     if(value)value.map.setZoom(Math.max(3,Math.min(18,value.map.getZoom()+step)),false);
   };
-  const targets=rows.flatMap((v,i)=>v.to?[{...v.to,index:i+1,active:v.id===selected?.id}]:[]);
-  targets.sort((a,b)=>Number(b.active)-Number(a.active));
-  const webpage=new URL("https://uri.amap.com/marker");
-  webpage.searchParams.set("markers",targets.slice(0,10).map(p=>[p.lng,p.lat,(p.active?"当前 · ":"地点 ")+p.index].join(",")).join("|"));
-  webpage.searchParams.set("src","Wayline");
-  webpage.searchParams.set("callnative","0");
-  const webOnly=(!key||failed)&&targets.length>0;
+  const offline=failed||!key;
   return <div className="r3-map">
     <div ref={ref} className="live-canvas" aria-label="高德行程地图" />
-    {webOnly&&<div className="amap-web">
-      <iframe title="高德网页版 · 行程地点" src={webpage.href} referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"/>
-      <div className="web-rail"><a href={webpage.href} target="_blank" rel="noreferrer">高德网页版 · {targets.length>10?"前 10 个地点":"独立打开"} <ArrowUpRight/></a>
-        <button onClick={failed?()=>setRetry(n=>n+1):info}>{failed?"重试地图":"查看连接"}</button>
-      </div>
-    </div>}
-    {!loaded&&!webOnly&&<section className="map-status" aria-live="polite">
+    {!loaded&&<section className="map-status" aria-live="polite">
       <MapPinned/>
-      <h2>{failed?"高德地图加载超时或失败":key?"正在打开高德地图":"高德地图未配置"}</h2>
-      <p>{failed?"你仍可以查看行程。":!key?"连接高德后，可在这里查看地点和路线。":""}</p>
-      {(failed||!key)&&<div>
-        <button onClick={failed?()=>setRetry(n=>n+1):info}>{failed?"重新加载":"查看连接"}</button>
-        {selected?.to&&<a target="_blank" rel="noreferrer" href={amap(selected.to)}>在高德查看<ArrowUpRight/></a>}
-      </div>}
+      <h2>{failed?"地图未能加载":key?"正在连接地图":"个人地图未连接"}</h2>
+      {offline&&<>
+        <p>{failed?"请检查网络、地图凭据和高德允许的域名。":"连接高德配置后，可在这里查看行程地图。"}</p>
+        <div>{failed&&<button onClick={()=>setRetry(n=>n+1)}>重新加载</button>}
+          <button onClick={info}>{failed?"检查连接":"恢复个人地图"}</button>
+        </div>
+        {!!rows.length&&<div className="map-recovery" aria-label="行程地点">
+          {rows.map(v=><button key={v.id} aria-pressed={selected?.id===v.id} onClick={()=>onPick(v.id)}>
+            <time>{dayOf(v.start).slice(5).replace("-","/")}　{clock(v.start)}</time>
+            <span>{v.to?.name||v.where||v.title}</span>
+          </button>)}
+        </div>}
+      </>}
     </section>}
     <div className="r3-switch">
       {loaded&&value&&route?<><button className={whole?"on":""} onClick={()=>setWhole(true)}>全天地点</button>

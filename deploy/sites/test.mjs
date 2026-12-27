@@ -69,3 +69,37 @@ assert.deepEqual((await (await call(path)).json()).rows,[]);
 env.WAYLINE_OWNER_IMPORT=JSON.stringify({...snapshot,date:"test2",expires:Date.now()-1});
 assert.deepEqual((await (await call(path)).json()).rows,[]);
 console.log("Pass: owner-only import, field allowlist, dismissal, expiry");
+
+const profileEndpoint="/api/r3/personal-map";
+const makeToken=()=>randomBytes(16).toString("hex");
+const profile={browser:makeToken(),security:makeToken(),route:makeToken(),style:makeToken()};
+env.WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE="amap://styles/"+profile.style;
+assert((await (await call('/')).text()).includes(profile.style));
+for(const k of ['VITE_AMAP_KEY','VITE_AMAP_SECURITY_CODE','AMAP_WEB_SERVICE_KEY','WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE'])delete env[k];
+const change=(data,user="a",site=base)=>call(profileEndpoint,user,"POST",data,site);
+assert.equal((await change(profile)).status,403);
+env.WAYLINE_MAP_OWNER="a@example.org";
+assert.equal((await change(profile,null)).status,401);
+assert.equal((await change(profile,"b")).status,403);
+assert.equal((await change(profile,"a","https://example.org")).status,403);
+assert.equal((await change({...profile,other:"x"})).status,400);
+assert.equal((await change({...profile,security:"bad"})).status,400);
+assert.equal((await change({...profile,style:profile.route})).status,400);
+assert.equal((await change({...profile,style:"x".repeat(1030)})).status,413);
+const savedMap=await change(profile);
+assert.equal(savedMap.status,200);
+assert.deepEqual(await savedMap.json(),{saved:true,style:true,route:true});
+const ownerView=await (await call('/')).text();
+const otherView=await (await call('/','b')).text();
+assert(ownerView.includes(profile.browser)&&ownerView.includes(profile.style));
+assert(!ownerView.includes(profile.security)&&!ownerView.includes(profile.route));
+for(const token of Object.values(profile)){
+ assert(!otherView.includes(token));
+ for(const entry of storage.values())assert(!Buffer.from(await entry.arrayBuffer()).includes(token));
+}
+assert.equal((await (await call(providers)).json()).routes,true);
+assert.equal((await (await call(providers,'b')).json()).routes,false);
+assert.equal((await change({disconnect:true})).status,200);
+assert(!(await (await call('/')).text()).includes(profile.browser));
+assert.equal((await (await call(providers)).json()).routes,false);
+console.log("Pass: owner-only native map, legacy style, isolation, encrypted storage, removal");
