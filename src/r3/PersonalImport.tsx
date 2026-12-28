@@ -22,11 +22,11 @@ export function toEvents(items:RecordRow[],date:string):CalendarEntry[]{
   }).filter(isCalendarEntry) as CalendarEntry[];
 }
 export function useOwnerImport(p:Props){
-  const ready=isSite&&p.account==="ready";
+  const ready=isSite&&p.account==="ready"&&!(p.calendar?.connected&&p.mail?.connected);
   const [view,set]=useState<{date?:string;expired?:boolean;updated?:number;calendar?:number;gmail?:number;rows:CalendarEntry[];failed?:boolean}>();
   const [attempt,retry]=useState(0);
   useEffect(()=>{
-    if(!ready)return;
+    if(!ready){set(undefined);return}
     const controller=new AbortController();
     let timer:number;
     fetch("/api/r3/import",{cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])})
@@ -48,6 +48,7 @@ export function useOwnerImport(p:Props){
     document.addEventListener("visibilitychange",refresh);
     return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
   },[ready]);
+  const visible=ready?view:undefined;
   const rows=ready&&view?view.rows.filter(r=>(r.calendar==="Gmail 订单"?!p.mail?.connected:!p.calendar?.connected)&&!p.entries.some(e=>e.title===r.title&&Date.parse(e.start)===Date.parse(r.start))):[];
   const entries=rows.length?[...p.entries,...rows]:p.entries;
   const planned=rows.length?p.home?groupBusinessTrips(entries,{home:p.home,boundaries:{}},p.today):
@@ -63,5 +64,5 @@ export function useOwnerImport(p:Props){
       set({rows:[]});
     }catch{window.alert("隐藏失败，请重试。")}
   }
-  return {waiting:ready&&!view,failed:ready&&view?.failed,refresh:()=>retry(n=>n+1),entries,planned,hide,expired:view?.expired,date:rows.length||view?.updated?view?.date:undefined,updated:view?.updated,calendar:view?.calendar,gmail:view?.gmail};
+  return {waiting:ready&&!view,failed:ready&&view?.failed,refresh:()=>retry(n=>n+1),entries,planned,hide,expired:visible?.expired,date:rows.length||visible?.updated?visible?.date:undefined,updated:visible?.updated,calendar:visible?.calendar,gmail:visible?.gmail};
 }

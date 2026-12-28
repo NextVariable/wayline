@@ -8,6 +8,8 @@ import {
   Maximize2,
 } from "lucide-react";
 import type { AMapInstance, AMapSdk, AMapOverlay } from "../lib/amapTypes";
+import { dayStyle, describeStyle, fitInsets, labelOffset, requestedStyle } from "./liveMapView";
+import "./liveMapView.css";
 import type { RouteShape } from "../lib/routeShapes";
 import { clock, dayOf, type Coord, type Visit } from "./personalAgenda";
 
@@ -44,18 +46,25 @@ export default function LiveMap({
   busy,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const [value, setValue] = useState<{ sdk: AMapSdk; map: AMapInstance }>();
+  const [value, setValue] = useState<{
+    sdk: AMapSdk;
+    map: AMapInstance & {getMapStyle?: () => string};
+    webgl?: boolean;
+  }>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [fit, setFit] = useState(0);
   const [loaded, setLoaded]=useState(false);
   const [whole, setWhole] = useState(false);
   const key = import.meta.env.VITE_AMAP_KEY;
-  const custom = import.meta.env.VITE_AMAP_DAY_STYLE;
-  const style =
-    "amap://styles/" +
-    (dark ? "dark" : /^[a-f0-9]{32}$/i.test(custom) ? custom : "normal");
-  const first = useRef(style);
+  const custom = dayStyle(import.meta.env.VITE_AMAP_DAY_STYLE);
+  const selectedStyle = dark ? "dark" : custom;
+  const desired = useRef(selectedStyle);
+  desired.current = selectedStyle;
+  const applied = useRef({id:"",since:0});
+  const camera = useRef<{map:AMapInstance; key:string; route?: RouteShape} | null>(null);
+  const selectedAt = useRef(-Infinity);
+  const bar = useRef<HTMLDivElement>(null);
   const pick = useRef(onPick);
   pick.current = onPick;
   useEffect(() => {
@@ -75,18 +84,27 @@ export default function LiveMap({
       onStatus("地图连接超时");
       setFailed(true);
     }, 12500);
-    // Custom styles require vector tiles. Allow software WebGL where supported.
-    if (/^[a-f0-9]{32}$/i.test(custom)) {
-      const gl=document.createElement("canvas").getContext("webgl");
-      if(gl){ Object.assign(window,{forceWebGL:true}); gl.getExtension("WEBGL_lose_context")?.loseContext(); }
+    // Only probe a disposable canvas. Calling getContext() on a map canvas
+    // could create a new context and produce a false positive.
+    let supported: boolean | undefined;
+    if (custom !== "normal") {
+      try {
+        const gl = document.createElement("canvas").getContext("webgl");
+        supported = !!gl && !gl.isContextLost();
+        if (supported) Object.assign(window, {forceWebGL:true});
+        gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      } catch { supported = undefined; }
     }
     AMapLoader.load({ key, version: "2.0", plugins: ["AMap.AutoComplete"] })
-      .then((sdk: AMapSdk) => {
+      .then((sdk: AMapSdk & {Browser?:{isWebGL?:boolean}}) => {
         if (disposed || !ref.current) return;
+        const webgl = sdk.Browser?.isWebGL ?? supported;
+        const id = webgl === false ? "normal" : desired.current;
+        applied.current = {id,since:performance.now()};
         map = new sdk.Map(ref.current, {
           viewMode: "2D",
           resizeEnable: true,
-          mapStyle: first.current,
+          mapStyle: "amap://styles/" + id,
           zoom: 5,
           showIndoorMap: false,
         });
@@ -94,7 +112,7 @@ export default function LiveMap({
         map.on("complete", () => {
           if (!disposed) {clearTimeout(timer); setLoaded(true)}
         });
-        setValue({ sdk, map });
+        setValue({ sdk, map, webgl });
       })
       .catch(() => {
         clearTimeout(timer);
@@ -110,18 +128,31 @@ export default function LiveMap({
     };
   }, [key, retry, onStatus, custom]);
   useEffect(() => {
-    value?.map.setMapStyle(style);
-  }, [value, style]);
-  useEffect(() => {
-    if(!loaded)return;
-    const status=()=>{
-      const requested=performance.getEntriesByType("resource").some(r=>(r as PerformanceResourceTiming).initiatorType!=="fetch"&&/\/v4\/map\/styles(?:\?|$)/.test(r.name));
-      const vector=Array.from(ref.current?.querySelectorAll("canvas")??[]).some(c=>c.getContext("webgl")||c.getContext("webgl2"));
-      onStatus(!vector?"标准底图 · 当前未启用矢量渲染":dark?"已选择夜间底图":style.endsWith("/normal")?"标准底图 · 未配置专属样式":requested?"矢量底图 · 已请求专属日间样式":"矢量底图 · 专属样式未核实");
+    if (!value) return;
+    const id = value.webgl === false ? "normal" : selectedStyle;
+    if (applied.current.id !== id) {
+      const since = performance.now();
+      try {
+        value.map.setMapStyle("amap://styles/" + id);
+        applied.current = {id, since};
+      } catch {
+        onStatus("底图样式切换失败 · 保留当前地图");
+        return;
+      }
+    }
+    if (!loaded) return;
+    const status = () => {
+      let reported: string | undefined;
+      try { reported = value.map.getMapStyle?.(); } catch { /* SDK has no usable getter */ }
+      const entries = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+      const requested = requestedStyle(entries, id, applied.current.since, window.location.origin);
+      onStatus(describeStyle(selectedStyle, reported, value.webgl, requested));
     };
-    const timer=window.setTimeout(status,1250);
-    return ()=>clearTimeout(timer);
-  },[loaded,dark,style,onStatus]);
+    status();
+    const timer = window.setTimeout(status, 1500);
+    value.map.on("complete", status);
+    return () => { clearTimeout(timer); value.map.off("complete", status); };
+  }, [value, loaded, selectedStyle, onStatus]);
   const pins = JSON.stringify(
     rows.flatMap((x, i) => (x.to ? [{ id: x.id, n: i + 1, ...x.to }] : [])),
   );
@@ -131,7 +162,7 @@ export default function LiveMap({
     if (!value) return;
     const { map, sdk } = value;
     const overlays: AMapOverlay[] = [];
-    const markers: AMapOverlay[] = [];
+    let label: HTMLSpanElement | undefined;
     const coords = new Set<string>();
     const marker = (p: Coord, id: string, n: string, primary: boolean) => {
       const code = p.lng + "," + p.lat;
@@ -143,7 +174,7 @@ export default function LiveMap({
       pin.setAttribute("aria-label", p.name);
       pin.textContent = n;
       if (primary) {
-        const label = document.createElement("span");
+        label = document.createElement("span");
         label.textContent = p.name;
         pin.append(label);
       }
@@ -153,9 +184,19 @@ export default function LiveMap({
         anchor: "center",
         zIndex: primary ? 140 : 105,
       });
-      if (id) m.on("click", () => pick.current(id));
+      if (id) {
+        m.on("click", () => { selectedAt.current = performance.now(); pick.current(id); });
+        pin.onkeydown = event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            pick.current(id);
+          }
+        };
+      } else {
+        pin.tabIndex = -1;
+        pin.style.pointerEvents = "none";
+      }
       overlays.push(m);
-      markers.push(m);
     };
     const points = JSON.parse(pins) as (Coord & { id: string; n: number })[];
     const dest = points.find((p) => p.id === selected?.id);
@@ -185,20 +226,65 @@ export default function LiveMap({
       if (position) marker(JSON.parse(position), "", "我", false);
     }
     if (overlays.length) map.add(overlays);
-    const frame = () => {
-      if (markers.length === 1 && dest && !route)
-        map.setZoomAndCenter(15, [dest.lng, dest.lat], false, 360);
-      else if (overlays.length)
-        map.setFitView(overlays, false, [98, 55, 75, 55], 16);
+    const host = map.getContainer();
+    const headerEnd = () => (bar.current?.getBoundingClientRect().bottom ?? 0) - host.getBoundingClientRect().top;
+    const layoutLabel = () => {
+      if (!label || !dest) return;
+      const pixel = map.lngLatToContainer?.([dest.lng, dest.lat]);
+      if (!pixel) return;
+      label.hidden = pixel.x < 0 || pixel.x > host.clientWidth || pixel.y < 0 || pixel.y > host.clientHeight;
+      if (label.hidden) return;
+      label.style.setProperty("--pin-x", labelOffset(pixel.x, host.clientWidth, label.offsetWidth) + "px");
+      label.classList.toggle("below", pixel.y < headerEnd() + label.offsetHeight + 32);
     };
-    const h = requestAnimationFrame(frame);
-    let debounce:number;
-    const resize = new ResizeObserver(()=>{clearTimeout(debounce);debounce=window.setTimeout(frame,110)});
-    resize.observe(map.getContainer());
+    const active = whole ? undefined : route;
+    const frame = () => {
+      if (!overlays.length || !host.clientWidth || !host.clientHeight) return;
+      const mobile = matchMedia("(max-width: 760px)").matches;
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // A route can arrive before "complete" mounts the badge. Reserve its
+      // final area on the first fit, using the same threshold as the CSS.
+      const padding = fitInsets(host.clientWidth, host.clientHeight, mobile, !!active && host.clientHeight >= 300, headerEnd());
+      const zoom = overlays.length === 1 ? 15 : 16;
+      const target = map.getFitZoomAndCenterByOverlays?.(overlays, padding, zoom);
+      if (target && Number.isFinite(target[0]) && target[1]) map.setZoomAndCenter(target[0], target[1], reduced, 280);
+      else map.setFitView(overlays, reduced, padding, zoom);
+      layoutLabel();
+    };
+    const key = JSON.stringify([pins, selected?.id, active ? origin : position, whole, fit]);
+    const previous = camera.current;
+    let debounce: number | undefined;
+    // Rebuilding the overlays for day/night colors must not reset a user pan.
+    const render = () => {
+      if (previous?.map === map && previous.key === key && previous.route === active) layoutLabel();
+      else {
+        frame();
+        camera.current = {map, key, route:active};
+      }
+    };
+    // AMap may cancel motion started inside a touch-end callback.
+    const delay = matchMedia("(pointer: coarse)").matches ? selectedAt.current + 100 - performance.now() : 0;
+    const h = requestAnimationFrame(() => {
+      if (delay > 0) debounce = window.setTimeout(render, delay);
+      else render();
+    });
+    let width = host.clientWidth, height = host.clientHeight;
+    const resize = new ResizeObserver(() => {
+      if (width === host.clientWidth && height === host.clientHeight) return;
+      width = host.clientWidth;
+      height = host.clientHeight;
+      clearTimeout(debounce);
+      debounce = window.setTimeout(frame, 110);
+    });
+    resize.observe(host);
+    map.on("moveend", layoutLabel);
+    map.on("zoomend", layoutLabel);
     return () => {
       cancelAnimationFrame(h);
       clearTimeout(debounce);
       resize.disconnect();
+      map.off("moveend", layoutLabel);
+      map.off("zoomend", layoutLabel);
       if (overlays.length) map.remove(overlays);
     };
   }, [value, pins, selected?.id, origin, position, route, dark, whole, fit]);
@@ -227,10 +313,10 @@ export default function LiveMap({
         </div>}
       </>}
     </section>}
-    <div className="r3-switch">
-      {loaded&&value&&route?<><button className={whole?"on":""} onClick={()=>setWhole(true)}>全天地点</button>
-      <button className={!whole?"on":""} onClick={()=>setWhole(false)}>当前路段</button></>:<>
-      <button className={overview?"on":""} onClick={()=>{if(!rows.length)trips();else overviewChange(!overview)}}>全部地点</button><button className={overview?"":"on"} onClick={()=>{overviewChange(false);setFit(n=>n+1)}}>{Number(day.slice(5,7))}月{Number(day.slice(8,10))}日</button></>}
+    <div ref={bar} className="r3-switch">
+      {loaded&&value&&route?<><button className={whole?"on":""} aria-pressed={whole} onClick={()=>{setWhole(true);setFit(n=>n+1)}}>全天地点</button>
+      <button className={!whole?"on":""} aria-pressed={!whole} onClick={()=>{setWhole(false);setFit(n=>n+1)}}>当前路段</button></>:<>
+      <button className={overview?"on":""} aria-pressed={overview} onClick={()=>{if(!rows.length)trips();else {overviewChange(true);setFit(n=>n+1)}}}>全部地点</button><button className={overview?"":"on"} aria-pressed={!overview} onClick={()=>{overviewChange(false);setFit(n=>n+1)}}>{Number(day.slice(5,7))}月{Number(day.slice(8,10))}日</button></>}
     </div>
 
     {loaded&&value&&route&&!whole&&<div className="atlas-time">{Math.ceil(route.duration/60)} 分钟　{(route.distance/1000).toFixed(1)} km</div>}

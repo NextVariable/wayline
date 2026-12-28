@@ -33,11 +33,11 @@ function setup({invites = undefined as string | undefined, configured = true, gm
     ...(gmail && {GMAIL_ORDERS_ENABLED: '1'})} : {PUBLIC_ORIGIN: ORIGIN};
   if (invites !== undefined) Object.assign(env, {WAYLINE_INVITED_EMAILS:invites});
   const service = createAccountService({env, fetcher, now: () => clock, openVault, maxWorkspaceBytes, onOwnerDeleted});
-  const call = async (path: string, {method = 'GET', body, cookie = '', origin = ORIGIN, type = 'application/json'}: {method?: string; body?: unknown; cookie?: string; origin?: string; type?: string} = {}) => {
+  const call = async (path: string, {method = 'GET', body, owner, cookie = '', origin = ORIGIN, type = 'application/json'}: {owner?: string; method?: string; body?: unknown; cookie?: string; origin?: string; type?: string} = {}) => {
     const raw = body === undefined ? [] : [typeof body === 'string' ? body : JSON.stringify(body)];
     const req = Readable.from(raw) as any;
     req.url = path; req.method = method;
-    req.headers = {cookie, ...(method !== 'GET' ? {origin, 'content-type': type} : {})};
+    req.headers = {cookie, ...(owner && {'x-wayline-owner': owner}), ...(method !== 'GET' ? {origin, 'content-type': type} : {})};
     const res = response();
     const handled = await service.handle(req, res);
     return {...res, handled, json: () => JSON.parse(res.body)};
@@ -330,4 +330,20 @@ it('rechecks the invitation on a pre-existing session before serving private dat
   const {session} = await s.signIn();
   const removed = createAccountService({env:{GOOGLE_CLIENT_ID:'test',GOOGLE_CLIENT_SECRET:'test',WAYLINE_INVITED_EMAILS:'b@example.com'},openVault:s.openVault});
   expect(await removed.accountFor({headers:{cookie:session}})).toBeNull();
+});
+
+it('prevents an old tab from loading or changing a new session’s mailbox and workspace', async () => {
+  const s = setup({ gmail:true });
+  const {session:cookie} = await s.signIn();
+  const owner = 'google:' + sha('earlier-account');
+  for (const path of ['/api/auth/gmail/status', '/api/workspace']) {
+    expect((await s.call(path, {cookie, owner})).status).toBe(401);
+    expect((await s.call(path, {cookie, owner:'google:' + sha('g-123')})).status).toBe(200);
+  }
+  for (const action of ['start','sync','enable-sync','disconnect']) {
+    expect((await s.call('/api/auth/gmail/'+action, {cookie, owner, method:'POST'})).status).toBe(401);
+  }
+  const body = {baseVersion:0,workspace:workspace('stale')};
+  expect((await s.call('/api/workspace', {method:'PUT', cookie, owner, body})).status).toBe(401);
+  expect((await s.call('/api/workspace', {cookie})).json().workspace).toBeNull();
 });

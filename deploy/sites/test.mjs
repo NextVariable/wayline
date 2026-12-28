@@ -182,3 +182,50 @@ console.log("Pass: gated private feed, owner check, readback, stale and duplicat
  } finally { globalThis.fetch=originalFetch; }
  console.log('Pass: simulated Calendar and Gmail callbacks, matching identity, single-use state and persisted connection');
 }
+
+await (await import('./ai-budget.test.mjs')).default({call,env});
+
+// No shared client is installed. This is an encrypted per-owner connection.
+{
+ const endpoint='/api/r3/google-setup';
+ const user='personal';
+ const id=(await(await call('/api/auth/me',user)).json()).account.id;
+ const fields={client_id:"1234567890-fixture1234.apps.googleusercontent.com",client_secret:randomBytes(26).toString("hex")};
+ const post=(data,overrides={})=>worker.fetch(new Request(base+endpoint,{method:"POST",headers:{
+    'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@example.org',
+    'x-wayline-profile':id,'content-type':'application/json',origin:base,...overrides},body:JSON.stringify(data)}),env,{});
+ env.WAYLINE_MAP_OWNER=user+'@example.org';
+ assert.equal((await post(fields)).status,409);
+ delete env.GOOGLE_CLIENT_ID;
+ delete env.GOOGLE_CLIENT_SECRET;
+ assert.equal((await call(endpoint,null)).status,401);
+ assert.equal((await call(endpoint,'b')).status,403);
+ assert.equal((await post(fields,{'oai-authenticated-user-email':'b@example.org'})).status,403);
+ assert.equal((await post(fields,{origin:"https://example.net"})).status,403);
+ assert.equal((await post(fields,{'x-wayline-profile':'other'})).status,403);
+ assert.equal((await post({...fields,key:"unexpected"})).status,400);
+ assert.equal((await post({...fields,client_secret:"x".repeat(1050)})).status,413);
+ assert.equal((await post({...fields,client_id:"not-a-client"})).status,400);
+ const setup=await call(endpoint,user);
+ assert.match(setup.headers.get("content-security-policy"),/default-src 'none'/);
+ assert.match(await setup.text(),/data-saved="no"/);
+ assert.deepEqual(await(await post(fields)).json(),{saved:true});
+ assert.equal((await post(fields)).status,409);
+ assert.equal((await(await call(providers,'b')).json()).google,false);
+ assert.equal((await(await call(providers,user)).json()).google,true);
+ for(const page of [endpoint,"/",providers,"/api/auth/gmail/status",cal+"status?owner=google:"+id]){
+    const response=await call(page,user);
+    assert.equal(response.status,200);
+    assert(!(await response.text()).includes(fields.client_secret));
+ }
+ for(const start of [cal+"connect?owner=google:"+id,"/api/auth/gmail/start"]){
+    const response=await(await call(start,user,"POST",{})).json();
+    const auth=new URL(response.url||response.authUrl);
+    assert.equal(auth.searchParams.get("client_id"),fields.client_id);
+    assert(!auth.href.includes(fields.client_secret));
+ }
+ for(const entry of storage.values())assert(!Buffer.from(await entry.arrayBuffer()).includes(fields.client_secret));
+ assert.deepEqual(await(await post({remove:true})).json(),{saved:false});
+ assert.equal((await(await call(providers,user)).json()).google,false);
+ console.log("Pass: owner Web client, field allowlist, encryption, removal, origin and identity isolation");
+}

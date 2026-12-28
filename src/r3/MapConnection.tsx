@@ -1,7 +1,7 @@
 import {useRef,useState} from "react";
 import {isMapId,parseMapFile,styleId,type PersonalMap} from "./mapConfigFields";
 
-const profile=()=>window as Window & {waylineMapOwner?:boolean;waylinePersonalMap?:boolean};
+const profile=()=>window as Window & {waylineMapOwner?:boolean;waylinePersonalMap?:boolean;waylineBrowserKey?:string};
 
 export function MapConnection(){
  const [pending,set]=useState<PersonalMap>();
@@ -27,7 +27,7 @@ export function MapConnection(){
      reset();location.reload();
    }catch{tell("配置未能保存，请检查账号和网络。");wait(false)}
  };
- return <details className="journey-check" open={!connected&&!import.meta.env.VITE_AMAP_KEY} onToggle={e=>{if(!e.currentTarget.open)reset()}}>
+ return <details className="journey-check" open={!connected&&!profile().waylineBrowserKey&&!import.meta.env.VITE_AMAP_KEY} onToggle={e=>{if(!e.currentTarget.open)reset()}}>
    <summary>{connected?"管理个人地图":"恢复个人地图"}</summary>
    <p>在 Mac 文件选择框按 ⇧⌘G，前往 ~/Desktop/wayline-rc3/，按 ⇧⌘. 可显示 .env.local。</p>
    <label className="map-choose">选择原有配置文件

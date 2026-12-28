@@ -9,4 +9,4 @@ a={'/'+str(f.relative_to(d)):(base64.b64encode(f.read_bytes()).decode() if f.suf
 assert '/index.html' in a and any('PersonalLive' in key for key in a)
 Path('worker/assets.js').write_text('export default '+json.dumps(a,ensure_ascii=False))
 PY
-upstream/node_modules/.bin/esbuild worker/index.js --bundle --platform=neutral --format=esm --external:node:* --outfile=dist/server/index.js
+upstream/node_modules/.bin/esbuild worker/index.js --bundle --loader:.html=text --platform=neutral --format=esm --external:node:* --outfile=dist/server/index.js

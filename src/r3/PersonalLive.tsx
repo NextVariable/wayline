@@ -453,10 +453,12 @@ export default function PersonalLive(props: Props) {
   );
   const lastUpdate=archive.updated?new Date(archive.updated+28800000).toISOString().slice(5,16).replace("T"," ").replace("-","/"):"";
   const stale=archive.updated&&p.now-archive.updated>2*3600000;
+  const calendarReady=!!(p.calendar?.connected&&p.calendar.selected?.length&&!p.calendar.needsReconnect);
+  const mailReady=!!(p.mail?.connected&&!p.mail.needsReconnect);
   const settings = (
     <>
       <h1>信息来源</h1>
-      {archive.expired?<section className="journey-check"><h3>私人行程已过期</h3><p>上次更新于北京时间 {lastUpdate}。已隐藏旧安排，请核对定时任务或查看原日历。</p><button className="r-link" onClick={archive.refresh}>重新读取</button></section>:archive.updated?<section className="journey-check"><h3>私人行程 · 未来 7 天</h3><p>通过 ChatGPT 更新 · 北京时间 {archive.date} {clock(new Date(archive.updated).toISOString())}。日历 {archive.calendar} 项 · Gmail 出行订单 {archive.gmail} 项。下方单独列出 Google 直接授权状态。</p><button className="r-link" onClick={archive.refresh}>重新读取</button><button className="r-link" onClick={archive.hide}>隐藏到下次同步</button></section>:archive.date&&<section className="journey-check"><h3>已一次性导入</h3><p>{archive.date} · 日历安排和高德门址，仅本人可见。Google 授权后使用实时来源。</p><button className="r-link" onClick={archive.hide}>隐藏本次导入</button></section>}
+      {archive.expired?<section className="journey-check"><h3>私人行程已过期</h3><p>上次更新于北京时间 {lastUpdate}。已隐藏旧安排，请连接 Google 日历和 Gmail，或查看原日历。</p><button className="r-link" onClick={archive.refresh}>重新读取</button></section>:archive.updated?<section className="journey-check"><h3>私人行程 · 未来 7 天</h3><p>通过 ChatGPT 更新 · 北京时间 {archive.date} {clock(new Date(archive.updated).toISOString())}。日历 {archive.calendar} 项 · Gmail 出行订单 {archive.gmail} 项。下方单独列出 Google 直接授权状态。</p><button className="r-link" onClick={archive.refresh}>重新读取</button><button className="r-link" onClick={archive.hide}>隐藏到下次同步</button></section>:archive.date&&<section className="journey-check"><h3>已一次性导入</h3><p>{archive.date} · 日历安排和高德门址，仅本人可见。Google 授权后使用实时来源。</p><button className="r-link" onClick={archive.hide}>隐藏本次导入</button></section>}
       <MapConnection/>
       <ProviderCheck/>
       <button className="live-source" onClick={p.sources}>
@@ -506,7 +508,7 @@ export default function PersonalLive(props: Props) {
       <button className="r-link" onClick={p.add}>
         <Plus /> 添加安排
       </button>
-      {p.calendar?.connected && (
+      {(calendarReady||mailReady) && (
         <button
           className="primary"
           disabled={checking}
@@ -520,7 +522,7 @@ export default function PersonalLive(props: Props) {
           }}
         >
           <RotateCcw />
-          {checking ? "同步中…" : "同步日历并检查邮箱"}
+          {checking?"同步中…":calendarReady&&mailReady?"同步日历并检查邮箱":calendarReady?"同步日历":"检查 Gmail 订单"}
         </button>
       )}
     </>

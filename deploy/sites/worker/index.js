@@ -1,3 +1,4 @@
+import {manageClient,personalClient,forgetClient,hasSharedClient,callbackURLs} from "./personal-google.js";
 import {receive,readSync} from "./sync.js";
 import {mapSettings,editMap,forgetMap} from "./personal-map.js";
 import assets from "./assets.js";
@@ -42,7 +43,7 @@ async function serve(request,bindings,ctx){
     let content=assets[path];
     if(path==='/index.html'){
       const map=await mapSettings(env,id,personal);
-      const config=JSON.stringify({waylineSite:true,waylineBrowserKey:map.js,waylineMapStyle:map.style,waylineRoutes:!!map.route,waylineMapOwner:personal,waylinePersonalMap:map.connected}).replaceAll('<','\\u003c');
+      const config=JSON.stringify({waylineSite:true,waylineBrowserKey:map.js,waylineMapStyle:map.style,waylineRoutes:!!map.route,waylineMapOwner:personal,waylineSetupOwner:personal&&!hasSharedClient(env),waylinePersonalMap:map.connected}).replaceAll('<','\\u003c');
       content=content.replace('<head>',()=>'<head><script>Object.assign(window,'+config+')</script>');
     }
     return new Response(content,{headers:{...headers,'Content-Type':types[path.split('.').pop()]+'; charset=utf-8'}});
@@ -82,10 +83,20 @@ async function serve(request,bindings,ctx){
     }
     return json({date:snapshot.date,expires:snapshot.expires,rows:snapshot.rows.map(({start,end,title,location,city,name,lng,lat})=>({start,end,title,location,city,name,lng,lat}))});
   }
+  if(route==='/api/r3/google-setup')
+    return personal?manageClient(request,env,id,json,fail):fail(403,'此入口仅限站主');
+  if(personal&&!hasSharedClient(env)&&(route.startsWith('/api/calendar/google/')||
+     route.startsWith('/api/auth/gmail/')||route==='/api/auth/google/callback'||route==='/api/r3/providers')){
+    const client=await personalClient(env,id);
+    if(client){
+      env.GOOGLE_CLIENT_ID=client.client_id;
+      env.GOOGLE_CLIENT_SECRET=client.client_secret;
+    }
+  }
   const siteAccount={id,email,name:email.split('@')[0]};
   const accountFor=async()=>siteAccount;
   const calendar=createGoogleCalendarService({env,accountFor,openVault:()=>openVault(env,id+'/calendar')});
-  const account=createAccountService({env,siteAccount,openVault:()=>openVault(env,id+'/account'),onOwnerDeleted:async owner=>{await calendar.forgetOwner(owner);await forgetMap(env,id)}});
+  const account=createAccountService({env,siteAccount,openVault:()=>openVault(env,id+'/account'),onOwnerDeleted:async owner=>{await calendar.forgetOwner(owner);await forgetMap(env,id);await forgetClient(env,id)}});
   if(await account.handle(req,res))return res.result;
   if(await calendar.handle(req,res)){
     if(route==='/api/calendar/google/status'&&res.status===200&&ctx?.waitUntil)ctx.waitUntil(calendar.tick().catch(()=>{}));
@@ -105,7 +116,7 @@ async function serve(request,bindings,ctx){
   if(route==='/api/r3/providers' && request.method==='GET'){
     return json({map:!!map.js,style:!!map.style,routes:!!mapKey,
       google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),model:!!env.DEEPSEEK_API_KEY,
-      callbacks:['/api/calendar/google/callback','/api/auth/google/callback'].map(path=>origin+path)});
+      callbacks:callbackURLs(origin)});
   }
   if(!mapKey)return fail(503,'高德 Web 服务尚未配置');
   if(route==='/api/route')return json(await services.route(body));

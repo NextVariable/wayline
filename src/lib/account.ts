@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { guestUser, type AppUser } from "./userStorage";
 
 export type Account = { id: string; email: string; name: string };
@@ -46,8 +46,9 @@ export async function signOut(fetchImpl: FetchLike = fetch): Promise<void> {
 }
 
 /** Permanent account deletion: stops sync, removes workspace/orders/sessions and provider credentials. */
-export async function deleteAccount(fetchImpl: FetchLike = fetch): Promise<void> {
-  const response = await fetchImpl("/api/auth/delete-account", { method: "POST", credentials: "same-origin", headers: json,
+export async function deleteAccount(owner: string, fetchImpl: FetchLike = fetch): Promise<void> {
+  if (!owner.startsWith("google:")) throw new Error("请先返回账号空间");
+  const response = await fetchImpl("/api/auth/delete-account", { method: "POST", credentials: "same-origin", headers: { ...json, "X-Wayline-Owner": owner },
     body: JSON.stringify({ confirm: "DELETE", acknowledge: "permanent" }) });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error || "账号删除未完成，请重试");
@@ -65,12 +66,29 @@ export function chooseActiveUser(state: { status: AccountState["status"]; accoun
 
 export function useAccount(enabled = true) {
   const [state, setState] = useState<AccountState>({ status: enabled ? "loading" : "unavailable" });
+  const generation = useRef(0);
+  const invalidate = useCallback(() => { generation.current++; }, []);
   const refresh = useCallback(async () => {
     if (!enabled) return;
+    const version = ++generation.current;
     const info = await fetchAccount();
+    if (version !== generation.current) return;
     setState(!info.configured ? { status: "unavailable" } : info.signedIn && info.account ? { status: "signed-in", account: info.account } : { status: "guest" });
   }, [enabled]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!enabled) return;
+    void refresh();
+    const resume = () => {
+      if (document.visibilityState === "visible" && navigator.onLine !== false) void refresh();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      invalidate();
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [enabled, refresh, invalidate]);
   const signIn = useCallback(async () => {
     if (!enabled) return;
     const url = await startSignIn();
@@ -80,6 +98,7 @@ export function useAccount(enabled = true) {
   const leave = useCallback(async () => {
     if (!enabled) return;
     await signOut();
+    generation.current++;
     setState({ status: "guest" });
   }, [enabled]);
   return { ...state, refresh, signIn, signOut: leave };

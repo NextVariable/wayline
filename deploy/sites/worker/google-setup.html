@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>连接 Google · Wayline</title>
+<style nonce="{{nonce}}">
+:root{color-scheme:light dark;--paper:#fff;--ink:#101b32;--grey:#536178;--line:#dfe6ee;--accent:#1754de;--bg:#f5f7fa}
+@media(prefers-color-scheme:dark){:root{--paper:#151a22;--ink:#eff4ff;--grey:#b0bacb;--line:#323c4b;--accent:#8db9ff;--bg:#0e1117}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:650px;margin:auto;padding:clamp(20px,5vh,58px) 18px 36px}
+nav,header,article{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{font-size:21px;font-weight:700;letter-spacing:-.8px;gap:8px}
+section{padding:clamp(19px,4vw,32px);background:var(--paper);border:1px solid var(--line);margin:24px 0 16px;border-radius:20px}
+a,button{color:var(--accent);font-weight:550;cursor:pointer;text-decoration:none}
+a:hover{text-decoration:underline}
+h1{font-size:clamp(24px,4vw,30px);margin:0 0 8px;letter-spacing:-.7px}
+h2,summary{font-size:16px;margin:0 0 8px;font-weight:600;cursor:pointer}
+small,p{display:block;color:var(--grey);margin:6px 0 16px}
+small{font-size:13px}
+button{font:inherit;font-weight:550;background:none;border:0;padding:8px;min-height:44px}
+label{cursor:pointer}
+.file{display:inline-flex;align-items:center;position:relative;overflow:hidden;font:inherit;padding:10px 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;margin:8px 0}
+.file:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#save{margin:14px 0 0;border-radius:11px;background:#1857ed;color:white;width:100%}
+:disabled{cursor:default;opacity:.5}
+hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+article{margin:8px 0;border-radius:9px;background:var(--bg);padding:6px 10px}
+article button{white-space:nowrap;font-size:14px}
+code{overflow-wrap:anywhere;font-size:13px}
+#notice{color:var(--accent);font-weight:550}
+#remove{color:#d14e38;padding:0}
+#notice:empty,[hidden]{display:none}
+</style></head>
+<body data-profile="{{profile}}" data-saved="{{saved}}" data-shared="{{shared}}">
+<main>
+<nav><header><svg width="31" height="25" viewBox="0 0 32 25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 6l9-4 10 4 9-4v17l-9 4-10-4-9 4zM11 2v17M21 6v17"/></svg>Wayline</header><a href="/">返回行程</a></nav>
+<section>
+<h1>连接 Google</h1>
+<p id="intro">恢复之前的 Wayline 配置。保存后回到工作台，分别授权日历和 Gmail，只读访问。</p>
+<div id="choose" hidden>
+<label class="file"><span id="fileName">选择原配置文件</span><input type="file" id="file" aria-label="选择原配置文件"></label>
+<small>支持 Google 网页应用的 JSON 或原项目的 .env.local。在 Mac 文件选择框按 ⇧⌘G，输入 ~/Desktop/wayline-rc3/.env.local 即可查找。</small>
+<small>选文件时只在本机检查。点击保存后，仅将 Google 客户端 ID 和密钥发给本站，在你的个人空间加密保存。文件、其他密钥和邮箱密码均不会上传。</small>
+<button id="save" disabled>保存并返回授权</button>
+</div>
+<button id="remove" hidden>移除个人配置</button>
+<p id="notice" role="status" aria-live="polite"></p>
+<div id="next" hidden><a href="/?sources=google">前往信息来源 →</a></div>
+<hr>
+<details id="steps">
+<summary>检查 Google Cloud 回调地址</summary>
+<p>在 <a href="https://console.cloud.google.com/auth/clients?hl=zh-cn" rel="noreferrer noopener" target="_blank">Google Cloud 客户端</a> 中选择原 Wayline 网页应用。保留原地址，将下列两项加入「已获授权的重定向 URI」。</p>
+<div id="urls"></div>
+<small>请启用 Calendar API 和 Gmail API。测试期间将你的 Google 邮箱加入测试用户。授权邮箱应与本站登录邮箱一致。</small>
+</details>
+<noscript>请允许本站运行脚本后重试。</noscript>
+</section>
+</main>
+<script nonce="{{nonce}}">
+"use strict";
+const el=id=>document.getElementById(id);
+const {profile,saved,shared}=document.body.dataset;
+const notice=text=>{el("notice").textContent=text};
+const callbacks=["/api/calendar/google/callback","/api/auth/google/callback"].map(path=>location.origin+path);
+for(const url of callbacks){
+ const row=document.createElement("article"),code=document.createElement("code"),button=document.createElement("button");
+ code.textContent=url;button.textContent="复制";
+ button.onclick=async()=>{try{await navigator.clipboard.writeText(url);button.textContent="已复制"}catch{notice("请选中地址并手动复制。")}};
+ row.append(code,button);el("urls").append(row);
+}
+if(shared==="yes"||saved==="yes"){
+ el("intro").textContent=shared==="yes"?"本站由服务端管理 Google 配置。":"个人配置已保存。仍需在工作台确认两项只读授权。";
+ el("remove").hidden=saved!=="yes";el("next").hidden=false;
+}else el("choose").hidden=false;
+let pending,version=0;
+function clear(){pending=undefined;version++;el("file").value="";el("fileName").textContent="选择原配置文件";el("save").disabled=true}
+addEventListener("pagehide",clear);
+el("file").onchange=async()=>{
+ const file=el("file").files[0];clear();notice("");
+ if(!file)return;
+ if(file.size>65536)return notice("请选择 64 KB 以内的原配置文件。");
+ const current=version;
+ try{
+  const text=(await file.text()).trim();
+  if(version!==current)return;
+  let client_id,client_secret;
+  if(text.startsWith("{")){
+   const web=JSON.parse(text).web;
+   if(!web)return notice("请选择 Google 网页应用客户端的 JSON。");
+   if(!callbacks.every(uri=>Array.isArray(web.redirect_uris)&&web.redirect_uris.includes(uri))){
+    el("steps").open=true;
+    notice("文件中缺少本站回调地址。请在控制台确认已登记下方两项后再保存。");
+   }
+   ({client_id,client_secret}=web);
+  }else{
+   const fields=new Map();
+   for(const line of text.split(/\r?\n/)){
+    const m=line.match(/^\s*(?:export\s+)?GOOGLE_(CLIENT_ID|CLIENT_SECRET)\s*=\s*(["']?)([^\s"'#]+)\2\s*(?:#.*)?$/);
+    if(!m)continue;
+    if(fields.has(m[1])&&fields.get(m[1])!==m[3])return notice("检测到不同的客户端信息，请核对原文件。");
+    fields.set(m[1],m[3]);
+   }
+   client_id=fields.get("CLIENT_ID");client_secret=fields.get("CLIENT_SECRET");
+  }
+  if(typeof client_id!=="string"||!/^\d{3,30}-[a-z0-9-]{8,100}\.apps\.googleusercontent\.com$/.test(client_id)||
+     typeof client_secret!=="string"||!/^[A-Za-z0-9_-]{16,160}$/.test(client_secret))
+   return notice("文件里没有完整的 Google 网页客户端信息，请核对文件。");
+  pending={client_id,client_secret};el("fileName").textContent="已识别配置 · 重新选择";
+  if(!el("notice").textContent)notice("已识别两项配置，尚未保存。请确认控制台已登记本站两个回调地址。");
+  el("save").disabled=false;
+ }catch{notice("无法读取配置，请选择原文件。")}
+};
+async function submit(data){
+ el("save").disabled=el("remove").disabled=el("file").disabled=true;
+ try{
+  const response=await fetch(location.pathname,{method:"POST",redirect:"error",cache:"no-store",
+    headers:{"Content-Type":"application/json","X-Wayline-Profile":profile},body:JSON.stringify(data)});
+  const result=await response.json();
+  if(!response.ok||result.saved!==!data.remove){
+   notice(result.error||"未能保存，请重新登录后再试。");return;
+  }
+  clear();location.replace(data.remove?"/":"/?sources=google");
+ }catch{notice("无法确认保存结果，请刷新后检查。")}
+ finally{el("save").disabled=!pending;el("remove").disabled=el("file").disabled=false}
+}
+el("save").onclick=()=>{if(pending)submit(pending)};
+el("remove").onclick=()=>{if(confirm("移除本站保存的 Google 客户端信息？不会删除 Google Cloud 项目。"))submit({remove:true})};
+</script></body></html>

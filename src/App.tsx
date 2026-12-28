@@ -279,9 +279,9 @@ export default function App() {
     : accountReady && !showLocalSpace && signedInUser
       ? signedInUser
       : chooseActiveUser({status: "loading"}, localUser);
-  const liveMailbox = useTripMailbox(!demoActive && activeUser.method === "google" ? accountKey : undefined);
+  const { status: liveMailbox, refresh: refreshMailbox } = useTripMailbox(!demoActive && activeUser.method === "google" ? activeUser.id : undefined);
   const demoMailbox = useMemo(() => demoActive ? createDemoMailbox(demoNow) : undefined, [demoActive, demoNow]);
-  const mailbox = demoActive ? demoMailbox : liveMailbox;
+  const mailbox = demoActive ? demoMailbox : liveMailbox?.connected ? liveMailbox : undefined;
   const [calendarState, setCalendarState] = useState(() => ({ owner:activeUser.id, events:readCalendarEntries(activeUser.id) }));
   const calendarEvents = useMemo(() => calendarState.owner === activeUser.id
     ? calendarState.events : readCalendarEntries(activeUser.id), [calendarState, activeUser.id]);
@@ -472,13 +472,15 @@ export default function App() {
     calendarCurrent.current={...current,...{events:next.events,route:next.route}};
     setCalendarState({owner:current.owner, events:next.events});setRoutePlaces(next.route);
   };
+  // Hosted providers are account-scoped. The local placeholder is not the session owner.
+  const providersReady = import.meta.env.MODE !== "hosted" || activeUser.method === "google";
   const googleCalendar=useGoogleCalendar(activeUser.id,async(incoming,connectionId,signal,deleted)=>{
     if(signal.aborted)return;
     // Places are resolved afterwards by useCalendarPlaces; a changed location drops its old coordinates in the merge.
     const current=calendarCurrent.current;
     const next=mergeGoogleSnapshot(current.events,incoming,connectionId,deleted);
     if(JSON.stringify(next)!==JSON.stringify(current.events)||JSON.stringify(reconcileCalendarRoute(current.route,current.events,next).route)!==JSON.stringify(current.route))commitCalendarEvents(next);
-  });
+  },providersReady);
   const awaitingFirstSync = useRef<string | null>(null);
   const calendarStatus = googleCalendar.status;
   useEffect(() => {
@@ -524,22 +526,25 @@ export default function App() {
   };
   useEffect(()=>{
     const url=new URL(window.location.href);
+    // The schedule remounts on an owner change. Only consume the return URL
+    // once the account workspace is active, or it opens an empty guest agenda.
+    if (account.status === "loading" || (account.status === "signed-in" && !accountReady)) return;
     const gmailResult = url.searchParams.get("gmail");
     const calendarResult = url.searchParams.get("calendar");
     if (calendarResult === "denied") addToast("未连接 Google 日历，可重新授权", "info");
-    if (calendarResult || gmailResult) {
+    if (calendarResult || gmailResult || url.searchParams.get("sources")==="google") {
+      url.searchParams.delete("sources");
       setScheduleEntry("sources");
       setActiveOverlay("schedule");
       if (gmailResult) {
-        setScheduleOrigin("business-trips");
-        setActiveOverlay("schedule");
+        if (!personalOpen) setScheduleOrigin("business-trips");
         if (gmailResult === "denied") addToast("未连接 Gmail", "info");
       }
       url.searchParams.delete("calendar");
       url.searchParams.delete("gmail");
       window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     }
-  }, [addToast, setActiveOverlay]);
+  }, [account.status, accountReady, personalOpen, addToast, setActiveOverlay]);
   useEffect(() => {
     if (activeUser.method !== "google" || account.status !== "signed-in") return;
     try {
@@ -965,13 +970,13 @@ export default function App() {
   }, [activeUser.id, businessTrips, city.name, clockNow, roadAccessMinutes, demoActive, demoNow, effectiveTodayKey, displayedDay,
     personalOpen, mailbox, bookingCities, activeOverlay, selectedPlan, todayActions, todaySegments, userPlaces, workspaceEvents, pairs, selectedModel, tripCommuteAssessment]);
   useEffect(() => {
-    if (demoActive) return;
+    if (demoActive || !providersReady) { setCopilotStatus(OFFLINE_AI_STATUS); return; }
     let live = true;
     void fetchAiStatus(activeUser.id).then(status => {
       if (live) setCopilotStatus(status);
     });
     return () => { live = false; };
-  }, [activeUser.id, demoActive]);
+  }, [activeUser.id, demoActive, providersReady]);
   const bookingPoints = useMemo(() => [...(selectedPlan?.legs ?? []), ...(selectedPlan?.nights ?? [])]
         .flatMap(entry => entry.orders.filter(order => (!order.state || order.state === "confirmed") &&
       (order.source === "Gmail" ? freshness.mailboxCurrent : order.provenance?.some(item => item.source !== "google-calendar" && item.source !== "gmail") ||
@@ -1945,7 +1950,13 @@ export default function App() {
         sources={()=>openScheduleAt("sources")} add={()=>openScheduleAt("compose")}
         trips={()=>goToArea("trips")} search={openSearchView} settings={()=>openAccountPage("settings")}
         history={()=>goToArea("history")}
-        refresh={async()=>{await googleCalendar.action("sync");window.dispatchEvent(new Event("wayline:gmail-change"))}}/>
+        refresh={async()=>{
+          await Promise.all([
+            calendarStatus?.connected && calendarStatus.selected?.length && !calendarStatus.needsReconnect
+              ? googleCalendar.action("sync") : googleCalendar.refresh(),
+            refreshMailbox(),
+          ]);
+        }}/>
     </Suspense>;
   }
   return (
@@ -2651,7 +2662,7 @@ export default function App() {
           onReturnToAccount={returnToAccount}
           onDemo={personalOpen ? undefined : () => enterDemoWorkspace()}
           onDeleteAccount={async () => {
-            await deleteAccount();
+            await deleteAccount(activeUser.id);
             try {
               for (const key of Object.keys(localStorage)) {
                 if (key.endsWith(`.${activeUser.id}`) || key === `wayline.businessTrips.${activeUser.id}` ||

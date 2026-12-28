@@ -1,3 +1,4 @@
+import { syncMailbox } from "../lib/useTripMailbox";
 import { TrainFront } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { hasCalendarRailOrder, type GmailBooking, type RailOrder } from "../lib/businessOrders";
@@ -23,10 +24,12 @@ const departureFormat = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
 });
 const syncTime = new Intl.DateTimeFormat("zh-CN", {hour:"2-digit", minute:"2-digit", hour12:false});
-async function request(action: "status" | "start" | "sync" | "enable-sync" | "disconnect", signal?: AbortSignal) {
-  const response = await fetch(`/api/auth/gmail/${action}`, {
-    cache: "no-store", signal, ...(action !== "status" && {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+async function request(owner: string, action: "status" | "start" | "sync" | "enable-sync" | "disconnect", signal?: AbortSignal) {
+  const response = action === "sync" ? await syncMailbox(owner, signal) : await fetch(`/api/auth/gmail/${action}`, {
+    cache: "no-store", signal,
+    headers: { "X-Wayline-Owner": owner, ...(action !== "status" && { "Content-Type": "application/json" }) },
+    ...(action !== "status" && {
+      method: "POST", body: "{}",
     }),
   });
   const data = await response.json();
@@ -34,8 +37,8 @@ async function request(action: "status" | "start" | "sync" | "enable-sync" | "di
   return data;
 }
 
-export function GmailRailOrders({ email, events, demo, onSignIn }: {
-  email?: string; events: CalendarEntry[]; demo: boolean; onSignIn?: () => Promise<unknown>;
+export function GmailRailOrders({ owner, email, events, demo, onSignIn }: {
+  owner: string; email?: string; events: CalendarEntry[]; demo: boolean; onSignIn?: () => Promise<unknown>;
 }) {
   const [mailbox, setMailbox] = useState<Mailbox>();
   const [reload, setReload] = useState(0);
@@ -51,13 +54,13 @@ export function GmailRailOrders({ email, events, demo, onSignIn }: {
     controller.current = pending;
     void (async () => {
       try {
-        const status: Mailbox = await request("status", pending.signal);
+        const status: Mailbox = await request(owner, "status", pending.signal);
         if (pending.signal.aborted) return;
         setMailbox(status);
         setReconnect(!!status.needsReconnect);
         if (status.reason || status.needsReconnect || !status.connected || status.lastSync && Date.now() - status.lastSync < 15 * 60_000) return;
         setBusy(true);
-        const fresh: Mailbox = await request("sync", pending.signal);
+        const fresh: Mailbox = await request(owner, "sync", pending.signal);
         if (!pending.signal.aborted) { setMailbox(fresh); window.dispatchEvent(new Event("wayline:gmail-change")); }
       } catch (issue) {
         if (!pending.signal.aborted) {
@@ -69,14 +72,14 @@ export function GmailRailOrders({ email, events, demo, onSignIn }: {
       }
     })();
     return () => { pending.abort(); };
-  }, [demo, email, reload]);
+  }, [demo, email, owner, reload]);
 
   const run = async (action: "start" | "sync" | "enable-sync" | "disconnect") => {
     const signal = controller.current?.signal;
     setBusy(true);
     setError("");
     try {
-      const data = await request(action, signal);
+      const data = await request(owner, action, signal);
       if (signal?.aborted) return;
       if (action === "start") {
         const url = new URL(data.url);

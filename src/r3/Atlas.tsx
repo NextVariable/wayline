@@ -13,9 +13,11 @@ export function Welcome({p,done,locate,located,busy,warning}:{
  const cal=p.calendar?.connected&&!p.calendar.needsReconnect;
  const mail=p.mail?.connected&&!p.mail.needsReconnect;
  const canLink=p.calendar?.configured;
+ const canRestore=!!(window as Window & {waylineSetupOwner?:boolean}).waylineSetupOwner&&canLink===false;
+ const restore=()=>window.location.assign("/api/r3/google-setup");
  const rows=[
-   {icon:CalendarDays,title:"Google 日历",note:"读取会议、时间和地点",active:cal,off:!canLink,action:p.sources},
-   {icon:Mail,title:"Gmail",note:"查找车票和住宿订单",active:mail,off:p.mail?.enabled===false||!canLink,action:p.sources},
+   {icon:CalendarDays,title:"Google 日历",note:"读取会议、时间和地点",active:cal,off:!canLink,action:canRestore?restore:p.sources},
+   {icon:Mail,title:"Gmail",note:"查找车票和住宿订单",active:mail,off:p.mail?.enabled===false||!canLink,action:canRestore?restore:p.sources},
    {icon:LocateFixed,title:"使用期间的位置",note:"估算从这里到下一站的时间",active:located,off:false,action:locate},
    {icon:MapPin,title:"常驻城市",note:"将外地安排归为同一趟出行",active:!!p.home,off:false,action:p.preferences}
  ];
@@ -24,16 +26,16 @@ export function Welcome({p,done,locate,located,busy,warning}:{
    <section aria-label="开始使用 Wayline" className="atlas-intro">
      <div className="atlas-id"><Wordmark onHome={done}/><small>个人空间</small></div>
      <h1>把出差安排放到地图上</h1>
-     <p>{canLink?"只读日历就能开始，其他权限可以稍后开启。":"可以先添加安排，稍后再连接日历和邮箱。"}</p>
+     <p>{canLink?"只读日历就能开始，其他权限可以稍后开启。":canRestore?"恢复 Google 配置后，可分别授权日历和邮箱。也可以直接添加安排。":"可以先添加安排，稍后再连接日历和邮箱。"}</p>
      <div className="atlas-list">{rows.map(({icon:Icon,title,note,active,action,off},i)=>
-       <button key={title} onClick={()=>{if(i!==2)done();action()}} disabled={i===2&&busy}>
+       <button key={title} onClick={()=>{if(i!==2&&!off)done();action()}} disabled={(i===2&&busy)||(off&&!canRestore)}>
         <Icon/><span><b>{title}</b><small>{note}</small></span>
         {active?<strong className="green"><CircleCheck/>{i===3?p.home:i===2?"已定位":"已连接"}</strong>:
-        <strong className={off?"":"blue"}>{off?"未配置":i===3?"设置":i===2?(busy?"定位中":"定位"):"连接"}<ChevronRight/></strong>}
+        <strong className={off?"":"blue"}>{off?(canRestore?"配置":canLink===undefined?"检查中":"未启用"):i===3?"设置":i===2?(busy?"定位中":"定位"):"连接"}<ChevronRight/></strong>}
        </button>
      )}</div>
      <p role="status">{warning||"仅在你点击定位时获取位置，5 分钟后失效。"}</p>
-     <button className="primary" onClick={()=>{done();if(!canLink&&!cal)p.add();else if(!cal)p.sources()}}>{cal?"查看行程":canLink?"连接 Google 日历":"添加第一项安排"}</button>
+     <button className="primary" onClick={()=>{if(canRestore)return restore();done();if(!canLink&&!cal)p.add();else if(!cal)p.sources()}}>{cal?"查看行程":canRestore?"恢复 Google 配置":canLink?"连接 Google 日历":"添加第一项安排"}</button>
      <button className="r-link" onClick={done}>稍后设置</button>
      <MapConnection/>
    </section>

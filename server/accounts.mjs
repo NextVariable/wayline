@@ -91,7 +91,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     const mailbox = purpose === 'gmail';
     if (mailbox && !gmail.enabled) return send(res, 200, {enabled: false});
     if (!configured) return send(res, 200, {configured: false});
-    const account = mailbox ? await accountFor(req) : null;
+    const account = mailbox ? await checkedAccount(req) : null;
     if (mailbox && !account) fail(401, '请先登录 Wayline');
     const store = await vault();
     for (const [id, flow] of Object.entries(store.data.flows)) if (flow.until <= now()) delete store.data.flows[id];
@@ -189,15 +189,25 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     send(res, 200, account ? {configured: true, signedIn: true, account} : {configured: true, signedIn: false});
   }
 
+  // A tab may outlive the session under which it loaded its local workspace.
+  // Never let a tab select an identity. This hint can only reject a changed session.
+  async function checkedAccount(req) {
+    const account = await accountFor(req);
+    const expected = req.headers['x-wayline-owner'];
+    if (expected !== undefined && (!account || expected !== 'google:' + account.id))
+      fail(401, '当前账号已变化，请重新打开行程');
+    return account;
+  }
+
   async function gmailRequest(req, res, action) {
     if (action === 'status' && req.method === 'GET') {
       if (!configured) return send(res, 200, {enabled:false, connected:false, reason:'google_unavailable'});
       if (!gmail.enabled) return send(res, 200, {enabled:false, connected:false, reason:'disabled'});
-      const account = await accountFor(req);
+      const account = await checkedAccount(req);
       if (!account) return send(res, 401, {enabled:true, connected:false, reason:'sign_in', error:'请先登录 Wayline'});
       return send(res, 200, await gmail.status(account.id));
     }
-    const account = await accountFor(req);
+    const account = await checkedAccount(req);
     if (!account) fail(401, '请先登录 Wayline');
     if (req.method !== 'POST') fail(405, '不支持的请求');
     guardMutation(req);
@@ -225,7 +235,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
   async function workspace(req, res) {
     if (req.method === 'PUT') guardMutation(req);
     else if (req.method !== 'GET') fail(405, '不支持的请求');
-    const account = await accountFor(req);
+    const account = await checkedAccount(req);
     if (!account) fail(401, '请先登录');
     const body = req.method === 'PUT' ? await readLimitedJson(req) : null;
     const store = await vault();
@@ -259,7 +269,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
 
   async function deleteAccount(req, res) {
     guardMutation(req);
-    const account = await accountFor(req);
+    const account = await checkedAccount(req);
     if (!account) fail(401, '请先登录');
     const body = await readLimitedJson(req);
     if (body?.confirm !== 'DELETE' || body?.acknowledge !== 'permanent') fail(400, '请明确确认永久删除');

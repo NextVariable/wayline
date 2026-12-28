@@ -14,7 +14,7 @@ const GUEST_RECORDS = ["whatto.userPlaces.", "whatto.calendarEvents.", "whatto.t
 
 /** Load the account's cloud workspace into local storage for `owner`. Empty accounts leave local data untouched. */
 export async function pullWorkspace(owner: string, fetchImpl: FetchLike = fetch, storage: Storage = localStorage): Promise<PullResult> {
-  const response = await fetchImpl("/api/workspace", { credentials: "same-origin", cache: "no-store" });
+  const response = await fetchImpl("/api/workspace", { credentials: "same-origin", cache: "no-store", headers: { "X-Wayline-Owner": owner } });
   if (response.status === 401) throw new SignedOutError();
   if (!response.ok) throw new Error("暂时无法读取云端数据");
   const data = await response.json();
@@ -25,9 +25,9 @@ export async function pullWorkspace(owner: string, fetchImpl: FetchLike = fetch,
   return { version, empty: false, footprints: backup.footprints };
 }
 
-async function put(baseVersion: number, workspace: unknown, fetchImpl: FetchLike): Promise<PushResult> {
+async function put(owner: string, baseVersion: number, workspace: unknown, fetchImpl: FetchLike): Promise<PushResult> {
   const response = await fetchImpl("/api/workspace", {
-    method: "PUT", credentials: "same-origin", headers: JSON_HEADERS, body: JSON.stringify({ baseVersion, workspace }),
+    method: "PUT", credentials: "same-origin", headers: { ...JSON_HEADERS, "X-Wayline-Owner": owner }, body: JSON.stringify({ baseVersion, workspace }),
   });
   if (response.status === 401) throw new SignedOutError();
   const data = await response.json().catch(() => null);
@@ -38,7 +38,7 @@ async function put(baseVersion: number, workspace: unknown, fetchImpl: FetchLike
 
 /** Send the owner's local records with the last version this device saw; a 409 means another device saved first. */
 export function pushWorkspace(user: AppUser, footprints: FootprintData, baseVersion: number, fetchImpl: FetchLike = fetch, storage: Storage = localStorage): Promise<PushResult> {
-  return put(baseVersion, JSON.parse(createWorkspaceBackup(user, footprints, storage)), fetchImpl);
+  return put(user.id, baseVersion, JSON.parse(createWorkspaceBackup(user, footprints, storage)), fetchImpl);
 }
 
 export function guestDataWorthMigrating(storage: Storage = localStorage, guestFootprints?: FootprintData): boolean {
@@ -52,7 +52,7 @@ export function guestDataWorthMigrating(storage: Storage = localStorage, guestFo
 /** Copy the guest workspace into an empty account (base version 0). A non-empty account answers 409 and nothing is written. */
 export async function migrateGuestWorkspace(user: AppUser, guestFootprints: FootprintData, fetchImpl: FetchLike = fetch, storage: Storage = localStorage): Promise<PushResult> {
   const backup = parseWorkspaceBackup(createWorkspaceBackup({ ...guestUser, label: user.label }, guestFootprints, storage));
-  const result = await put(0, backup, fetchImpl);
+  const result = await put(user.id, 0, backup, fetchImpl);
   if (!("conflict" in result)) replaceWorkspaceRecords(backup, user.id, storage);
   return result;
 }
@@ -91,6 +91,7 @@ export function useWorkspaceSync({ account, pausePush, changeKey, readFootprints
   const pull = useCallback(async (owner: string, alreadyShown: boolean) => {
     const result = await pullWorkspace(owner);
     if (result.footprints) await callbacks.current.writeFootprints(owner, result.footprints);
+    if (currentAccount.current !== owner) return result;
     version.current = result.version;
     skipNextChange.current = true;
     if (!result.empty && alreadyShown) callbacks.current.onReloaded();
@@ -120,7 +121,11 @@ export function useWorkspaceSync({ account, pausePush, changeKey, readFootprints
         }
         const result = await pull(user.id, false);
         if (!current) return;
-        if (result.empty) setOfferMigration(guestDataWorthMigrating(localStorage, await callbacks.current.readFootprints(guestUser.id)));
+        if (result.empty) {
+          const guest = await callbacks.current.readFootprints(guestUser.id);
+          if (!current) return;
+          setOfferMigration(guestDataWorthMigrating(localStorage, guest));
+        }
         ready.current = true;
         setReadyOwner(user.id);
         setState("idle");

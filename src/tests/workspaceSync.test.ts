@@ -28,7 +28,9 @@ const reply = (status: number, data: unknown) => vi.fn(async (_url: string, _ini
 
 it('pulls the cloud workspace into the signed-in owner', async () => {
   const storage = memoryStorage();
-  const result = await pullWorkspace(owner, reply(200, {version: 4, workspace: backupWith([place]), updatedAt: 1}), storage);
+  const fetchImpl = reply(200, {version: 4, workspace: backupWith([place]), updatedAt: 1});
+  const result = await pullWorkspace(owner, fetchImpl, storage);
+  expect(fetchImpl.mock.calls[0][1]?.headers).toMatchObject({"X-Wayline-Owner":owner});
   expect(result).toMatchObject({version: 4, empty: false});
   expect(JSON.parse(storage.getItem('whatto.userPlaces.' + owner)!)).toHaveLength(1);
 });
@@ -45,7 +47,7 @@ it('pushes local changes with the last known version', async () => {
   expect(await pushWorkspace(user, noFootprints, 4, fetchImpl, storage)).toEqual({version: 5});
   const [url, init] = fetchImpl.mock.calls[0];
   expect(url).toBe('/api/workspace');
-  expect(init).toMatchObject({method: 'PUT', credentials: 'same-origin'});
+  expect(init).toMatchObject({method: 'PUT', credentials: 'same-origin', headers: {'X-Wayline-Owner':owner}});
   const body = JSON.parse(String(init!.body));
   expect(body.baseVersion).toBe(4);
   expect(body.workspace).toMatchObject({format: 'whereto-workspace', version: 1});

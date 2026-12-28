@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useRef,useState} from "react";
 import {ArrowRight,ChevronRight,ShieldCheck,Undo2} from "lucide-react";
 import {gaps,minute,offsetLabel,readPad,readPref,setPref,isSite} from "./decisions";
 import {clock,dayOf,type Visit} from "./personalAgenda";
@@ -78,19 +78,8 @@ export function Preferences({owner}:{owner:string}){
 }
 
 export function ProviderCheck(){
- const [callbacks,show]=useState<string[]>([]);
-
- useEffect(()=>{
-  if(!isSite)return;
-  const controller=new AbortController();
-  fetch("/api/r3/providers",{signal:controller.signal,cache:"no-store"}).then(r=>r.json()).then(v=>{if(Array.isArray(v.callbacks))show(v.callbacks)}).catch(()=>{});
-  return ()=>controller.abort();
- },[]);
- if(!callbacks.length)return null;
- return <details className="journey-check">
-  <summary>Google 授权回调地址</summary>
-  {callbacks.map(url=><code key={url}>{url}</code>)}
- </details>
+ if(!isSite||!(window as Window & {waylineSetupOwner?:boolean}).waylineSetupOwner)return null;
+ return <a className="r-link" href="/api/r3/google-setup" target="_top">管理个人 Google 配置</a>
 }
 
 export function Recap({owner,city,dates,days,items,tripId}:{owner:string;city:string;dates:string;days:number;items:{id:string;title:string}[];tripId:string}){
