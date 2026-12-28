@@ -57,7 +57,20 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
     if (!account || !same(owner, 'google:' + account.id)) failure(401,'请先登录对应的 Wayline 账号');
     return account;
   }
-  async function jsonBody(req){let text='';for await(const part of req){text+=part;if(text.length>16000)failure(413,'日历请求过大');}try{return JSON.parse(text||'{}');}catch{failure(400,'日历请求无效');}}
+  async function jsonBody(req) {
+    // Node emits Buffer chunks, while a Fetch Request yields Uint8Array.
+    // Decode once so split UTF-8 characters survive either transport.
+    const chunks=[];
+    let size=0;
+    for await (const part of req) {
+      const chunk=Buffer.from(part);
+      size+=chunk.byteLength;
+      if (size>16000) failure(413,'日历请求过大');
+      chunks.push(chunk);
+    }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}'); }
+    catch { failure(400,'日历请求无效'); }
+  }
   const jsonFetch=async(url,options={})=>{
     const attempts = options.method === 'POST' ? 1 : 2;
     let response;

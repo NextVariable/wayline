@@ -166,6 +166,10 @@ console.log("Pass: gated private feed, owner check, readback, stale and duplicat
       return Response.json({sub:'fixture',email,email_verified:true});
      if(String(url).startsWith('https://www.googleapis.com/calendar/v3/users/me/calendarList?'))
       return Response.json({items:[{id:email,primary:true,accessRole:'owner'}]});
+     if(String(url).startsWith('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(email)+'/events?'))
+      return Response.json({items:[{id:'test-event',summary:'测试会议',start:{dateTime:new Date(Date.now()+3600000).toISOString()},end:{dateTime:new Date(Date.now()+5400000).toISOString()}}]});
+     if(String(url).startsWith('https://gmail.googleapis.com/gmail/v1/users/me/messages?'))
+      return Response.json({messages:[],resultSizeEstimate:0});
      throw Error('Unexpected request in isolated callback test');
     };
     const result=await finish();
@@ -175,12 +179,28 @@ console.log("Pass: gated private feed, owner check, readback, stale and duplicat
     if(matches&&success===200)assert.match(await result.text(),/calendar=connected/);
     assert.equal((await finish()).status,400);
     assert.equal(exchanges,1);
+    if(matches && success===200){
+      // Exercise Worker Request bytes and an actual first read, not just the OAuth return.
+      const select=cal+'select?owner='+owner;
+      assert.equal((await call(select,'a','POST',{calendarIds:[email]})).status,200);
+      const state=await (await call(statusPath)).json();
+      assert.deepEqual(state.selected,[email]);
+      assert.equal(state.events[0].title,'测试会议');
+      assert(state.lastSync);
+      assert.equal((await call(select,'a','POST',{calendarIds:['invalid']})).status,400);
+      assert.equal((await call(select,'a','POST',{calendarIds:['a'.repeat(16000)]})).status,413);
+      assert.equal((await (await call(statusPath)).json()).events.length,1);
+    }else if(matches){
+      const sync=await call('/api/auth/gmail/sync','a','POST',{});
+      assert.equal(sync.status,200);
+      assert((await (await call(statusPath)).json()).lastSync);
+    }
     assert.equal(await connected(),matches);
    }
   }
   for(const item of storage.values())assert(!Buffer.from(await item.arrayBuffer()).includes('fixture-refresh'));
  } finally { globalThis.fetch=originalFetch; }
- console.log('Pass: simulated Calendar and Gmail callbacks, matching identity, single-use state and persisted connection');
+ console.log('Pass: simulated Calendar and Gmail callbacks, matching identity, single-use state, first sync and persisted connection');
 }
 
 await (await import('./ai-budget.test.mjs')).default({call,env});
