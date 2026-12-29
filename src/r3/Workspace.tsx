@@ -233,7 +233,7 @@ export default function Workspace() {
       const list = combine(live[leg] ?? [], leg);
       return chosen && !list.includes(chosen) ? [...list, chosen] : list;
     }, [leg, live, chosen]);
-  const viewed = page === "compare" ? preview : chosen;
+  const viewed = page === "compare" ? preview ?? options[0] : chosen;
   const agenda = useMemo(
     () =>
       [...stops, ...extra]
@@ -333,7 +333,7 @@ export default function Workspace() {
       body.current.scrollTop = page === "chat" ? body.current.scrollHeight : 0;
   }, [page, leg, dialog]);
   useEffect(() => {
-    if (staticTour) return;
+
     const controller = new AbortController();
     let current = true;
     const t = setTimeout(() => controller.abort(), 12500);
@@ -683,7 +683,7 @@ export default function Workspace() {
           退出推演，恢复 {hm(from.end)} 出发
         </button>
       )}
-      {!staticTour && (
+      {(
         <Row
           open={() => reload((x) => x + 1)}
           icon={<RotateCcw />}
@@ -804,7 +804,7 @@ export default function Workspace() {
       <p>
         {chosen ? evidence(chosen) + "。" : "请先选择交通方式。"}
         {jam ? "额外 8 分钟为模拟。" : ""}
-        {!chosen?.shape ? "当前使用查询记录，虚线表示地点关系。" : ""}
+        {!chosen?.shape ? "当前为历史估时，未取得轨迹时只标注站点。" : ""}
         不代表此刻路况。
       </p>
       {leg === today && chosen?.mode === "driving" && (

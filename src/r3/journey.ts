@@ -2,7 +2,7 @@ import {
   TIME_AWARE_EVENTS as agenda,
   TIME_AWARE_PLACES as venues,
 } from "../lib/timeAwareCase";
-import { localExample } from "../lib/publicPreview";
+
 import { validShapes, type RouteShape } from "../lib/routeShapes";
 import observations from "./observations.json";
 
@@ -130,38 +130,10 @@ export async function queryRoute(
   mode: Mode,
   signal: AbortSignal,
 ): Promise<Option[]> {
-  const places = ends(key).map(point);
-  const next = new Date(Date.now() + 8 * 3600e3);
-  next.setUTCDate(
-    next.getUTCDate() +
-      (((events(key)[0].day ? 7 : 6) - next.getUTCDay() + 7) % 7 || 7),
-  );
-  const departure =
-    mode === "transit"
-      ? next.toISOString().slice(0, 10) +
-        "T" +
-        hm(events(key)[0].end) +
-        ":00+08:00"
-      : undefined;
-  if (staticTour) throw Error("reference");
-  const r = await fetch(
-    localExample ? "/example/" + key + "/" + mode : "/api/route",
-    localExample
-      ? { signal }
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ places, mode, departure }),
-          signal,
-        },
-  );
+  const r=await fetch("/_AMapService/route/"+key+"/"+mode,{signal});
   if (!r.ok) throw Error("offline");
-  const payload = await r.json(),
-    shapes: RouteShape[] = localExample
-      ? payload.alternatives
-      : payload.legs?.[0]?.alternatives;
-  if (localExample && (payload.id !== key || payload.mode !== mode))
-    throw Error("wrong leg");
+  const payload=await r.json(), shapes:RouteShape[]=payload.alternatives;
+  if (payload.id!==key||payload.mode!==mode)throw Error("wrong leg");
   if (
     payload.source !== "amap" ||
     payload.observedAt < Date.now() - 1800000 ||
@@ -175,7 +147,7 @@ export async function queryRoute(
     mode,
     meters: shape.distance,
     mins: Math.ceil(shape.duration / 60),
-    walk: 0,
+    walk: payload.walk?.[shape.index] ?? 0,
     observedAt: payload.observedAt,
     shape,
     via: shape.segments.flatMap((s) =>
@@ -208,5 +180,5 @@ export const evidence = (o: Option) =>
         minute: "2-digit",
         timeZone: "Asia/Shanghai",
       }) +
-      (o.mode === "transit" ? " · 同星期参考" : "")
+      (o.mode === "transit" ? " · 查询时刻参考" : "")
     : "高德 12/26 估时 · 非实时";
