@@ -4,6 +4,8 @@
 
 [产品演变时间线](../HISTORY.md) · [PRD v0.5](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/PRD.md) · [工作台定位](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/design/positioning.md) · [旧版文档目录](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/README.md)
 
+[v0.6 → v0.7 迭代档案](iteration-v0.7.md) · [v0.6 原文](https://github.com/NextVariable/wayline/blob/4f7932d1dc846412d4cf0256261d4ea3c290d4a4/docs/PRD.md) · [重构前的产品历程](https://github.com/NextVariable/wayline/blob/4f7932d1dc846412d4cf0256261d4ea3c290d4a4/docs/HISTORY.md)
+
 ## 界面版本
 
 点击提交编号查看当时的完整目录，或下载该版源码。旧版内的运行说明、产品判断和验收结论仅适用于对应时期。

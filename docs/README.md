@@ -2,13 +2,13 @@
 
 [仓库首页](../README.md) · [产品需求](PRD.md) · [开发路线](ROADMAP.md) · [历史档案](archive/README.md)
 
-[产品定位](design/positioning.md) · [产品哲学](../PRODUCT_PHILOSOPHY.md) · [演变历史](HISTORY.md)
+[产品定位](design/positioning.md) · [产品哲学](../PRODUCT_PHILOSOPHY.md) · [演变历史](HISTORY.md) · [需求迭代档案](archive/iteration-v0.7.md)
 
 ## 产品与开发
 
 | 想回答的问题 | 依据 |
 | --- | --- |
-| 用户要解决什么问题 | [PRD](PRD.md) 记录产品约定、[两日出行](PRD.md#用户旅程)和[验收场景](PRD.md#验收场景) |
+| 用户要解决什么问题 | [PRD](PRD.md) 记录产品约定、[通勤与两日出行](PRD.md#用户旅程)和[验收场景](PRD.md#验收场景) |
 | 主线能做什么 | [主线功能](../PRODUCT.md) · [产品定位](design/positioning.md) |
 | 怎么设计和评审 | [界面与交互](../DESIGN.md) · [城市图层](design/city-layers.md) |
 | 下一步先验证什么 | [开发路线](ROADMAP.md) |

@@ -1,8 +1,12 @@
 # 更新记录
 
+## 2026-12-30 · 个人出行智能体第二轮评审
+
+[PRD v0.7](docs/PRD.md) 用日常通勤和跨城拜访串起授权、跟踪、判断、通知与停止。新增 W21–W26。[迭代档案](docs/archive/iteration-v0.7.md)保留修改前的需求、历程与评审依据。仅文档变更。
+
 ## 2026-12-30 · 产品方向与需求修订
 
-[PRD v0.6](docs/PRD.md) 增加日常通勤、主动跟踪与失效恢复验收。[产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md)。保留 [v0.5](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/PRD.md) 和旧版快照。本次仅更新文档。
+[PRD v0.6](https://github.com/NextVariable/wayline/blob/4f7932d1dc846412d4cf0256261d4ea3c290d4a4/docs/PRD.md) 增加日常通勤、主动跟踪与失效恢复验收。[产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md)。保留 [v0.5](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/PRD.md) 和旧版快照。本次仅更新文档。
 
 ## 2026-12-16 · 仓库与文档
 
