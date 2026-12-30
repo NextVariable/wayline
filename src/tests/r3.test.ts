@@ -93,9 +93,8 @@ it("requests the Wayline service, validates source, geometry and freshness", asy
   const payload = {
     observedAt: Date.now(),
     source: "amap",
-    legs: [
-      {
-        alternatives: [
+    id:leg, mode:"driving",
+    alternatives: [
           {
             segments: [{ path, kind: "road" }],
             index: 0,
@@ -104,8 +103,6 @@ it("requests the Wayline service, validates source, geometry and freshness", asy
             traffic: [],
             missing: 0,
           },
-        ],
-      },
     ],
   };
   const mock = vi.fn(async () => Response.json(payload));
@@ -114,12 +111,15 @@ it("requests the Wayline service, validates source, geometry and freshness", asy
   const result = await queryRoute(leg, "driving", signal);
   expect(result[0].shape?.segments[0].path).toEqual(path);
   expect(mock).toHaveBeenCalledWith(
-    "/api/route",
-    expect.objectContaining({ method: "POST", signal }),
+    `/_AMapService/route/${leg}/driving`,
+    expect.objectContaining({ signal }),
   );
+  await expect(queryRoute(leg, "transit", signal)).rejects.toThrow("wrong leg");
+  payload.mode="transit";
   payload.observedAt = Date.now() - 1800001;
   await expect(queryRoute(leg, "transit", signal)).rejects.toThrow();
   payload.observedAt = Date.now();
+  payload.mode="driving";
   payload.source = "mock";
   await expect(queryRoute(leg, "driving", signal)).rejects.toThrow();
 });

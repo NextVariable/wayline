@@ -52,7 +52,26 @@ const PUBLIC_STYLE_RESPONSE = {
 };
 const unavailable = status => Response.json({ error: "地图暂不可用" }, { status, headers: PUBLIC_STYLE_RESPONSE });
 
+// Keep the Workers global receiver and use a string URL across compatibility dates.
+async function requestAMap(target, options) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    return await globalThis.fetch(target.href, { ...options, signal: controller.signal, redirect: "manual" });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const routeFailure = stage => Response.json({error:"route", code:stage}, {status:502,headers:PUBLIC_STYLE_RESPONSE});
+
+let nextWindow=0,used=0;
 async function reserveStyleRequest(db, cap) {
+  if(!db){
+    const now=Date.now();
+    if(now>=nextWindow){nextWindow=now+60000;used=0}
+    return ++used<=36;
+  }
   const day = new Date().toISOString().slice(0, 10);
   const row = await db.prepare(
     "INSERT INTO amap_daily (day, used) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET used = used + 1 WHERE used < ? RETURNING used",
@@ -60,12 +79,12 @@ async function reserveStyleRequest(db, cap) {
   return row !== null;
 }
 
-export async function handlePublicMap(request, env, upstreamFetch = fetch) {
+export async function handlePublicMap(request, env, upstreamFetch = requestAMap) {
   const url = new URL(request.url);
   const route=/^\/_AMapService\/route\/([a-z]+-[a-z]+)\/(driving|transit)$/.exec(url.pathname);
   if (!route && url.pathname !== CONFIG_PATH && url.pathname !== STYLE_PATH) return unavailable(404);
   if (request.method !== "GET") return unavailable(405);
-  if (url.protocol !== "https:" || url.hostname !== env.AMAP_PUBLIC_HOSTNAME) return unavailable(403);
+  if (url.protocol !== "https:" || url.hostname !== (env.AMAP_PUBLIC_HOSTNAME || 'francis-site.pages.dev')) return unavailable(403);
   const origin = request.headers.get("Origin");
   const referrer = request.headers.get("Referer");
   if (origin && origin !== url.origin) return unavailable(403);
@@ -75,11 +94,11 @@ export async function handlePublicMap(request, env, upstreamFetch = fetch) {
 
   const key = env.AMAP_JS_KEY;
   const secret = env.AMAP_JS_SECURITY_CODE;
-  const cap = Number(env.AMAP_STYLE_DAILY_LIMIT);
+  const cap = Number(env.AMAP_STYLE_DAILY_LIMIT||2000);
   if (!BROWSER_KEY.test(key ?? "") || !BROWSER_KEY.test(secret ?? "") ||
-      !env.AMAP_QUOTA || !Number.isSafeInteger(cap) || cap < 1 || cap > 10000) return unavailable(503);
-  const style=env.VITE_AMAP_DAY_STYLE;
-  if (!BROWSER_KEY.test(style??"")) return unavailable(503);
+      !Number.isSafeInteger(cap) || cap < 1 || cap > 10000) return unavailable(503);
+  const style=env.VITE_AMAP_DAY_STYLE||"normal";
+  if (style!=="normal" && (!BROWSER_KEY.test(style)||[key,secret,env.AMAP_WEB_SERVICE_KEY].includes(style))) return unavailable(503);
   if (route) {
     const [,id,mode]=route;
     if(url.search||!legs.includes(id))return unavailable(400);
@@ -89,24 +108,28 @@ export async function handlePublicMap(request, env, upstreamFetch = fetch) {
     const cache=globalThis.caches?.default;
     const found=await cache?.match(keyUrl);
     if(found)return found;
+    let stage='quota';
     try {
       if(!await reserveStyleRequest(env.AMAP_QUOTA,cap)) return unavailable(429);
       const transit=mode==="transit";
       const target=new URL("https://restapi.amap.com/v3/direction/"+(transit?"transit/integrated":"driving"));
       target.search=new URLSearchParams({key:env.AMAP_WEB_SERVICE_KEY,origin:a.slice(0,2).join(","),destination:b.slice(0,2).join(","),extensions:"all",...(transit?{city:a[2],cityd:b[2]}:{})});
-      const res=await upstreamFetch(target,{signal:AbortSignal.timeout(8000),redirect:"error"});
-      if(!res.ok)return unavailable(502);
+      stage="transport";
+      const res=await upstreamFetch(target,{headers:{Accept:"application/json"},redirect:"manual"});
+      if(!res.ok)return routeFailure("upstream_"+res.status);
+      stage="decode";
       const data=await res.json();
       const paths=transit?data.route?.transits:data.route?.paths;
-      if(data.status!=="1"||!Array.isArray(paths))return unavailable(502);
+      if(data.status!=="1"||!Array.isArray(paths))return Response.json({error:"route",code:/^\d{5}$/.test(data.infocode)?data.infocode:"unavailable"},{status:502,headers:PUBLIC_STYLE_RESPONSE});
+      stage="geometry";
       const alternatives=routeShapes(paths,mode);
-      if(!alternatives.length)return unavailable(502);
+      if(!alternatives.length)return routeFailure("empty");
       const body=JSON.stringify({id,mode,source:"amap",observedAt:Date.now(),alternatives,walk:paths.slice(0,3).map(p=>Number(p.walking_distance)||0)});
       if([secret,env.AMAP_WEB_SERVICE_KEY].some(s=>body.includes(s)))return unavailable(502);
-      const result=new Response(body,{headers:{...PUBLIC_STYLE_RESPONSE,"Cache-Control":"public, max-age=300"}});
-      if(cache)await cache.put(keyUrl,result.clone()).catch(()=>{});
+      const result=new Response(body,{headers:{...PUBLIC_STYLE_RESPONSE,"Cache-Control":"public, max-age=600"}});
+      try { await cache?.put(keyUrl,result.clone()); } catch { /* A failed cache write must not lose the route. */ }
       return result;
-    }catch{return unavailable(502)}
+    }catch{return routeFailure(stage)}
   }
   if (url.pathname === CONFIG_PATH) {
     if (url.search) return unavailable(400);
@@ -135,12 +158,12 @@ export async function handlePublicMap(request, env, upstreamFetch = fetch) {
       method: "GET",
       headers: { Accept: "application/json", Referer: url.origin + "/" },
       redirect: "error",
-      signal: AbortSignal.timeout(7000),
+
     });
     if (!upstream.ok) return unavailable(502);
     const data = await upstream.json();
     const body = JSON.stringify(data).replace(/[\u2028\u2029]/g, ch => ch === "\u2028" ? "\\u2028" : "\\u2029");
-    if (body.toLowerCase().includes(secret.toLowerCase())) return unavailable(502);
+    if ([secret,env.AMAP_WEB_SERVICE_KEY].some(k=>k&&body.toLowerCase().includes(k.toLowerCase()))) return unavailable(502);
     return new Response(callback ? `/**/ ${callback}(${body});` : body, {
       headers: { ...PUBLIC_STYLE_RESPONSE, ...(callback && { "Content-Type": "text/javascript; charset=utf-8" }) },
     });
@@ -149,9 +172,55 @@ export async function handlePublicMap(request, env, upstreamFetch = fetch) {
   }
 }
 
+const aiPath = '/api/wayline/ask';
+const aiReply = (body,status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'}});
+const SAMPLE = '12月5日 06:30西浦出发，07:36苏州园区站→08:06上海站，08:50–11:50港大经管学院比赛，12:00–12:30午餐，13:15–16:15西岸展览，17:20–18:20张江参访，18:40–19:40聚餐，20:45入住虹桥中心酒店。6日08:30–08:45退房，10:00–15:35长江商学院课程，16:36上海虹桥站→17:00苏州园区站，18:00到西浦。';
+const routeNames = {campus:'西浦',sip:'苏州园区站',station:'上海站',hku:'港大经管学院',west:'西岸会展中心',zhangjiang:'张江科学之门',hotel:'虹桥中心酒店',ckgsb:'长江商学院',hongqiao:'上海虹桥站'};
+const reserveSQL = 'INSERT INTO wayline_ai_day (day, used) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<40 RETURNING used';
+async function handleAsk(req,env){
+  const url=new URL(req.url);
+  const fail=(code,status)=>aiReply({code},status);
+  if(url.origin!=='https://francis-site.pages.dev'||req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')!=='same-origin')return fail('origin',403);
+  if(req.method!=='POST'||url.search||!/^application\/json\b/i.test(req.headers.get('Content-Type')||''))return fail('request',400);
+  const size=Number(req.headers.get('Content-Length'));
+  if(!size||size>1800)return fail('size',413);
+  const data=await req.json().catch(()=>null);
+  if(!data||typeof data.q!=='string'||!data.q.trim()||data.q.length>180||!legs.includes(data.leg))return fail('question',400);
+  const {q,leg,drive,metro,reserve,mode,jam,live}=data;
+  if(![drive,metro,reserve,jam].every(v=>Number.isInteger(v)&&v>=0&&v<=720)||!['driving','transit'].includes(mode))return fail('context',400);
+  if(!env.DEEPSEEK_API_KEY||!env.WAYLINE_USAGE)return fail('offline',503);
+  // Minutes after midnight for the selected, fixed sample leg. Buffer affects the target only.
+  const [start,end]={'campus-sip':[390,456],'station-hku':[486,530],'hku-west':[750,795],'west-zhangjiang':[975,1040],'zhangjiang-hotel':[1180,1245],'hotel-ckgsb':[525,600],'ckgsb-hongqiao':[935,996],'sip-campus':[1020,1080]}[leg];
+  const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  const timing=(n)=>n?{预计到达:clock(start+n),距开始分钟:end-start-n,扣除预留后余量分钟:end-start-n-reserve}:null;
+  const schedule={计划出发:clock(start),下场开始:clock(end),目标抵达:clock(end-reserve),打车:drive?timing(drive+jam):null,公交:timing(metro)};
+  const day=new Date(Date.now()+28800000).toISOString().slice(0,10);
+  try{
+    const db=env.WAYLINE_USAGE;
+    await db.prepare('CREATE TABLE IF NOT EXISTS wayline_ai_day (day TEXT PRIMARY KEY, used INTEGER NOT NULL)').run();
+    if(!await db.prepare(reserveSQL).bind(day).first())return fail('daily_limit',429);
+  }catch{return fail('counter',503)}
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),22000);
+  try{
+    const result=await globalThis.fetch('https://api.deepseek.com/chat/completions',{
+      method:'POST',redirect:'manual',signal:ctrl.signal,
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.DEEPSEEK_API_KEY},
+      body:JSON.stringify({model:'deepseek-flash',max_tokens:400,temperature:0.1,thinking:{type:'disabled'},messages:[
+        {role:'system',content:'你是 Wayline 出行助手，只回答苏沪示例行程的出行问题。用中文简短给结论、时间依据和备选，120字内。时间为示例，不编造实时路况、票务、地点或操作。以系统计算的到达和余量为准，提前量已扣除，禁止自行加减。只给行动建议，不重复具体时刻和分钟数。0分钟表示无数据。不要索取个人资料。行程：'+SAMPLE},
+        {role:'user',content:JSON.stringify({系统计算:schedule,当前路段:leg.split('-').map(k=>routeNames[k]),出行:mode==='driving'?'打车':'公交',打车分钟:drive,公交分钟:metro,模拟堵车额外分钟:jam,提前到达分钟:reserve,来源:live===true?'高德查询':'参考估时',问题:q})}
+      ]})
+    });
+    if(!result.ok)return fail('provider_'+result.status,502);
+    const answer=(await result.json()).choices?.[0]?.message?.content?.trim();
+    if(!answer||answer.includes(env.DEEPSEEK_API_KEY))return fail('empty',502);
+    return aiReply({answer:answer.slice(0,1200),source:'DeepSeek'});
+  }catch{return fail('transport',502)}finally{clearTimeout(timer)}
+}
+
 export default {
   fetch(request, env) {
     const pathname = new URL(request.url).pathname;
+    if(pathname===aiPath)return handleAsk(request,env);
     return pathname.startsWith("/_AMapService/") ? handlePublicMap(request, env) : env.ASSETS.fetch(request);
   },
 };

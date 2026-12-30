@@ -69,6 +69,8 @@ export function train() {
   ready = true;
 }
 export function classify(q: string): Intent | "unknown" {
+  // A materials checklist asks for advice, not time to get ready.
+  if (/(准备|带|携带|备好|需要).{0,12}(材料|资料|证件|物品|名片|文件)/.test(q) && !/几点|多久|分钟|小时|起床|出发/.test(q)) return "unknown";
   train();
   const cleaned = q.replace(/[？。\s？！?!，]/g, "");
   if (
@@ -173,14 +175,12 @@ export function analyze(c: Input) {
       tone: "warn",
     };
   return {
-    headline: "按时结束，另有 " + f.slack + " 分钟余量",
+    headline: f.slack===0?"正好满足预留时间":"留出 "+c.reserve+" 分钟后，仍有 "+f.slack+" 分钟余量",
     detail:
       hm(c.start) +
-      " 走，预计 " +
+      " 出发，预计 " +
       hm(f.eta) +
-      " 到，已另留 " +
-      c.reserve +
-      " 分钟。",
+      " 抵达。",
     tone: "green",
   };
 }

@@ -35,7 +35,7 @@ import {
   night,
   offset,
   train,
-  deviceIntent,
+
   classify,
   type Input,
 } from "./assistant";
@@ -82,7 +82,7 @@ type View =
   | "stop";
 const today: Leg = "west-zhangjiang";
 type Choices = Partial<Record<Leg, Option>>;
-type Note = { q: string; a: string };
+type Note = { q: string; a: string; source?:string };
 function Step({
   label,
   value,
@@ -90,7 +90,7 @@ function Step({
   min,
   max,
   step = 5,
-  unit = "分",
+  unit = "分钟",
 }: {
   label: string;
   value: number;
@@ -149,12 +149,14 @@ function Clock({
   title,
   caption,
   warn,
+  ride,
 }: {
   left: number;
   right: number;
   title: string;
   caption: string;
   warn?: boolean;
+  ride?: ReactNode;
 }) {
   return (
     <div className="r-clock" key={left + "-" + right}>
@@ -162,7 +164,7 @@ function Clock({
         <b className={warn ? "amber" : "blue"}>{hm(left)}</b>
         <small>{title}</small>
       </div>
-      <ArrowRight />
+      {ride || <ArrowRight />}
       <div>
         <b>{hm(right)}</b>
         <small>{caption}</small>
@@ -233,7 +235,7 @@ export default function Workspace() {
       const list = combine(live[leg] ?? [], leg);
       return chosen && !list.includes(chosen) ? [...list, chosen] : list;
     }, [leg, live, chosen]);
-  const viewed = page === "compare" ? preview ?? options[0] : chosen;
+  const viewed = page === "compare" ? preview ?? options[0] : chosen ?? live[leg]?.[0];
   const agenda = useMemo(
     () =>
       [...stops, ...extra]
@@ -277,11 +279,11 @@ export default function Workspace() {
   const tip = (l: Leg) => {
     const o = combine(live[l] ?? [], l);
     return (
-      "打车 " +
+      "打车约 " +
       o[0].mins +
-      " 分 · 公交 " +
+      " 分钟 · 公交约 " +
       o.find((t) => t.mode === "transit")?.mins +
-      " 分"
+      " 分钟"
     );
   };
   const go = (v: View) => {
@@ -356,15 +358,13 @@ export default function Workspace() {
       );
       if (rows.length) {
         setLive((v) => ({ ...v, [leg]: rows }));
-        if (leg === today) {
-          const drive = rows.find((o) => o.mode === "driving");
-          if (drive) {
-            setAll((a) =>
-              a[leg] === initialOption ? { ...a, [leg]: drive } : a,
-            );
-            setPreview((prev) => (prev === initialOption ? drive : prev));
-          }
-        }
+        // Preserve the selected mode as the real route replaces its estimate.
+        const match = (previous?: Option) => previous
+          ? rows.find(o=>o.mode===previous.mode && o.shape?.index===(previous.shape?.index??0))
+            ?? rows.find(o=>o.mode===previous.mode) ?? previous
+          : undefined;
+        setAll(a=>({...a,[leg]:match(a[leg])}));
+        setPreview(match);
       }
     });
     return () => {
@@ -394,20 +394,34 @@ export default function Workspace() {
     const intent = classify(text),
       a = answer(text, context, intent),
       delta = offset(text, context.start);
-    const turn = { q: text, a };
-    append((old) => [...old.slice(-11), turn]);
-    if (intent === "unknown" && a.startsWith("我只了解")) {
-      const timer = setTimeout(() => ctrl.abort(), 5000);
-      void deviceIntent(text, ctrl.signal).then((label) => {
-        clearTimeout(timer);
-        if (label && !ctrl.signal.aborted)
-          append((old) =>
-            old.map((t) =>
-              t === turn ? { q: text, a: answer(text, context, label) } : t,
-            ),
-          );
-      });
+    // Keep computed arrival times and exact itinerary answers authoritative.
+    if (a.startsWith("若 ") || (!a.startsWith("我只了解") && (
+      ["leave","later","compare","schedule","night","risk","ticket","why"].includes(intent)
+      || /换乘|几号线|时间冲突|撞车|重叠/.test(text)
+    ) && !/给我建议|怎么安排更从容|给我一个备选计划/.test(text))) {
+      append(old=>[...old.slice(-11),{q:text,a,source:"Wayline · 行程计算"}]);
+      write("");
+      go("chat");
+      if (a.startsWith("若 ") && delta !== null) adjust(delta);
+      return;
     }
+    const turn: Note = { q:text, a:"正在分析这段行程…", source:"DeepSeek" };
+    append(old=>[...old.slice(-11),turn]);
+    const settle=(source:string,value=a)=>append(old=>old.map(t=>t===turn?{q:text,a:value,source}:t));
+    const cancel=()=>settle("本地估算");
+    ctrl.signal.addEventListener("abort",cancel,{once:true});
+    const timer=setTimeout(()=>ctrl.abort(),25000);
+    const duration=(mode:"driving"|"transit")=>options.find(o=>o.mode===mode)?.mins??0;
+    void fetch("/api/wayline/ask",{
+      method:"POST",headers:{"Content-Type":"application/json"},signal:ctrl.signal,
+      body:JSON.stringify({q:text,leg,drive:duration("driving"),metro:duration("transit"),reserve,mode:chosen?.mode??"driving",jam,live:state==="已更新"})
+    }).then(async r=>{
+      const data=await r.json();
+      if(ctrl.signal.aborted)return;
+      if(r.ok&&data.source==="DeepSeek"&&data.answer)settle("DeepSeek · 示例行程",data.answer);
+      else settle(data.code==="daily_limit"?"今日额度已用完 · 本地估算":"云端暂不可用 · 本地估算");
+    }).catch(()=>{if(!ctrl.signal.aborted)settle("云端暂不可用 · 本地估算")})
+      .finally(()=>{clearTimeout(timer);ctrl.signal.removeEventListener("abort",cancel)});
     write("");
     go("chat");
     if (a.startsWith("若 ") && delta !== null) adjust(delta);
@@ -453,28 +467,20 @@ export default function Workspace() {
       </button>
     </div>
   );
-  const refs = (
-    <>
-      <button className="r-label" onClick={() => go("why")}>
-        依据与时间 <Info />
-      </button>
-      <p className="r-meta">
-        <Radio />
-        {chosen ? evidence(chosen) : "高德查询记录"}
-        {state ? " · " + state : ""}
-      </p>
-      <p className="r-meta">
-        <MapPin />按{point(from.place).label}估算 · 示例行程
-      </p>
-    </>
-  );
+  const summary = (o: Option) => {
+    if(o.mode==="driving")return (o.meters/1000).toFixed(1)+" 公里";
+    const services=o.shape?.segments.flatMap(part=>part.line?[part.line]:[]) ?? [];
+    const lines=(services.length?services:o.via.filter(v=>/号线|路$|快线/.test(v)).map(v=>v.split(" · ").at(-1)!))
+      .map(line=>line.replace(/[（(].*$/,"").replace(/^地铁/,""));
+    return <span className="r-lines">{lines.length>0 && <span>{lines.join(" → ")}</span>}{!!o.walk && <span>步行 {o.walk} 米</span>}{!lines.length&&!o.walk&&"查看乘车详情"}</span>;
+  };
   const main = (
     <>
       <div className="r-kicker">
         <button onClick={() => go("agenda")}>
           <CalendarDays />
-          {leg === today ? "今天" : to.day ? "明天" : "行程"} /{" "}
-          {point(to.place).city}
+          示例行程 ·{" "}
+          {point(to.place).city}{leg===today?" · 16:05":""}
         </button>
         <button onClick={() => go("agenda")}>
           12月{to.day ? "6日 周日" : "5日 周六"} <ChevronDown />
@@ -502,6 +508,7 @@ export default function Workspace() {
             right={to.start - reserve}
             title={plan.slack < 0 ? "需提前离场" : "最晚出发"}
             caption="目标抵达"
+            ride={<span className="r-ride">{chosen.mode==="driving"?<CarFront/>:<TrainFront/>}{chosen.mode==="driving"?"打车":"公交"} {travel} 分钟</span>}
             warn={plan.slack < 0}
           />
         </button>
@@ -520,35 +527,18 @@ export default function Workspace() {
         className={"r-tip " + advice.tone}
         onClick={() => go(chosen ? "why" : "compare")}
       >
-        <Sparkles />
+        {advice.tone==="green"?<Check/>:chosen?<TriangleAlert/>:<Info/>}
         <span>
           <b>{advice.headline}</b>
           <small>{advice.detail}</small>
         </span>
         <ChevronRight />
       </button>
-      {next ? (
-        <button className="r-next" onClick={() => pick(next)}>
-          <span>
-            下一程到
-            {point(events(next)[1].place).label.replace("虹桥中心酒店", "酒店")}
-          </span>
-          <b>
-            {all[next]
-              ? modeLabel(all[next]!) + " " + all[next]!.mins + " 分"
-              : tip(next)}
-          </b>
-        </button>
-      ) : (
-        <Row open={() => go("trip")} icon={<CalendarCheck />}>
-          苏州 ⇄ 上海 · 两日行程
-        </Row>
-      )}
-      <div className="r-fine">
-        {chosen ? evidence(chosen) : "高德查询记录"} ·{" "}
-        {leg === today ? "示例时间 16:05" : "计划时间"}
-        {jam ? " · 模拟拥堵" : ""}
-      </div>
+      <button className="r-provenance" onClick={()=>go(chosen?"why":"compare")}>
+        <span>{chosen?evidence(chosen):"选择交通方式"}{state&&state!=="已更新"?" · "+state:""}{jam?" · 模拟拥堵":""}</span>
+        <Info/>
+      </button>
+      <div className="r-decisions">
       <button
         className="primary"
         onClick={() => {
@@ -559,17 +549,35 @@ export default function Workspace() {
           }
         }}
       >
-        {chosen ? "如果晚走 15 分钟呢？" : "比较交通方式"}
-        <Sparkles />
+        {chosen ? "晚走 15 分钟会怎样？" : "比较交通方式"}
+        <Clock3 />
       </button>
       <button
         className="r-link"
         onClick={() => (leg === today ? go("agenda") : pick(today))}
       >
-        {leg === today ? "查看全天安排" : "回到当前一程"}
+        {leg === today ? "全天安排" : "回到当前一程"}
       </button>
+      </div>
+      {next ? (
+        <button className="r-next" onClick={() => pick(next)}>
+          <span>
+            下一程 ·{' '}
+            {point(events(next)[1].place).label.replace("虹桥中心酒店", "酒店")}
+          </span>
+          <b>
+            {all[next]
+              ? modeLabel(all[next]!) + " " + all[next]!.mins + " 分钟"
+              : tip(next)}
+          </b><ChevronRight/>
+        </button>
+      ) : (
+        <Row open={() => go("trip")} icon={<CalendarCheck />}>
+          苏州 ⇄ 上海 · 两日行程
+        </Row>
+      )}
       <section className="r-ref">
-        {refs}
+
         {leg === today && chosen?.mode === "driving" && (
           <Row
             icon={<Clock3 />}
@@ -582,9 +590,7 @@ export default function Workspace() {
         <Row icon={<Sunrise />} open={() => go("night")}>
           明早几点出发？
         </Row>
-        <Row icon={<CalendarDays />} open={() => go("agenda")}>
-          全部安排
-        </Row>
+
         <Row icon={<History />} open={() => go("profile")}>
           偏好与回顾
         </Row>
@@ -630,27 +636,17 @@ export default function Workspace() {
             {o.mode === "driving" ? <CarFront /> : <TrainFront />}
             <span>
               <b>
-                {modeLabel(o)} · {o.mins} 分
-                {f.eta > compareStart + o.mins ? " + 8 分模拟" : ""}
+                {modeLabel(o)} · {o.mins} 分钟
+                {f.eta > compareStart + o.mins ? " + 8 分钟模拟" : ""}
               </b>
               <small>
-                {o.mode === "driving"
-                  ? [
-                      (o.meters / 1000).toFixed(1) + " 公里",
-                      o.via.slice(0, 3).join(" / "),
-                    ].join(" · ")
-                  : [
-                      o.walk ? "步行 " + o.walk + " 米" : "",
-                      o.via.map((v) => v.split(" · ").at(-1)).join(" / "),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                {summary(o)}
               </small>
             </span>
             <span>
               <b>{hm(f.eta)} 到</b>
               <small className={f.slack < 0 ? "amber" : "green"}>
-                {verdict(f.margin)}
+                {f.margin>=0&&f.slack<0?"少留 "+-f.slack+" 分钟":verdict(f.margin)}
               </small>
             </span>
           </button>
@@ -658,12 +654,14 @@ export default function Workspace() {
       })}
       {preview && (
         <>
-          <h3>{modeLabel(preview)} · 途经</h3>
+          <details key={leg+preview.mode+preview.mins} className="r-directions">
+          <summary>{preview.mode==="driving"?"逐段导航":"步行与换乘详情"}</summary>
           <p className="r-path">
             {preview.via.join(preview.mode === "driving" ? " → " : "\n") ||
               "详见高德地图"}
           </p>
-          <p>{evidence(preview)}</p>
+          </details>
+          <p className="r-updated">{evidence(preview)}</p>
         </>
       )}
       {preview?.stages?.map((s, i) =>
@@ -741,8 +739,8 @@ export default function Workspace() {
         min={0}
         max={90}
       />
-      <button className="r-tip green" onClick={() => go("agenda")}>
-        <Check />
+      <button className={"r-tip "+(plan.slack<0?"warn":"green")} onClick={() => go("agenda")}>
+        {plan.slack<0?<TriangleAlert/>:<Check/>}
         <span>
           <b>{plan.margin >= 0 ? "后续行程无需顺延" : "先确认能否晚到"}</b>
           <small>
@@ -805,7 +803,7 @@ export default function Workspace() {
         {chosen ? evidence(chosen) + "。" : "请先选择交通方式。"}
         {jam ? "额外 8 分钟为模拟。" : ""}
         {!chosen?.shape ? "当前为历史估时，未取得轨迹时只标注站点。" : ""}
-        不代表此刻路况。
+        估时以{point(from.place).label}为起点，实际用时随路况变化。
       </p>
       {leg === today && chosen?.mode === "driving" && (
         <Row open={() => setSim(!sim)} value={sim ? "关闭" : "开启"}>
@@ -825,12 +823,13 @@ export default function Workspace() {
       {heading(
         "返回地图",
         page === "trip" ? "苏州 ⇄ 上海" : "全天安排",
-        "12 月 5 日 — 6 日 · 两天一晚",
+        "12月5日至6日 · 两天一晚",
       )}
       <div className="r-tabs">
-        {["5 日 周六", "6 日 周日"].map((s, i) => (
+        {["12月5日 周六", "12月6日 周日"].map((s, i) => (
           <button
             key={i}
+            aria-pressed={day === i}
             className={day === i ? "active" : ""}
             onClick={() => {
               setDay(i);
@@ -864,7 +863,7 @@ export default function Workspace() {
                   }}
                 >
                   {all[link]
-                    ? modeLabel(all[link]!) + " " + all[link]!.mins + " 分"
+                    ? modeLabel(all[link]!) + " " + all[link]!.mins + " 分钟"
                     : tip(link)}
                   <ChevronRight />
                 </button>
@@ -902,29 +901,30 @@ export default function Workspace() {
         point(from.place).label +
           " → " +
           point(to.place).label +
-          " · 本机分析 · 示例行程",
+          " · 示例行程",
       )}
       <button className={"r-tip " + advice.tone} onClick={() => go("why")}>
-        <Sparkles />
+        {advice.tone==="green"?<Check/>:chosen?<TriangleAlert/>:<Info/>}
         <span>
           <b>{advice.headline}</b>
           <small>{advice.detail}</small>
         </span>
       </button>
+      <p style={{fontSize:12,color:"var(--muted)"}}>时间由 Wayline 计算，出行建议由 DeepSeek 提供。请勿输入个人信息。</p>
       {dialog.map((d, i) => (
         <div className="r-talk" key={i}>
           <b>{d.q}</b>
-          <p>{d.a}</p>
+          <p>{d.a}</p><small role="status">{d.source}</small>
         </div>
       ))}
       <div className="r-suggest">
         {(dialog.length
-          ? ["换地铁呢？", "为什么？", "明天有什么安排？"]
+          ? ["换地铁呢？", "怎么安排更从容？", "明天有什么安排？"]
           : [
               "晚走 20 分钟呢？",
               "今天哪段时间最紧？",
               "明早几点起床？",
-              "中午有空吃饭吗？",
+              "怎么安排更从容？",
             ]
         ).map((t) => (
           <button key={t} onClick={() => ask(t)}>
@@ -1317,7 +1317,7 @@ export default function Workspace() {
           <i />
         </button>
         <div className="r-body" ref={body}>
-          <div className="r-in" key={page + leg}>
+          <div className="r-in" data-view={page} key={page + leg}>
             {views[page]}
           </div>
         </div>
@@ -1412,4 +1412,3 @@ export default function Workspace() {
   );
 }
 type ChoicesList = Partial<Record<Leg, Option[]>>;
-const initialOption = combine([], today)[0];

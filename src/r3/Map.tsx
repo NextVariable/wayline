@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
+import {TravelMap as StandardMap} from "./ReferenceMap";
 import AMapLoader from "@amap/amap-jsapi-loader";
 
 import {
@@ -27,7 +28,13 @@ const sh: Key[] = ["station", "hku", "west", "zhangjiang", "hotel"];
 const tomorrow: Key[] = ["hotel", "ckgsb", "hongqiao"];
 const su: Key[] = ["campus", "sip"];
 const regional: Key[] = ["sip", "station", "hotel", "hongqiao"];
-export function TravelMap({
+export function TravelMap(props: Parameters<typeof StandardMap>[0]){
+  const [standard,setStandard]=useState(false);
+  const fallback=useCallback(()=>setStandard(true),[]);
+  return standard?<StandardMap {...props}/>:<NativeMap {...props} fallback={fallback}/>;
+}
+function NativeMap({
+  fallback,
   leg,
   choice,
   focus,
@@ -39,6 +46,7 @@ export function TravelMap({
   all,
 
 }: {
+  fallback:()=>void;
   leg: Leg;
   choice?: Option;
   focus: boolean;
@@ -69,7 +77,7 @@ export function TravelMap({
       if(stale)return;
       clearTimeout(timer);
       setStatus("地图暂不可用 · 点击重试");
-      ready("unavailable");
+      fallback();
       stale=true;
       setNative(undefined);
       m?.destroy();m=undefined;map.current=null;
@@ -82,7 +90,7 @@ export function TravelMap({
       if(!res.ok)throw Error();
       const {key,style}=await res.json();
       if(stale)return;
-      if(![key,style].every(v=>/^[a-f0-9]{32}$/i.test(v)))throw Error();
+      if(!/^[a-f0-9]{32}$/i.test(key)||!(style==="normal"||/^[a-f0-9]{32}$/i.test(style)))throw Error();
       const gl=document.createElement("canvas").getContext("webgl");
       if(!gl)throw Error();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -91,7 +99,7 @@ export function TravelMap({
       if(stale)return;
       const day="amap://styles/"+style;
       setStyle(day);
-      m=new sdk.Map(element.current!,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:dark?"amap://styles/dark":day,resizeEnable:true,showIndoorMap:false});
+      m=new sdk.Map(element.current!,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:day,resizeEnable:true,showIndoorMap:false});
       map.current=m;
       m.on("complete",()=>{
         if(stale)return;
@@ -101,7 +109,7 @@ export function TravelMap({
     }
     start().catch(fail);
     return ()=>{stale=true;clearTimeout(timer);pin.current=null;m?.destroy();map.current=null;};
-  },[tiles]);
+  },[tiles,fallback]);
   useEffect(()=>{
     if(native)native.m.setMapStyle(dark?"amap://styles/dark":style);
   },[native,dark,style]);
@@ -118,7 +126,10 @@ export function TravelMap({
     for(const id of keys){
       const p=point(id),active=id===from||id===to;
       const label=document.createElement("button");
-      label.className="wl-poi"+(active?" active":"");
+      label.className="wl-poi"+(active?" active":"")+(id===from?" origin":"") + " poi-"+id;
+      label.setAttribute("aria-label",p.label);
+      label.title=p.label;
+      label.dataset.order=String(keys.indexOf(id)+1);
       label.textContent=p.label;
       label.type="button";
       label.onclick=e=>{e.stopPropagation();pick.current(id)};
@@ -126,7 +137,14 @@ export function TravelMap({
       overlays.push(marker);
     }
     m.add(overlays);
-    const fit=()=>m.setFitView(overlays,true,[100,82,matchMedia("(max-width:760px)").matches?155:80,82],15);
+    const fit=()=>{
+      const {clientWidth:w,clientHeight:h}=element.current!;
+      if(!w||!h)return;
+      const tight=w<620||h<420;
+      element.current!.classList.toggle("compact-pois",tight);
+      const top=Math.min(100,Math.round(h*.26)),bottom=Math.min(tight?72:90,Math.round(h*.22));
+      m.setFitView(overlays,true,[top,tight?58:88,bottom,tight?58:88],15);
+    };
     const observer=new ResizeObserver(fit);
     observer.observe(element.current!);
     fit();
@@ -191,7 +209,7 @@ export function TravelMap({
         {status ? (
           <button onClick={() => retry((v) => v + 1)}>{status}</button>
         ) : (
-          <span>高德地图 · 示例行程</span>
+          <span>高德地图 · {dark?"夜间":style.endsWith("/normal")?"标准底图":"专属日间样式"}</span>
         )}
         <span>
           {region ? "车站与住宿" : choice?.shape ? choice.shape.missing ? "轨迹不完整" : "高德路线" : "仅显示站点"} 
