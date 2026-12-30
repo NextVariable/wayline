@@ -10,6 +10,7 @@ import { calendarAlarm, leaveBy, signal } from "../lib/mobilityV7";
 import "./mobilityBrief.css";
 
 type Props={stops:TodayStop[]; segments:TodaySegment[]; saved:Place[]; now:number; current:boolean; owner:string; demo:boolean};
+const dayOf=(n:number)=>Math.floor((n+8*3600000)/86400000);
 const time=(n:number)=>legClock(new Date(n).toISOString());
 const modes:TravelMode[]=["transit","walking","driving","selfDrive"];
 
@@ -29,6 +30,7 @@ function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodaySt
   const [mode,changeMode]=useState<TravelMode>("transit");
   const [route,setRoute]=useState<{key:string;result:LegResult|null}>();
   const [retry,refresh]=useState(0);
+  const [access,setAccess]=useState<number>();
   const [prep,setPrep]=useState(0);
   const [early,setEarly]=useState(0);
   const [delay,setDelay]=useState(15);
@@ -38,7 +40,7 @@ function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodaySt
   const [notice,setNotice]=useState("");
   const seen=useRef(new Set<string>());
   const start=Date.parse(stop.event.start);
-  const day=(n:number)=>Math.floor((n+8*3600000)/86400000);
+  const day=dayOf;
   const clock=(n:number)=>(day(n)<day(start)?"前日 ":day(n)>day(start)?"次日 ":"")+time(n);
   const origin=saved.find(p=>p.id===originId);
   const manual=!!origin&&!s;
@@ -77,10 +79,10 @@ function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodaySt
   const assessedPair=manual&&pair&&evidence?.observedAt?
     {...pair,departure:new Date(evidence.observedAt).toISOString()}:pair;
   const assessment=assessedPair?assessLeg({pair:assessedPair,route:evidence,mode:s?.mode??mode,now,
-    bufferOverride:buffer??s?.bufferOverride,accessOverride:s?.accessOverride}):undefined;
+    bufferOverride:buffer??s?.bufferOverride,accessOverride:s?.accessOverride??access}):undefined;
   const plan=assessment?.latestDeparture&&assessment.doorToDoorMinutes!==null&&!stale?
     leaveBy({start,now,available,travel:assessment.doorToDoorMinutes,early,preparation:prep,buffer:assessment.bufferMinutes,delay}):null;
-  const canWatch=!!plan&&!demo&&evidence?.source==="amap"&&!assessment?.reference&&!pair?.sameSpot;
+  const canWatch=dayOf(start)===dayOf(now)&&!!plan&&!demo&&evidence?.source==="amap"&&!assessment?.reference&&!pair?.sameSpot;
   const [visible,setVisible]=useState(()=>typeof document==="undefined"||!document.hidden);
   useEffect(()=>{
     const sync=()=>setVisible(!document.hidden);
@@ -125,11 +127,11 @@ function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodaySt
     <header><strong>{day(start)>day(now)?"未来安排 · ":"下一程 · "}{clock(start)} · {stop.place.name}</strong><small>{count} 个待到地点</small></header>
     {status?<div>{status} · 已停止出发提醒 <button onClick={pause}>撤销</button></div>:<>
     {!s&&!demo&&<label>从哪里出发
-      <select value={originId} onChange={e=>{pause();originChange(e.target.value);setBuffer(undefined);}}>
+      <select value={originId} onChange={e=>{pause();originChange(e.target.value);setAccess(undefined);setBuffer(undefined);}}>
         <option value="">{saved.length?"选择收藏地点":"请先收藏起点"}</option>
         {saved.filter(p=>!samePlace(p,stop.place)&&!outsideMainlandStop({...stop.event,place:p})).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
       </select></label>}
-    {manual&&<label>方式<select value={mode} onChange={e=>{pause();changeMode(e.target.value as TravelMode);}}>
+    {manual&&<label>方式<select value={mode} onChange={e=>{pause();changeMode(e.target.value as TravelMode);setAccess(undefined);}}>
       {modes.map(m=><option key={m} value={m}>{modeName(m)}</option>)}</select></label>}
     {stale?<p>日程需要重新核对，暂停出发建议。</p>:pair?.sameSpot?<p>同一地点，无需转场。</p>:plan&&assessment?<>
       <p>{pair?.from.place.name} · {modeName(assessment.mode)}约 {assessment.doorToDoorMinutes} 分钟
@@ -144,6 +146,7 @@ function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodaySt
         <small>依据计划起点，未使用实时位置。{evidence?.observedAt?"路线采集于 "+clock(evidence.observedAt):""}。推演不含班次变化。</small>
       </details>
     </>:<p>{!pair?"确认起点后计算门到门时间":enabled&&route?.key!==request?"正在查询路线…":assessment?.advice}</p>}
+    {assessment?.accessEstimated&&!stale&&<button onClick={()=>setAccess(assessment.accessMinutes)}>确认接驳 {assessment.accessMinutes} 分钟</button>}
     {assessment?.bufferPending&&!stale&&<button onClick={()=>setBuffer(assessment.bufferMinutes)}>确认本段预留 {assessment.bufferMinutes} 分钟</button>}
     <div className="wl-actions">
       {enabled&&<button onClick={()=>refresh(n=>n+1)}>刷新路线</button>}
