@@ -175,7 +175,11 @@ export function sanitizeCopilotContext(raw, { owner, now = Date.now() } = {}) {
     commutes,
     routePairs: Array.isArray(raw.routePairs) ? list(raw.routePairs, MAX_COMMUTES).flatMap(pair => {
       const fromEventId=text(pair?.fromEventId,120), toEventId=text(pair?.toEventId,120);
-      return fromEventId && toEventId ? [{fromEventId,toEventId,departure:plannedDeparture(pair?.departure)}] : [];
+      return fromEventId && toEventId ? [{fromEventId,toEventId,departure:plannedDeparture(pair?.departure),
+        ...(pair?.transitDeparture && {transitDeparture:plannedDeparture(pair.transitDeparture)}),
+        ...(pair?.taxiDeparture && {taxiDeparture:plannedDeparture(pair.taxiDeparture)}),
+        ...(pair?.selfDriveDeparture && {selfDriveDeparture:plannedDeparture(pair.selfDriveDeparture)}),
+      }] : [];
     }) : undefined,
     trips,
   };

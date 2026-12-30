@@ -1,3 +1,4 @@
+import {invitePolicy} from "./invitations.mjs";
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {resolve} from 'node:path';
 import {openCalendarVault} from './calendar-vault.mjs';
@@ -26,6 +27,7 @@ export function normalizeGoogleEvent(item,connectionId,calendar) {
   return {id:eventKey(connectionId,calendar.id,item.id),uid:text(item.iCalUID||item.id),title:text(item.summary||'未命名事件'),location:text(item.location),description:text(item.description),start,end,allDay:!!item.start.date,timezone:item.start.timeZone||calendar.timeZone||'UTC',calendar:text(calendar.summary||calendar.id),google:{connectionId,calendarId:calendar.id,eventId:item.id,updated:item.updated||'',originalStart:item.originalStartTime?.dateTime||item.originalStartTime?.date||null}};
 }
 export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=Date.now,openVault=openCalendarVault,intervalMs=120000,accountFor=async()=>null}={}) {
+  const invited=invitePolicy(env);
   const origin=env.PUBLIC_ORIGIN||`http://127.0.0.1:${env.PORT||8787}`;
   const base=new URL(origin);if(base.pathname!=='/'||base.search||base.hash||base.username||base.password||(!['127.0.0.1','localhost','[::1]'].includes(base.hostname)&&base.protocol!=='https:'))throw new Error('日历同步需要 HTTPS 或本机地址');
   const redirectUri=env.GOOGLE_REDIRECT_URI||`${base.origin}/api/calendar/google/callback`;
@@ -33,7 +35,10 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
   const configured=!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET);
   let vaultPromise,timer;const locks=new Map();
   const vault=()=>vaultPromise??=openVault(env.CALENDAR_DATA_DIR||resolve('.wayline-private'));
-  const keyFor=(session,owner)=>hash(`${session}:${owner}`);
+  // OAuth state stays browser-bound. Only the hosted edition shares a grant,
+  // and only after requireOwner has verified the signed-in Google identity.
+  const hosted = env.WAYLINE_HOSTED === "1";
+  const keyFor=(session,owner)=>hosted ? hash("account:"+owner) : session ? hash(`${session}:${owner}`) : null;
   const send=(response,status,payload)=>{response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});response.end(JSON.stringify(payload));};
   const cookie=(response,value,maxAge=2592000)=>response.setHeader('Set-Cookie',`wayline_calendar=${value}; Path=/api/calendar; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${base.protocol==='https:'?'; Secure':''}`);
   async function sessionFor(req,res,create=false) {
@@ -46,12 +51,26 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
   }
   const ownerFrom=url=>{const owner=url.searchParams.get('owner')||'';if(!owner||owner.length>160||/[\u0000-\u001f]/.test(owner))failure(400,'请重新选择当前空间');if(owner.toLowerCase().startsWith('demo:'))failure(400,'演示工作区不支持连接 Google 日历');return owner;};
   async function requireOwner(req, owner) {
+    if (invited && !owner.startsWith('google:')) failure(401,'请先登录受邀账号');
     if (!owner.startsWith('google:')) return;
     const account = await accountFor(req);
     if (!account || !same(owner, 'google:' + account.id)) failure(401,'请先登录对应的 Wayline 账号');
     return account;
   }
-  async function jsonBody(req){let text='';for await(const part of req){text+=part;if(text.length>16000)failure(413,'日历请求过大');}try{return JSON.parse(text||'{}');}catch{failure(400,'日历请求无效');}}
+  async function jsonBody(req) {
+    // Node emits Buffer chunks, while a Fetch Request yields Uint8Array.
+    // Decode once so split UTF-8 characters survive either transport.
+    const chunks=[];
+    let size=0;
+    for await (const part of req) {
+      const chunk=Buffer.from(part);
+      size+=chunk.byteLength;
+      if (size>16000) failure(413,'日历请求过大');
+      chunks.push(chunk);
+    }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}'); }
+    catch { failure(400,'日历请求无效'); }
+  }
   const jsonFetch=async(url,options={})=>{
     const attempts = options.method === 'POST' ? 1 : 2;
     let response;
@@ -183,7 +202,16 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
     job.finally(()=>locks.delete(key)).catch(()=>{});
     return job;
   }
-  async function tick(){if(!configured)return;const store=await vault();for(const [key,c]of Object.entries(store.data.connections)){if(c.selected.length&&!c.reconnect&&store.data.sessions[c.session]?.until>now()&&now()-(c.lastAttempt||c.lastSync||0)>=intervalMs)await sync(key).catch(()=>{});}}
+  async function tick(){
+    if (!configured) return;
+    const store=await vault();
+    for (const [key,c] of Object.entries(store.data.connections)) {
+      if (invited && (!c.owner?.startsWith('google:') || !invited(c.identity))) continue;
+      if (hosted ? key !== keyFor(null,c.owner) : !(store.data.sessions[c.session]?.until>now())) continue;
+      if (c.selected.length && !c.reconnect && now()-(c.lastAttempt||c.lastSync||0)>=intervalMs)
+        await sync(key).catch(()=>{});
+    }
+  }
   function start(){if(configured&&!timer){timer=setInterval(()=>void tick().catch(()=>{}),Math.min(intervalMs,60000));timer.unref();}}
   const stop=()=>{clearInterval(timer);timer=undefined;};
   async function handle(req,res){const url=new URL(req.url,base);if(!url.pathname.startsWith('/api/calendar/google/'))return false;
@@ -202,7 +230,7 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
         if(!token.access_token||!SCOPES.every(s=>(token.scope||'').split(' ').includes(s)))failure(403,'需要允许读取日历和事件，请重新连接');
         const key=keyFor(session,flow.owner),previous=store.data.connections[key];const refresh=token.refresh_token;
         if(!refresh)failure(401,'Google 未授予持续访问，请重新连接并确认授权');
-        const connection={id:key,session,owner:flow.owner,token:{access:token.access_token,refresh,expiresAt:now()+Number(token.expires_in||3600)*1000},selected:[],calendars:[],events:[],deleted:{},lastSync:0,error:'',reconnect:false};
+        const connection={id:key,session:hosted ? null : session,owner:flow.owner,token:{access:token.access_token,refresh,expiresAt:now()+Number(token.expires_in||3600)*1000},selected:[],calendars:[],events:[],deleted:{},lastSync:0,error:'',reconnect:false};
         connection.calendars=await calendarList(connection);const identity=connection.calendars.find(c=>c.primary)?.id;if(!identity)failure(403,'无法确认 Google 日历账号，请重新连接');
         if (account && (!account.email || !same(identity.toLowerCase(), account.email.toLowerCase())))
           failure(403,'请授权与 Wayline 登录一致的 Google 账号');
@@ -214,7 +242,7 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
       const owner=ownerFrom(url);
       const account = await requireOwner(req, owner);
       if(req.method==='POST'&&(req.headers.origin!==base.origin||!String(req.headers['content-type']||'').startsWith('application/json')))failure(403,'请从本站操作日历连接');
-      const session=await sessionFor(req,res,req.method==='POST'&&url.pathname.endsWith('/connect')),store=await vault(),key=session?keyFor(session,owner):null,connection=key?store.data.connections[key]:null;
+      const session=await sessionFor(req,res,req.method==='POST'&&url.pathname.endsWith('/connect')),store=await vault(),key=keyFor(session,owner),connection=key?store.data.connections[key]:null;
       const wrongIdentity = !!(connection && account && (!account.email || !same(connection.identity?.toLowerCase(), account.email.toLowerCase())));
       if(req.method==='GET'&&url.pathname.endsWith('/status')){
         if (wrongIdentity) {
@@ -248,7 +276,7 @@ export function createGoogleCalendarService({env=process.env,fetcher=fetch,now=D
   }
   async function forgetOwner(owner){const store=await vault();let changed=false;
     for(const [key,connection] of Object.entries(store.data.connections))if(connection.owner===owner){delete store.data.connections[key];changed=true;}
-    for(const [id,session] of Object.entries(store.data.sessions))if(!Object.values(store.data.connections).some(connection=>connection.session===id)){delete store.data.sessions[id];changed=true;}
+    for(const [id,session] of Object.entries(store.data.sessions))if(!hosted && !Object.values(store.data.connections).some(connection=>connection.session===id)){delete store.data.sessions[id];changed=true;}
     if(changed)await store.save();
   }
   return {handle,start,stop,tick,sync,forgetOwner};

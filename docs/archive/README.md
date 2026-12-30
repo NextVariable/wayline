@@ -65,3 +65,5 @@ git worktree add -b review/v5 ../wayline-v5 3eb732fed1e9552980971b08e004ac82d1cb
 ## 单独保留的工作
 
 [体验修复](https://github.com/NextVariable/wayline/commit/897cc0d85188654add0670f1e357b9719069caf2) 的补丁在主线已有等价实现。[路线计时修复](https://github.com/NextVariable/wayline/commit/292a9d20e41fade69533643328a9e90e9abf6b27) 与主线仍有差异，见[逐项比对](product-integration.md)。两条旧修复线都保留。依赖更新在[专用列表](https://github.com/NextVariable/wayline/pulls?q=is%3Apr+is%3Aopen+label%3Adependencies)单独评审。
+
+[2026-12-31 主线合并与回滚](unification.md)

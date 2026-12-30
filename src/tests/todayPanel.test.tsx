@@ -33,11 +33,11 @@ const render = (mode: TravelMode, loading = false, routes = options, focused?: s
 it("keeps the default leg to mode, duration and the necessary risk", () => {
   const transit = render("transit");
   expect(transit).toContain(">查看日程<");
-  expect(transit).toContain("地铁公交 38 分钟");
-  expect(transit).toContain("时间不足 3 分钟");
+  expect(transit).toContain("地铁公交约 38 分钟");
+  expect(transit).toContain("缓冲不足 3 分钟");
   expect(transit).toContain('data-status="insufficient"');
   const taxi = render("driving");
-  expect(taxi).toContain("打车 20 分钟");
+  expect(taxi).toContain("打车约 28 分钟");
   expect(taxi).toContain('data-status="reference"');
   expect(taxi).not.toContain("时间不足");
   // 缓冲、余量与来源默认收起，按需展开。
@@ -52,7 +52,7 @@ it("reveals buffer, remaining time and mode comparison only when opened", () => 
   expect(open).toContain("预计余量");
   expect(open).toContain("7 分钟");
   expect(open).toContain("安全缓冲");
-  expect(open).toContain('aria-pressed="true">打车');
+  expect(open).toMatch(/aria-label="打车[^"]*" aria-pressed="true"/);
   expect(open).toContain("高德");
 });
 
@@ -70,4 +70,18 @@ it('shows when the selected route was observed after expanding', () => {
   const markup = render("driving", false, options, pair.id);
   expect(markup).toContain("查询");
   expect(markup).toContain("高德");
+});
+
+it("surfaces a later connection only with current calendar data and a time deficit", () => {
+  const draw = (index:number, syncWarning = false) => renderToStaticMarkup(
+    <TodayPanel heading="今天" stops={stops} featuredId={stops[0].event.id} syncWarning={syncWarning}
+      segments={[{pair, mode:options[index].mode, result:options[index],
+        plan:assessLeg({pair, route:options[index], mode:options[index].mode, now:NOW})}]}
+      loading={false} focused={null} now={NOW} onSelectStop={()=>{}} onChooseMode={()=>{}}
+      onFocus={()=>{}} onRetry={()=>{}} />
+  );
+  expect(draw(0)).toContain('class="connection-alert"');
+  expect(draw(0)).toContain("缓冲不足 3 分钟 · 比较交通");
+  expect(draw(0,true)).not.toContain('class="connection-alert"');
+  expect(draw(1)).not.toContain('class="connection-alert"');
 });

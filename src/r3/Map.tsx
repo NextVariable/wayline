@@ -1,0 +1,242 @@
+import {registerRouteSdk} from "./sdkRoutes";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
+import {TravelMap as StandardMap} from "./ReferenceMap";
+import {mapMode,readyMap} from "./mapMode";
+import AMapLoader from "@amap/amap-jsapi-loader";
+
+import {
+  ArrowUpRight,
+  LocateFixed,
+  Minus,
+  Moon,
+  Plus,
+  Sun,
+  TrainFront,
+  CarFront,
+  Maximize2,
+} from "lucide-react";
+import {
+  point,
+  navUrl,
+  ends,
+  type Key,
+  type Leg,
+  type Option,
+} from "./journey";
+import { wgsToGcj } from "../lib/trackCoordinates";
+
+const sh: Key[] = ["station", "hku", "west", "zhangjiang", "hotel"];
+const tomorrow: Key[] = ["hotel", "ckgsb", "hongqiao"];
+const su: Key[] = ["campus", "sip"];
+const regional: Key[] = ["sip", "station", "hotel", "hongqiao"];
+export function TravelMap(props: Parameters<typeof StandardMap>[0]){
+  const [standard,setStandard]=useState("");
+  const fallback=useCallback((reason:string)=>setStandard(reason),[]);
+  return standard?<StandardMap {...props} degraded={standard} restore={()=>setStandard("")}/>:<NativeMap {...props} fallback={fallback}/>;
+}
+function NativeMap({
+  fallback,
+  leg,
+  choice,
+  focus,
+  region,
+  dark,
+  toggle,
+  onPick,
+  detail,
+  all,
+
+}: {
+  fallback:(reason:string)=>void;
+  leg: Leg;
+  choice?: Option;
+  focus: boolean;
+  region: boolean;
+  dark: boolean;
+  toggle: () => void;
+  onPick: (id: Key) => void;
+  detail: () => void;
+  all: (whole?: boolean) => void;
+  jam: number;
+}) {
+  const element = useRef<HTMLDivElement>(null);
+  const map = useRef<AMapInstance|null>(null), pin = useRef<AMapOverlay|null>(null);
+  const [reset, resetView] = useState(0), [status,setStatus]=useState("正在加载高德地图"), [notice,setNote]=useState(""), [tiles,retry]=useState(0);
+  const [native,setNative]=useState<{sdk:AMapSdk;m:AMapInstance}>();
+  const [from,to]=ends(leg);
+  const pick=useRef(onPick);
+  pick.current=onPick;
+  const [mode,setMode]=useState(mapMode(undefined,undefined));
+  useEffect(()=>{
+    let stale=false, m:AMapInstance|undefined;
+    const ready=(state:string)=>{
+      if(stale||!element.current)return;
+      element.current.dataset.mapState=state;
+      readyMap(state);
+    };
+    const abort=new AbortController();
+    let stage="配置";
+    function fail(){
+      if(stale)return;
+      stale=true;
+      clearTimeout(timer);
+      abort.abort();
+      fallback(stage);
+    }
+    const timer=setTimeout(fail,32000);
+    setStatus("正在加载高德地图");
+    setNative(undefined);
+    async function start(){
+      const res=await fetch("/_AMapService/config",{cache:"no-store",signal:abort.signal});
+      if(!res.ok){stage="配置 "+res.status;throw Error()}
+      const {key,style}=await res.json();
+      if(stale)return;
+      if(!/^[a-f0-9]{32}$/i.test(key))throw Error();
+      let supported:boolean|undefined;
+      try{
+        const gl=document.createElement("canvas").getContext("webgl");
+        supported=!!gl&&!gl.isContextLost();
+        gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      }catch{supported=false}
+      Object.assign(window,{forceWebGL:supported,_AMapSecurityConfig:{serviceHost:location.origin+"/_AMapService"}});
+      stage="高德 SDK";
+      const sdk:AMapSdk & {Browser?:{isWebGL?:boolean}}=await AMapLoader.load({key,version:"2.0",plugins:[]});
+      if(stale||!element.current)return;
+      registerRouteSdk(sdk);
+      const selected=mapMode(style,sdk.Browser?.isWebGL??supported);
+      setMode(selected);
+      stage="底图加载";
+      m=new sdk.Map(element.current,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:"amap://styles/"+selected.id,resizeEnable:true,showIndoorMap:false});
+      map.current=m;
+      m.on("complete",()=>{
+        if(stale)return;
+        clearTimeout(timer);setStatus("");ready("loaded");
+      });
+      setNative({sdk,m});
+    }
+    start().catch(fail);
+    return ()=>{stale=true;abort.abort();clearTimeout(timer);pin.current=null;m?.destroy();map.current=null;};
+  },[tiles,fallback]);
+  useEffect(()=>{
+    if(native)native.m.setMapStyle("amap://styles/"+(dark?"dark":mode.id));
+  },[native,dark,mode]);
+  useEffect(()=>{
+    if(!native)return;
+    const {sdk,m}=native;
+    const keys=region?regional:focus?[from,to]:su.includes(from)?su:tomorrow.includes(to)&&to!=="hotel"?tomorrow:sh;
+    const overlays:AMapOverlay[]=[];
+    if(!region && choice?.shape){
+      for(const part of choice.shape.segments){
+        overlays.push(new sdk.Polyline({path:part.path,strokeColor:part.kind==="walk"?"#667994":"#1565ef",strokeWeight:part.kind==="walk"?4:6,strokeStyle:part.kind==="walk"?"dashed":"solid",lineJoin:"round",showDir:part.kind==="road",isOutline:true,outlineColor:"#fff",borderWeight:1}));
+      }
+    }
+    for(const id of keys){
+      const p=point(id),active=id===from||id===to;
+      const label=document.createElement("button");
+      label.className="wl-poi"+(active?" active":"")+(id===from?" origin":"") + " poi-"+id;
+      label.setAttribute("aria-label",p.label);
+      label.title=p.label;
+      label.dataset.order=String(keys.indexOf(id)+1);
+      label.textContent=p.label;
+      label.type="button";
+      label.onclick=e=>{e.stopPropagation();pick.current(id)};
+      const marker=new sdk.Marker({position:[p.lng,p.lat],content:label,anchor:"bottom-center",zIndex:active?150:100});
+      overlays.push(marker);
+    }
+    m.add(overlays);
+    const fit=()=>{
+      if(!element.current||map.current!==m)return;
+      const {clientWidth:w,clientHeight:h}=element.current;
+      if(!w||!h)return;
+      const tight=w<620||h<420;
+      element.current!.classList.toggle("compact-pois",tight);
+      const top=Math.min(100,Math.round(h*.26)),bottom=Math.min(tight?72:90,Math.round(h*.22));
+      m.setFitView(overlays,true,[top,bottom,Math.min(w*.18,tight?58:88),Math.min(w*.18,tight?58:88)],15);
+    };
+    const observer=new ResizeObserver(fit);
+    observer.observe(element.current!);
+    fit();
+    return ()=>{observer.disconnect();if(map.current===m)m.remove(overlays)};
+  },[native,leg,choice,region,focus,reset,from,to]);
+  function locate(){
+    const m=map.current;
+    if(!native||!m||!navigator.geolocation)return setNote("暂时无法定位");
+    navigator.geolocation.getCurrentPosition(p=>{
+      if(map.current!==m)return;
+      const pos=wgsToGcj(p.coords.longitude,p.coords.latitude);
+      if(pin.current)m.remove(pin.current);
+      pin.current=new native.sdk.CircleMarker({center:pos,radius:8,fillColor:"#1765ef",strokeColor:"#fff",fillOpacity:1});
+      m.add(pin.current);m.setZoomAndCenter(14,pos);setNote("");
+    },()=>setNote("无法获取位置，仍以计划地点估算"),{timeout:7000});
+  }
+  return (
+    <div className="r3-map">
+      <div className="r3-canvas" ref={element} aria-label="出行地图" />
+      <div className="r3-switch">
+        <button className={region ? "on" : ""} onClick={() => all(true)}>
+          <svg
+            aria-hidden="true"
+            className="r3-fold"
+            viewBox="0 1 32 23"
+            fill="currentColor"
+          >
+            <path d="M1.5 7.25 11.8 3l8.15 4.25v8l-1.25.5V8l-6.95-3.6L2.75 8v12l9.65-3.75 9.35 4.15 7.5-3.25V4.8l-8.3 3.15.58-1.47L30.5 3v15l-8.78 3.8-9.34-4.16L1.5 21.9Z" />
+          </svg>
+          整趟行程
+        </button>
+        <button
+          onClick={() => {
+            if (region || focus) all(false);
+            resetView((v) => v + 1);
+          }}
+          className={!region && !focus ? "on" : ""}
+        >
+          {region ? "返回当天" : focus ? "全日视野" : eventsDate(leg)}
+        </button>
+      </div>
+      <div className="r3-tools">
+        <button onClick={toggle} aria-label="切换深浅色">
+          {dark ? <Sun /> : <Moon />}
+        </button>
+        <button aria-label="恢复视野" onClick={() => resetView((v) => v + 1)}>
+          <Maximize2 />
+        </button>
+        <button onClick={locate} aria-label="定位">
+          <LocateFixed />
+        </button>
+        <div className="r3-zoom">
+          <button onClick={() => map.current?.setZoom(map.current.getZoom()+1,false)} aria-label="放大">
+            <Plus />
+          </button>
+          <button onClick={() => map.current?.setZoom(map.current.getZoom()-1,false)} aria-label="缩小">
+            <Minus />
+          </button>
+        </div>
+      </div>
+      <div className="r3-source">
+        {status ? (
+          <button onClick={() => retry((v) => v + 1)}>{status}</button>
+        ) : (
+          <span>高德地图 · {dark?"夜间":mode.label}</span>
+        )}
+        <span>
+          {region ? "车站与住宿" : choice?.shape ? choice.shape.missing ? "轨迹不完整" : "高德路线" : "仅显示站点"} 
+          <a href={navUrl(leg,choice?.mode??"driving")} target="_blank" rel="noreferrer">在高德打开</a>
+        </span>
+      </div>
+      {notice && <div className="r3-notice">{notice}</div>}
+      {!region && (
+        <button className="r3-map-info" onClick={detail}>
+          {choice?.mode === "transit" ? <TrainFront /> : <CarFront />}{" "}
+          {choice ? "路线详情" : "比较交通"} <ArrowUpRight />
+        </button>
+      )}
+    </div>
+  );
+}
+function eventsDate(l: Leg) {
+  return ["sip-campus", "hotel-ckgsb", "ckgsb-hongqiao"].includes(l)
+    ? "12月6日"
+    : "12月5日";
+}

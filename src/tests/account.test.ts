@@ -1,5 +1,5 @@
 import {expect, it, vi} from 'vitest';
-import {accountUser, chooseActiveUser, fetchAccount, startSignIn, signOut} from '../lib/account';
+import {accountUser, chooseActiveUser, deleteAccount, fetchAccount, startSignIn, signOut} from '../lib/account';
 import {guestUser, loadActiveUser, saveActiveUser} from '../lib/userStorage';
 
 const reply = (status: number, data: unknown) => vi.fn(async () => ({ok: status === 200, status, json: async () => data}) as Response);
@@ -53,4 +53,14 @@ it('never remembers a Google account as the local active user', () => {
     saveActiveUser({id: 'google:abc', label: 'a@example.com', method: 'google'});
     expect(loadActiveUser()).toEqual(guestUser);
   } finally { delete (globalThis as any).localStorage; }
+});
+
+it('binds account deletion to the visible account and never targets a local space', async () => {
+  const send = reply(200, {ok: true});
+  await expect(deleteAccount('guest', send)).rejects.toThrow('账号空间');
+  expect(send).not.toHaveBeenCalled();
+  await deleteAccount('google:abc', send);
+  expect(send).toHaveBeenCalledWith('/api/auth/delete-account', expect.objectContaining({
+    headers: expect.objectContaining({'X-Wayline-Owner': 'google:abc'}),
+  }));
 });

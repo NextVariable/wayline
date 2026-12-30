@@ -82,7 +82,7 @@ await page.locator('.today-leg[data-status="ok"]').waitFor();
 const link=page.locator('.today-navigation');
 const href=new URL(await link.getAttribute('href'));assert.equal(href.searchParams.get('mode'),'car');assert.equal(href.searchParams.get('callnative'),device==='desktop'?'0':'1');
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-await page.locator('.leaflet-container').first().waitFor();
+await page.locator('.map-unavailable').first().waitFor();
 assert.ok(await page.locator('.today-stop').nth(1).isVisible());
 if(device!=='desktop'){
  assert.ok((await link.boundingBox()).height>=44);

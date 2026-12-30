@@ -1,5 +1,7 @@
 # 开发与配置
 
+运行 R3 请先选择 [Sites](../deploy/sites/README.md)、[Mac](r3-local.md)或[独立 Node 服务](r3-hosted.md)。以下为常规开发环境。
+
 网站由 React 和 Vite 构建。生产模式由 Node 在同一地址提供网页和接口。Google 登录、日历和 Gmail 依赖浏览器会话及准确的回调地址。
 
 ## 本地开发

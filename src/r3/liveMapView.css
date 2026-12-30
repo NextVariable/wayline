@@ -1,0 +1,39 @@
+.r3.r-live .r3-map {
+  container-type: size;
+}
+.r3.r-live .r3-map .atlas-time {
+  bottom: 36px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.r3.r-live .live-pin span {
+  transform: translateX(var(--pin-x, 0px));
+  pointer-events: none;
+}
+.r3.r-live .live-pin span.below {
+  bottom: auto;
+  top: calc(100% + 10px);
+}
+.r3.r-live .live-pin:not(.chosen)::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+@media (max-width: 760px) {
+  .r3.r-live .r3-map .atlas-time {
+    bottom: 48px;
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+}
+@container (height < 300px) {
+  .r3.r-live .r3-map .atlas-time { display: none; }
+}
+@container (height < 190px) {
+  .r3.r-live .live-pin span { display: none; }
+}
+@container (width < 350px) {
+  .r3.r-live .r3-map .r3-switch { left: 6px; padding-inline: 3px; }
+  .r3.r-live .r3-map .r3-switch button { padding-inline: 7px; }
+}

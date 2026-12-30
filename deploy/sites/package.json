@@ -1,0 +1,1 @@
+{"name":"wayline-sites","private":true,"type":"module","scripts":{"dev":"node preview.mjs","test":"node test.mjs","build":"cd upstream && npm run build:hosted && cd .. && bash build.sh"}}

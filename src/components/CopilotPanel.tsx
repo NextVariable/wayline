@@ -1,3 +1,5 @@
+import { itineraryAnswer } from "../lib/itineraryAnswer";
+import { Control, Field } from "../experience/Controls";
 import { ChevronDown, MessageCircle, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { callAiCopilot, confirmAiProposal, type AiProposal, type AiStatus, type AiToolTrace } from "../lib/aiClient";
@@ -9,6 +11,7 @@ interface ChatEntry {
   content: string;
   proposal?: AiProposal | null;
   trace?: AiToolTrace[];
+  localOnly?: boolean;
   tone?: "error" | "notice";
 }
 
@@ -19,14 +22,11 @@ const toolLabels: Record<string, string> = {
   get_insights: "待核对事项", find_place: "地点查询",
 };
 
-const SUGGESTIONS = ["今天还有哪些安排？", "当前出行的通勤风险？", "酒店到会议地点要多久？"];
+const SUGGESTIONS = ["我现在应该出发吗？", "哪段路最紧张？", "今天还有哪些安排？"];
 
 const statusLine = (status: AiStatus, demo: boolean) => {
-  if (demo) return "演示回答 · 使用示例安排";
-  if (status.enabled) return "";
-  if (!status.enabled && status.budget.remainingUsd <= 0 && status.reason === "")
-    return "今天的询问次数已用完，请稍后再试。";
-  return "行程助手暂时不可用，可以继续查看日程与路线。";
+  if (demo) return "本机回答 · 示例行程";
+  return status.enabled ? "" : "可在本机查看安排与通勤提醒。";
 };
 
 export function CopilotPanel({
@@ -34,7 +34,7 @@ export function CopilotPanel({
   embedded = false,
   onOpenChange,
   status,
-  context,
+  context, day, now, supplement, localRides,
   owner,
   demo,
   seed,
@@ -45,6 +45,10 @@ export function CopilotPanel({
   onOpenChange: (open: boolean) => void;
   status: AiStatus;
   context: CopilotContext;
+  localRides?: {start:string;end:string;label:string}[];
+  supplement:CopilotContext["commutes"];
+  day:string;
+  now:number;
   owner: string;
   demo: boolean;
   seed: { id: number; text: string; example?: string } | null;
@@ -65,7 +69,9 @@ export function CopilotPanel({
   }, [open, seed, embedded]);
 
   useEffect(() => {
-    if (open) requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
+    if (!open) return;
+    const frame=requestAnimationFrame(() => listRef.current?.scrollTo({ top: entries.length ? listRef.current.scrollHeight : 0 }));
+    return ()=>cancelAnimationFrame(frame);
   }, [entries, open]);
 
   const push = (entry: Omit<ChatEntry, "id">) => {
@@ -77,28 +83,19 @@ export function CopilotPanel({
     const text = question.trim();
     if (!text || busy) return;
     if (seed?.example && text === seed.text) {
-      push({ role: "user", content: text });
-      push({ role: "assistant", content: seed.example });
+      push({ role: "user", content: text, localOnly:true });
+      push({ role: "assistant", content: seed.example, localOnly:true });
       setDraft("");
       return;
     }
-    if (demo) {
-      push({ role: "user", content: text });
-      const matchesSeed = seed?.text === text && seed.example;
-      const answer = matchesSeed || (text === SUGGESTIONS[0]
-        ? context.events.slice(0, 3).map(event => event.title).join("、") || "今天还没有安排。"
-        : text === SUGGESTIONS[1] ? context.actions[0]?.problem || "示例安排目前没有需要核对的通勤提醒。"
-        : text === SUGGESTIONS[2] ? "示例行程还没有确定酒店。确认住宿后再查看路线。"
-        : "可试问今天的安排、通勤风险，或从日程中打开一条提醒。");
-      push({ role: "assistant", content: answer });
+    const local = itineraryAnswer(text,{...context,commutes:[...context.commutes,...supplement]},now,day,localRides);
+    if (local || demo || !status.enabled) {
+      push({role:"user", content:text, localOnly:true});
+      push({role:"assistant", content:local ?? "我可以在本机核对下一站、当天安排、酒店和通勤提醒。", localOnly:true});
       setDraft("");
       return;
     }
-    if (!status.enabled) {
-      push({ role: "assistant", content: statusLine(status, demo), tone: "notice" });
-      return;
-    }
-    const history = [...entries.filter((entry) => entry.role === "user" || (entry.role === "assistant" && !entry.tone)).map((entry) => ({ role: entry.role, content: entry.content })), { role: "user" as const, content: text }];
+    const history = [...entries.filter((entry) => !entry.localOnly && (entry.role === "user" || (entry.role === "assistant" && !entry.tone))).map((entry) => ({ role: entry.role, content: entry.content })), { role: "user" as const, content: text }];
     push({ role: "user", content: text });
     setDraft("");
     setBusy(true);
@@ -171,17 +168,18 @@ export function CopilotPanel({
           <strong>问 Wayline</strong>
           {statusLine(status, demo) && <p className="field-help">{statusLine(status, demo)}</p>}
         </div>
-        <button type="button" className="icon-button" aria-label="关闭助手" onClick={close}>
+        <Control tone="icon" className="icon-button" aria-label="关闭助手" onClick={close}>
           <X size={16} aria-hidden="true" />
-        </button>
+        </Control>
       </header>
       <div className="copilot-thread" ref={listRef} aria-live="polite">
         {entries.length === 0 && (
           <div className="copilot-empty">
-            <p>可以问今天去哪、怎么走，或哪段行程需要核对。</p>
+
+            <p className="context-answer">{itineraryAnswer("下一站去哪？",{...context,commutes:[...context.commutes,...supplement]},now,day,localRides)}</p>
             <div className="copilot-suggestions">
               {SUGGESTIONS.map((suggestion) => (
-                <button key={suggestion} type="button" className="text-action" onClick={() => { if (demo) void send(suggestion); else { setDraft(suggestion); inputRef.current?.focus(); } }}>
+                <button key={suggestion} type="button" className="text-action" onClick={() => { void send(suggestion); }}>
                   {suggestion}
                 </button>
               ))}
@@ -193,6 +191,7 @@ export function CopilotPanel({
           const state = proposal ? confirmed[proposal.proposalId] : undefined;
           return (
           <div key={entry.id} className={`copilot-entry copilot-${entry.role}`} data-tone={entry.tone}>
+            {entry.localOnly && entry.role==="assistant" && <small className="answer-source">{demo?"示例行程 · 本机核对":"本机行程"}</small>}
             <p>{entry.content}</p>
             {entry.trace && entry.trace.length > 0 && (
               <details className="copilot-trace">
@@ -237,18 +236,19 @@ export function CopilotPanel({
         className="copilot-compose"
         onSubmit={(event) => { event.preventDefault(); void send(); }}
       >
-        <input
+        <Field
           ref={inputRef}
+
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder="询问今天、通勤或安排"
           aria-label="提问"
         />
-        <button type="submit" className="icon-button" aria-label="发送" disabled={busy || !draft.trim()}>
+        <Control tone="icon" type="submit" className="icon-button" aria-label="发送" disabled={busy || !draft.trim()}>
           <Send size={16} aria-hidden="true" />
-        </button>
+        </Control>
       </form>
-      <p className="copilot-foot field-help">Google 日历和 Gmail 只读。</p>
+      <p className="copilot-foot field-help">{demo?"示例问答仅在本机处理。":"Google 日历和 Gmail 只读。"}</p>
     </aside>
   );
 }

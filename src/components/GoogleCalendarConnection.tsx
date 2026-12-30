@@ -42,7 +42,7 @@ export function GoogleCalendarConnection({ connection, demo = false }: { connect
     {status?.configured && !status.connected && <p className="field-help">当前空间还未连接日历。连接后可选择需要的日历。</p>}
     {status?.connected && <>
       <div className="google-sync-state">
-        <span role="status">{syncLabel}</span>
+        <span role="status">{syncLabel}{status.lastSync ? <small> · 上次成功 {new Date(status.lastSync).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}</small> : null}</span>
         {!first && !status.needsReconnect && <button type="button" className="text-action" disabled={busy}
           onClick={() => void action("sync")}>{error ? "重试同步" : "立即同步"}</button>}
       </div>

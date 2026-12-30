@@ -20,7 +20,8 @@
 | 用途 | 入口 | 使用方式 |
 | --- | --- | --- |
 | 正式开发 | [main](https://github.com/NextVariable/wayline/tree/main) | 从这里新建任务分支。日常工作台为 `/`，单独的桌面展示为 `/showcase` |
-| 公开演示 | [release/wayline-preview](https://github.com/NextVariable/wayline/tree/release/wayline-preview) | [预览说明](https://github.com/NextVariable/wayline/blob/08c7f42098a69354d28fee7a4176acc92691ff14/docs/public-preview.md)记录合成行程和演示范围。线上版本另查部署记录 |
+| 公开演示 | [main](../deploy/francis/README.md) | [历史快照与回滚](archive/unification.md) |
+| 历史原型 | [release/wayline-preview](https://github.com/NextVariable/wayline/tree/release/wayline-preview) | [预览说明](https://github.com/NextVariable/wayline/blob/08c7f42098a69354d28fee7a4176acc92691ff14/docs/public-preview.md)记录合成行程和演示范围。线上版本另查部署记录 |
 | 界面对照 | [codex/wayline-v6](https://github.com/NextVariable/wayline/tree/codex/wayline-v6) | [固定快照](https://github.com/NextVariable/wayline/tree/06e62da1a40be32228eadbd235feed8b75341d84)保留 V6 和更早的探索。评审以主线 PRD 为准 |
 
 ### 单独查看 V6

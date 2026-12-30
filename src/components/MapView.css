@@ -1,0 +1,273 @@
+
+.preview-amap-basemap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.preview-amap-basemap img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  visibility: hidden;
+}
+.preview-amap-basemap img[data-tile-loaded="true"] { visibility: inherit; }
+.amap-container:has(> .preview-amap-basemap) > .amap-maps {
+  background: transparent;
+}
+.amap-container[data-preview-layer="satellite"] > .preview-amap-basemap {
+  visibility: hidden;
+}
+
+/* The notice stays clear of map controls, pins and the mobile itinerary sheet. */
+.map-tile-status {
+  position: absolute;
+  z-index: 16;
+  top: 20%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 9px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  color: var(--text-primary);
+  background: var(--surface-overlay, #f5f6f8);
+  box-shadow: 0 2px 8px #0002;
+  font-size: 13px;
+  pointer-events: none;
+}
+.map-tile-status-error {
+  flex-direction: column;
+  gap: 3px;
+}
+.map-tile-status-error button {
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--brand);
+  pointer-events: auto;
+}
+@media (max-width: 759px) {
+  .map-tile-status { top: 166px; }
+}
+
+/* The map anchor is always the centre of the 44px hit target. Insets below
+   are independent of the measured AMap marker, including on selection. */
+.map-marker-button {
+  --paper: #fff;
+  --ink: #132740;
+  --pin: #495958;
+  --rim: #fff;
+  --shadow: 0 1px 3px #09274d26, 0 3px 9px #09274d24;
+}
+.amap-container[data-map-style="business"] .map-marker-button {
+  --paper: #292e30;
+  --ink: #f4f8ff;
+  --pin: #4b6060;
+  --rim: #94aac4;
+  --shadow: 0 1px 4px #06112766;
+}
+.map-marker-button[data-kind="stay"] { --pin: #875024; }
+.map-marker-button[data-kind="rail"], .map-marker-button[data-kind="flight"] { --pin: #006789; }
+.map-marker-button[data-kind="meal"] { --pin: #aa5123; }
+.map-marker-button[data-state="past"] { --pin: #607184; }
+.map-marker-button[data-state="start"] { --pin: #102640; }
+.map-marker-button:is([data-state="selected"], [data-state="next"], [data-state="end"]) {
+  --pin: #075f77;
+  --rim: white;
+}
+.atlas-glyph, .atlas-index, .atlas-caption, .atlas-alert {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  color: white;
+  pointer-events: none;
+}
+.atlas-glyph {
+  inset: 8px;
+  border-radius:50%;
+  background: var(--pin);
+  border: 1.5px solid var(--rim);
+  transition: transform .17s ease-out, background-color .17s ease-out;
+}
+.map-marker-button[data-state="past"] .atlas-glyph { inset: 9px; }
+.map-marker-button:is([data-state="next"],[data-state="selected"],[data-state="end"]) .atlas-glyph {
+  inset: 5px;
+  border-radius: 50%;
+  box-shadow: var(--shadow);
+}
+.map-marker-button:is(:hover,:focus-visible) .atlas-glyph { transform: scale(1.09); }
+.map-marker-button:active .atlas-glyph { transform: scale(.92); }
+.atlas-glyph:has(.atlas-index) {inset:10px;border-radius:9px}
+.atlas-glyph .atlas-index {position:static;font:600 12px/1 system-ui;box-shadow:none}
+.map-marker-button[data-state="start"] .atlas-glyph {border-radius:50%;background:var(--ink);color:var(--paper)}
+.atlas-alert {
+  width: 17px;
+  height: 17px;
+  top: 1px;
+  right: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 650 10.5px/1 system-ui,sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-alert {
+  left: 0;
+  background: #b94712;
+  border: 1px solid white;
+  color: white;
+}
+.atlas-caption {
+  display: block;
+  top: 22px;
+  left: 43px;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(236px, 64vw);
+  padding: 4px 8px;
+  border-radius: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--paper);
+  color: var(--ink);
+  font: 550 13px/18px system-ui,sans-serif;
+}
+.map-marker-button:is([data-state="selected"],[data-state="end"]) .atlas-caption { color: var(--ink); background: var(--paper);font-weight:600; }
+.map-marker-button[data-side="left"] .atlas-caption { right: 43px; left: auto; }
+.map-marker-button:is([data-side="above"], [data-side="below"]) .atlas-caption {
+  left: calc(22px + var(--caption-shift,0px));
+  top: 62px;
+  transform: translate(-50%,-50%);
+}
+.map-marker-button[data-side="above"] .atlas-caption { top: -18px; }
+.map-marker-button:is([data-side="dot"], [data-side="stack"]):not(:focus-visible) .atlas-glyph {
+  inset: 16px;border-radius:50%;
+}
+.map-marker-button:is([data-side="dot"],[data-side="stack"]):not(:focus-visible) :is(.atlas-index,.atlas-alert,svg),
+.map-marker-button:is([data-side="icon"],[data-side="dot"],[data-side="stack"]):not(:focus-visible) .atlas-caption {
+  visibility: hidden;
+}
+.map-marker-button[data-side="stack"]:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.atlas-key {
+  position: absolute;
+  z-index: 5;
+  right: 22px;
+  bottom: 19px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  background: var(--surface,#fff);
+  color: var(--text-primary);
+  font-size: 11px;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.atlas-key[data-relation=true]::before { content:""; width:18px; border-top: 2px dashed currentColor; }
+@media (max-width:700px) {
+  .atlas-key { left: 12px; right:auto; top:116px; bottom:auto; max-width:calc(100% - 132px);font-size:11px;line-height:1.4;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .map-marker-button[data-state="selected"] .atlas-glyph { animation: atlas-select .23s ease-out; }
+  @keyframes atlas-select { from { transform: scale(.77); } 65% { transform: scale(1.05); } }
+}
+@media (prefers-reduced-motion:reduce) { .atlas-glyph { transition:none; } }
+button.map-tile-status {pointer-events:auto; min-height:44px;}
+
+:is(.decision,.spatial-workspace) .route-cursor {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 2px #ffffff38;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Place order stays inside the measured caption, away from the icon and alerts. */
+.map-marker-button[data-sequence] .atlas-caption::before {
+  content:attr(data-order); color:var(--brand); margin-right:6px; font-variant-numeric:tabular-nums;
+}
+.map-marker-button[data-state="next"] .atlas-caption {
+  font-weight:600; box-shadow:0 0 0 1px var(--brand),var(--shadow);
+}
+.stop-diagram {
+  position:absolute; inset:0; display:flex; flex-flow:column; color:var(--ink);
+  background-color:var(--canvas);
+  background-image:radial-gradient(color-mix(in srgb,var(--muted) 21%,transparent) .8px, transparent .9px);
+  background-size:18px 18px; padding:80px 88px 88px 30px;
+}
+.spatial-workspace .stop-diagram {
+  padding-left:calc(var(--today-width) + var(--today-edge) + var(--dock) + 24px);
+}
+.spatial-workspace.sheet-peek .stop-diagram { padding-left:116px }
+.stop-diagram header,.stop-diagram nav,.stop-diagram footer {
+  display:flex; gap:12px; align-items:center; justify-content:center; color:var(--muted); font-size:13px;
+}
+.stop-diagram button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; color:var(--brand);
+  min-height:44px; background:none; border:0; padding:0 5px; font-weight:540;
+}
+.stop-diagram nav { flex:none; justify-content:start; overflow:auto; scrollbar-width:none; white-space:nowrap }
+.stop-diagram nav button { color:var(--muted); padding:0 12px; font-size:14px }
+.stop-diagram nav button:first-child { margin-left:auto }
+.stop-diagram nav button:last-child { margin-right:auto }
+.stop-diagram nav [aria-pressed=true] { color:var(--ink); box-shadow:inset 0 -2px var(--brand) }
+.stop-plot { position:relative; flex:1; min-height:0; overflow:clip }
+.stop-plot>svg { position:absolute; inset:0 }
+.stop-plot line { stroke:var(--muted); stroke-width:2; stroke-dasharray:3 7; stroke-linecap:round; opacity:.65 }
+.stop-plot line[data-current=true] { stroke:var(--brand); stroke-width:4; stroke-dasharray:6 9; opacity:1 }
+.stop-plot .map-marker-button { position:absolute; width:44px; height:44px; --paper:var(--surface); --ink:var(--text-primary) }
+.stop-plot .atlas-glyph { inset:9px; border-radius:50%; background:var(--surface); border-color:var(--line) }
+.stop-plot .atlas-index { color:var(--ink) }
+.stop-plot [aria-pressed=true] .atlas-glyph {
+  inset:5px; background:var(--brand); border-color:var(--surface);
+  box-shadow:0 0 0 8px color-mix(in srgb,var(--brand) 16%, transparent), var(--shadow)
+}
+.stop-plot [aria-pressed=true] .atlas-index { color:var(--surface) }
+.stop-plot [aria-pressed=true] .atlas-caption { background:var(--brand); color:var(--surface) }
+.stop-plot .atlas-caption { max-width:210px }
+.stop-plot button:focus-visible { z-index:10!important }
+@media(max-width:700px) {
+  .spatial-workspace .workspace-map .stop-diagram {
+    padding:0; inset:115px 12px calc(var(--today-sheet-height,44dvh) + var(--assistant-space) + 5px);
+    min-height:0; overflow:hidden;
+  }
+  .workspace-v2 .workspace-map:has(.stop-diagram) .map-controls { display:none }
+  .stop-diagram header,.stop-diagram nav,.stop-diagram footer { font-size:12px }
+  .stop-diagram header { order:2 }
+  .stop-diagram footer { display:none }
+  .stop-diagram nav { gap:2px }
+  .today-workspace .stop-diagram nav { margin-right:110px }
+  .trip-detail-workspace .workspace-map:has(.stop-diagram) .journey-controls { bottom:calc(var(--today-sheet-height,44dvh) + 5px); left:10px; transform:none }
+  .trip-detail-workspace .stop-diagram header { justify-content:end; gap:3px }
+
+  .trip-detail-workspace .workspace-map:has(.journey-controls span) .stop-diagram { bottom:calc(var(--today-sheet-height,44dvh) + 58px) }
+  .stop-diagram nav button { padding-inline:8px; font-size:13px }
+  .workspace-v2.spatial-workspace:has(.stop-diagram) .public-preview-label { left:auto; top:75px; right:12px; background:none }
+  .workspace-v2.today-workspace:has(.stop-diagram) .public-preview-label { right:12px; top:116px; width:110px; text-align:right; padding:0 }
+  .spatial-workspace .workspace-map:has(.stop-diagram) {
+    background-color:var(--canvas);
+    background-image:radial-gradient(color-mix(in srgb,var(--muted) 21%,transparent) .8px, transparent .9px);
+    background-size:18px 18px;
+  }
+  .spatial-workspace .stop-diagram { background:transparent }
+}
+.stop-plot .pin-leader line { stroke:var(--ink); stroke-dasharray:none; stroke-width:1; opacity:.45 }
+.stop-plot .pin-leader circle { fill:var(--muted) }
+.stop-diagram header { white-space:nowrap }
+.stop-diagram .diagram-target {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:550; color:var(--brand);
+}
+@media(max-width:420px) { .stop-diagram header { gap:6px } }

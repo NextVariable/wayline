@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { groupBusinessTrips, tripPlaces } from "../lib/businessTrips";
+import { tripNeeds } from "../lib/businessOrders";
 import type { CalendarEntry } from "../lib/calendarEvents";
 import { initialUserPlaces } from "./fixtures/userPlaces";
 
@@ -97,4 +98,31 @@ it("retains a confirmed association while the ticket matches and releases it aft
   const changed = {...order,to:{name:"南京南站",city:"南京"}};
   const after = assignTripBookings(trips,"苏州",[changed],choice);
   expect([...after.values()].flatMap(plan=>plan.legs.flatMap(leg=>leg.orders))).toEqual([]);
+});
+
+it("keeps an adjacent same-city event without a venue and plans around its confirmed time", () => {
+  const confirmed = event("客户 workshop", "14", "杭州");
+  const pending = { ...event("次日产品评审", "15", "杭州", "14"), place: undefined, location: "示例研究院杭州授课点" };
+  const [trip] = groupBusinessTrips([pending, confirmed], home, "2026-11-14");
+  expect(trip.days.map(day => day.events.map(item => item.id))).toEqual([["客户 workshop"], ["次日产品评审"]]);
+  expect(tripPlaces(trip).flatMap(item => item.calendarEventIds)).toEqual(["客户 workshop"]);
+  const { legs, nights } = tripNeeds(trip, home.home);
+  expect(legs.at(-1)).toMatchObject({ from: "杭州", to: "苏州", afterEventId: pending.id, after: pending.end });
+  expect(nights.map(night => night.date)).toEqual(["2026-11-14"]);
+});
+
+it("keeps tentative destinations out of unrelated or distant trips", () => {
+  const anchor = event("客户会议", "14", "杭州");
+  const pending = (id: string, day: string, location: string) =>
+    ({ ...event(id, day, "杭州"), place: undefined, location });
+  const [trip] = groupBusinessTrips([
+    anchor,
+    pending("可能同趟", "15", "杭州授课点"),
+    pending("太远", "16", "杭州某会场"),
+    pending("其他城市", "15", "南京某会场"),
+    pending("待选城市", "15", "会场待定"),
+    pending("线上会议", "15", "杭州 https://example.com/meeting"),
+    pending("城市冲突", "15", "上海某机构杭州会场"),
+  ], home, date);
+  expect(trip.days.flatMap(day => day.events.map(item => item.id))).toEqual(["客户会议", "可能同趟"]);
 });

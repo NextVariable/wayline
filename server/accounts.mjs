@@ -1,3 +1,4 @@
+import { invitePolicy } from "./invitations.mjs";
 /** Google sign-in, browser sessions and one stored workspace per account. */
 import {randomBytes, createHash, timingSafeEqual} from 'node:crypto';
 import {resolve} from 'node:path';
@@ -29,6 +30,7 @@ function readCookies(req) {
 }
 
 export function createAccountService({env = process.env, fetcher = fetch, now = Date.now, openVault = openCalendarVault, maxWorkspaceBytes = MAX_WORKSPACE_BYTES, onOwnerDeleted = async () => {}} = {}) {
+  const invited = invitePolicy(env);
   const base = new URL(env.PUBLIC_ORIGIN || `http://127.0.0.1:${env.PORT || 8787}`);
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
   if (base.pathname !== '/' || base.search || base.hash || base.username || base.password || (!local && base.protocol !== 'https:')) throw new Error('登录需要 HTTPS 或本机地址');
@@ -80,6 +82,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     const session = store.data.sessions[hash(token)];
     if (!session || session.until <= now()) return null;
     const account = store.data.accounts[session.account];
+    if (invited && !invited(account?.email)) return null;
     return account ? {id: session.account, email: account.email, name: account.name} : null;
   }
 
@@ -88,7 +91,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     const mailbox = purpose === 'gmail';
     if (mailbox && !gmail.enabled) return send(res, 200, {enabled: false});
     if (!configured) return send(res, 200, {configured: false});
-    const account = mailbox ? await accountFor(req) : null;
+    const account = mailbox ? await checkedAccount(req) : null;
     if (mailbox && !account) fail(401, '请先登录 Wayline');
     const store = await vault();
     for (const [id, flow] of Object.entries(store.data.flows)) if (flow.until <= now()) delete store.data.flows[id];
@@ -137,6 +140,8 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     if (!token.access_token) fail(502, 'Google 未返回有效登录');
     const profile = await jsonFetch('https://openidconnect.googleapis.com/v1/userinfo', {headers: {Authorization: `Bearer ${token.access_token}`}});
     if (typeof profile.sub !== 'string' || !profile.sub) fail(502, 'Google 未返回账号信息');
+    if (invited && (profile.email_verified !== true || !invited(profile.email)))
+      fail(403, '这个 Google 账号尚未受邀。请使用受邀邮箱登录。');
     const id = hash(profile.sub);
     if (flow.mailBinding) {
       if (!same(id, flow.mailBinding.account)) fail(403, '请使用与 Wayline 登录一致的 Google 账号');
@@ -184,15 +189,25 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
     send(res, 200, account ? {configured: true, signedIn: true, account} : {configured: true, signedIn: false});
   }
 
+  // A tab may outlive the session under which it loaded its local workspace.
+  // Never let a tab select an identity. This hint can only reject a changed session.
+  async function checkedAccount(req) {
+    const account = await accountFor(req);
+    const expected = req.headers['x-wayline-owner'];
+    if (expected !== undefined && (!account || expected !== 'google:' + account.id))
+      fail(401, '当前账号已变化，请重新打开行程');
+    return account;
+  }
+
   async function gmailRequest(req, res, action) {
     if (action === 'status' && req.method === 'GET') {
       if (!configured) return send(res, 200, {enabled:false, connected:false, reason:'google_unavailable'});
       if (!gmail.enabled) return send(res, 200, {enabled:false, connected:false, reason:'disabled'});
-      const account = await accountFor(req);
+      const account = await checkedAccount(req);
       if (!account) return send(res, 401, {enabled:true, connected:false, reason:'sign_in', error:'请先登录 Wayline'});
       return send(res, 200, await gmail.status(account.id));
     }
-    const account = await accountFor(req);
+    const account = await checkedAccount(req);
     if (!account) fail(401, '请先登录 Wayline');
     if (req.method !== 'POST') fail(405, '不支持的请求');
     guardMutation(req);
@@ -220,7 +235,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
   async function workspace(req, res) {
     if (req.method === 'PUT') guardMutation(req);
     else if (req.method !== 'GET') fail(405, '不支持的请求');
-    const account = await accountFor(req);
+    const account = await checkedAccount(req);
     if (!account) fail(401, '请先登录');
     const body = req.method === 'PUT' ? await readLimitedJson(req) : null;
     const store = await vault();
@@ -254,7 +269,7 @@ export function createAccountService({env = process.env, fetcher = fetch, now = 
 
   async function deleteAccount(req, res) {
     guardMutation(req);
-    const account = await accountFor(req);
+    const account = await checkedAccount(req);
     if (!account) fail(401, '请先登录');
     const body = await readLimitedJson(req);
     if (body?.confirm !== 'DELETE' || body?.acknowledge !== 'permanent') fail(400, '请明确确认永久删除');

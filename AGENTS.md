@@ -1,10 +1,12 @@
 # 在 Wayline 中协作
 
+**主线**　从最新 main 开发。公开示例按 deploy/francis/README.md 构建。私人站点按 hosting/v7/README.md 保留身份隔离，另跑站点测试。不得把个人数据打包进公开版。
+
 ## 接手任务
 
 - 先看 `git status --short --branch`、当前提交与目标分支。保留其他人尚未提交的工作。新任务通常从最新 `main` 创建短期分支，已有任务继续使用原分支。
 - [PRD](docs/PRD.md) 说明产品目标，[PRODUCT.md](PRODUCT.md) 记录主线现状，[DESIGN.md](DESIGN.md) 说明交互要求。按任务查[架构](docs/ARCHITECTURE.md)、[开发路线](docs/ROADMAP.md)和[贡献指南](CONTRIBUTING.md)。
-- `codex/wayline-v6` 用作界面对照，`release/wayline-preview` 用于演示。复用旧实现时按[快照](docs/archive/README.md)核对差异。旧版 README 中的分支切换指令只适用于当时的环境。
+- `codex/wayline-v6` 用作界面对照，`release/wayline-preview` 只作历史对照。复用旧实现时按[快照](docs/archive/README.md)核对差异。旧版 README 中的分支切换指令只适用于当时的环境。
 
 ## 修改与验证
 

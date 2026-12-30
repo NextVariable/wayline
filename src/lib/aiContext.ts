@@ -92,7 +92,7 @@ export interface CopilotPlace {
   routeAccess?: Place["routeAccess"];
 }
 
-interface CopilotRoutePair { fromEventId:string; toEventId:string; departure?:string }
+interface CopilotRoutePair { fromEventId:string; toEventId:string; departure?:string; transitDeparture?:string; taxiDeparture?:string; selfDriveDeparture?:string }
 
 export interface CopilotContext {
   owner: string;

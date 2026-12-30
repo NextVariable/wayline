@@ -13,9 +13,17 @@
   },
   "type": "module",
   "scripts": {
+    "build:hosted": "tsc --noEmit && vite build --mode hosted --outDir dist-hosted",
+    "start:hosted": "node --env-file-if-exists=.env.hosted scripts/start-hosted.mjs",
+    "test:sites": "node scripts/test-sites.mjs",
+    "check:r3": "node scripts/check-r3.mjs",
+    "test:hosted": "node tests/hosted/smoke.mjs",
     "start": "node server/index.mjs",
+    "candidate": "npm run build -- --mode candidate && node --env-file=.env.local scripts/local-candidate.mjs",
     "dev": "vite --host 127.0.0.1 --port 3000",
     "build": "tsc --noEmit && vite build",
+    "build:mac": "tsc --noEmit && vite build --mode mac",
+    "build:public": "tsc --noEmit && vite build --mode public-preview --outDir dist-public && node scripts/prepare-public-preview.mjs",
     "test": "vitest run",
     "preview": "vite preview",
     "providers:install": "npm ci --prefix server/provider-runtime --omit=dev --ignore-scripts --no-audit --no-fund",
@@ -31,7 +39,6 @@
     "lucide-react": "^0.468.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "react-leaflet": "^5.0.0",
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {

@@ -1,5 +1,7 @@
 # Wayline 技术架构
 
+R3 私有站从 [Worker](../deploy/sites/worker/index.js) 进入，使用站点身份与加密存储。[个人工作台](../src/r3/PersonalLive.tsx) 加载[高德 JS 地图](../src/r3/LiveMap.tsx)。[构建适配](../deploy/sites/sites.patch)只在独立副本中应用。下文为主线架构。
+
 [文档中心](README.md) · [本地配置](development.md) · [主线功能](../PRODUCT.md) · [开发路线](ROADMAP.md)
 
 本文描述 `main` 的完整工作台。浏览器负责界面和交互，Node 同源服务负责账号、外部来源和供应商请求。主线的产品目标见 [PRD](PRD.md)，V6 样例能力单独查阅[历史档案](archive/README.md)。

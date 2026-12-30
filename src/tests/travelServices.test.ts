@@ -57,7 +57,7 @@ it('queries transit using provider city codes and Shanghai departure time, prese
  const api=createTravelServices({amapKey:'test',fetchImpl:async(value:string)=>{url=new URL(value);return {ok:true,json:async()=>({status:'1',route:{transits:[{distance:'3000',cost:{duration:'1800',transit_fee:'5'},segments:[{walking:{cost:{duration:'300'},steps:[{polyline:{polyline:'121.4,31.2;121.41,31.21'}}]},bus:{buslines:[{polyline:{polyline:'121.41,31.21;121.42,31.22'}}]}}]}]}})};}});
  const places=[{name:'A',lat:31.2,lng:121.4,citycode:'021'},{name:'B',lat:31.22,lng:121.42,citycode:'021'}];
  const result=await api.route({places,mode:'transit',departure:'2026-11-02T01:00:00+00:00'});
- expect(url!.pathname).toContain('transit/integrated');expect(url!.searchParams.get('time')).toBe('09:00');
+ expect(url!.pathname).toContain('transit/integrated');expect(url!.searchParams.get('time')).toBe('09-00');
  expect(url!.searchParams.get('city1')).toBe('021');expect(result.duration).toBe(1800);
  expect(result.legs[0]).toMatchObject({walkingDuration:300,transfers:0,cost:{amount:5,currency:'CNY',basis:'per_person'}});
  await expect(api.route({places:places.map(p=>({...p,citycode:'上海'})),mode:'transit',departure:'2026-11-02T09:00:00+08:00'})).rejects.toThrow('城市编码');
@@ -110,11 +110,12 @@ it("passes POI IDs and mode-specific access points with no extra lookup", async 
     {name:"会场甲",lat:31.2,lng:121.4,routeAccess:{poiId:"B00157917M",citycode:"021",exit:{lat:31.20002,lng:121.40001}}},
     {name:"会场乙",lat:31.21,lng:121.41,routeAccess:{poiId:"B00155MPRL",citycode:"021",entrance:{lat:31.21003,lng:121.41002},vehicle:{lat:31.211,lng:121.412}}},
   ];
+  vi.spyOn(Date,"now").mockReturnValueOnce(Date.parse("2026-11-25T12:00:00.000Z"));
   const transit=await api.route({places,mode:"transit",departure:"2026-11-25T16:20:00.000Z"});
   const car=await api.route({places,mode:"driving"});
   expect(urls.map(url=>url.pathname)).toEqual(["/v5/direction/transit/integrated","/v5/direction/driving"]);
   expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({
-    date:"2026-11-26",time:"00:20",strategy:"0",originpoi:"B00157917M",destinationpoi:"B00155MPRL",
+    date:"2026-11-26",time:"00-20",strategy:"0",originpoi:"B00157917M",destinationpoi:"B00155MPRL",
     origin:"121.400010,31.200020",destination:"121.410020,31.210030",
   });
   expect(Object.fromEntries(urls[1].searchParams)).toMatchObject({

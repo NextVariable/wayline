@@ -1,7 +1,9 @@
+import { TIME_AWARE_CLOCK, TIME_AWARE_DAYS, TIME_AWARE_EVENTS, TIME_AWARE_PAST_EVENTS, TIME_AWARE_PLACES } from "./timeAwareCase";
+import { localExample, isPublicPreview } from "./publicPreview";
 import { isShowcase } from "./spatialMedia";
 import { demoRoute } from "./demoRoute";
-import type { CalendarEntry, PlaceResolution } from "./calendarEvents";
-import { calendarKey } from "./calendarEvents";
+import type { CalendarEntry } from "./calendarEvents";
+import { calendarKey, readCalendarEntries } from "./calendarEvents";
 import type { BusinessTripSettings } from "./businessTrips";
 import { writeBusinessTripSettings } from "./businessTrips";
 import type { Mailbox } from "./useTripMailbox";
@@ -13,9 +15,12 @@ import type { TodayLegPair, TravelMode } from "./todayMap";
 import type { BookingChange, RailOrder } from "./businessOrders";
 
 /** A local-only owner. Nothing here is ever written to a signed-in account. */
-export const DEMO_OWNER = isShowcase ? "demo:showcase" : "demo:wayline";
+export const DEMO_OWNER = localExample ? "demo:candidate" : isPublicPreview ? "demo:public" : isShowcase ? "demo:showcase" : "demo:wayline";
 export const DEMO_USER: AppUser = { id: DEMO_OWNER, label: "演示工作区", method: "local" };
-export const DEMO_HOME = "上海";
+/** The demo always replays the 2026-12-05 → 12-06 Suzhou → Shanghai trip. */
+export const DEMO_HOME = "苏州";
+/** The demo clock, so Today is always 12/5 no matter when the workspace is opened. */
+export const DEMO_NOW = TIME_AWARE_CLOCK;
 import { setDemoFlag } from "./demoScope";
 export { readDemoMode } from "./demoScope";
 
@@ -24,7 +29,7 @@ const DEMO_UTC_OFFSET_MS = 8 * 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 /** Demo dates always follow Asia/Shanghai, so hosts in other zones see the same scenario days. */
-export function demoDay(offset: number, now = Date.now()) {
+export function demoDay(offset: number, now = DEMO_NOW) {
   const date = new Date(now + DEMO_UTC_OFFSET_MS + offset * DAY_MS);
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
@@ -38,22 +43,9 @@ function place(id: string, name: string, city: string, lat: number, lng: number,
   };
 }
 
-const pudong = place("demo-pudong", "陆家嘴会议中心", DEMO_HOME, 31.245, 121.505, "浦东新区陆家嘴环路", "business");
-const peoplesSquare = place("demo-peoples", "人民广场会议厅", DEMO_HOME, 31.232, 121.475, "黄浦区人民大道", "business");
-const hongqiao = place("demo-hongqiao", "虹桥商务区", DEMO_HOME, 31.2, 121.32, "闵行区申长路", "business");
-const shanghaiStation = place("demo-sh-station", "上海站", DEMO_HOME, 31.249, 121.455, "静安区秣陵路", "transport");
-const suzhouStation = place("demo-sz-station", "苏州站", "苏州", 31.33, 120.61, "姑苏区苏站路", "transport");
-const suzhouCenter = place("demo-sz-center", "苏州中心", "苏州", 31.32, 120.67, "工业园区苏绣路", "business");
-const suzhouHighTech = place("demo-sz-high-tech", "苏州高新区管委会", "苏州", 31.3, 120.55, "虎丘区科普路", "business");
-const jinjiLake = place("demo-jinji", "金鸡湖", "苏州", 31.31, 120.7, "工业园区金鸡湖大道", "food");
-const sipGeneric = place("demo-sip", "苏州工业园区", "苏州", 31.31, 120.72, "工业园区（地点待确认）", "business");
-const expo = place("demo-sip-expo", "苏州国际博览中心", "苏州", 31.315, 120.72, "工业园区苏州大道东", "business");
-const culture = place("demo-sip-culture", "苏州文化艺术中心", "苏州", 31.32, 120.7, "工业园区观枫街", "business");
-const ambiguousPlace: PlaceResolution = { status: "ambiguous", text: "苏州工业园区某中心", candidates: [expo, culture] };
-
 interface DemoEventInput {
   id: string; title: string; day: string; start: string; end: string;
-  location: string; place?: Place; resolution?: PlaceResolution; description?: string;
+  location: string; place?: Place; description?: string;
 }
 function event(input: DemoEventInput): CalendarEntry {
   return {
@@ -62,49 +54,65 @@ function event(input: DemoEventInput): CalendarEntry {
     start: at(input.day, input.start), end: at(input.day, input.end),
     allDay: false, timezone: "Asia/Shanghai", calendar: "演示日历",
     ...(input.place && { place: input.place }),
-    ...(input.resolution && { placeResolution: input.resolution }),
   };
 }
 
-/** Synthetic calendar. Dates are relative to the day the demo is opened. */
-export function demoCalendarEntries(now = Date.now()): CalendarEntry[] {
-  const today = demoDay(0, now);
-  const tomorrow = demoDay(1, now);
-  const dayAfter = demoDay(2, now);
-  return [
-    event({ id: "demo-d0-1", title: "客户例会", day: today, start: "09:30", end: "10:30", location: "陆家嘴会议中心", place: pudong }),
-    event({ id: "demo-d0-2", title: "产品评审", day: today, start: "11:00", end: "12:00", location: "人民广场会议厅", place: peoplesSquare }),
-    event({ id: "demo-d0-3", title: "签约会", day: today, start: "11:45", end: "12:45", location: "虹桥商务区", place: hongqiao }),
-    event({ id: "demo-d1-train", title: "G7002 上海→苏州", day: tomorrow, start: "07:30", end: "08:10", location: "上海站", place: shanghaiStation, description: "演示用铁路行程，同时存在于 Gmail 订单中" }),
-    event({ id: "demo-d1-1", title: "苏州园区客户拜访", day: tomorrow, start: "10:00", end: "11:30", location: "苏州工业园区某中心", place: sipGeneric, resolution: ambiguousPlace }),
-    event({ id: "demo-d1-2", title: "方案评审", day: tomorrow, start: "14:00", end: "15:30", location: "苏州中心", place: suzhouCenter }),
-    event({ id: "demo-d1-3", title: "客户晚宴", day: tomorrow, start: "18:30", end: "20:00", location: "金鸡湖", place: jinjiLake }),
-    event({ id: "demo-d2-1", title: "项目复盘", day: dayAfter, start: "09:30", end: "10:30", location: "苏州中心", place: suzhouCenter }),
-    event({ id: "demo-d2-2", title: "供应商会议", day: dayAfter, start: "11:00", end: "12:00", location: "苏州高新区管委会", place: suzhouHighTech }),
-    event({ id: "demo-d2-3", title: "收尾沟通", day: dayAfter, start: "17:00", end: "18:00", location: "苏州中心", place: suzhouCenter }),
-  ].sort((a, b) => a.start.localeCompare(b.start));
+/** The single synthetic calendar: the 12/5–12/6 trip plus the two days that came before it. */
+export function demoCalendarEntries(): CalendarEntry[] {
+  const rows = [
+    ...TIME_AWARE_PAST_EVENTS.map(([id, day, start, end, key, title]) => [id, day, start, end, key, title] as const),
+    ...TIME_AWARE_EVENTS.map(([id, day, start, end, key, title]) => [id, TIME_AWARE_DAYS[day], start, end, key, title] as const),
+  ].map(([id, day, start, end, key, title]) => {
+    const [name, city, lat, lng, address, category] = TIME_AWARE_PLACES[key];
+    return event({ id: `demo-${id}`, day, start, end, title, location: name,
+      place: place(`demo-${key}`, name, city, lat, lng, address, category),
+      description: id === "lunch" || id === "dinner" ? "餐厅待定，以附近活动地点为通勤锚点。" : undefined });
+  });
+  return rows.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export function demoSavedPlaces(): Place[] {
+  return (["hku", "west", "hotel"] as const).map(key => {
+    const [name, city, lat, lng, address, category] = TIME_AWARE_PLACES[key];
+    return {...place(`demo-saved-${key}`, name, city, lat, lng, address, category),type:"user",source:"saved",isSaved:true};
+  });
+}
+
+function seedDemoPlaces() {
+  const key = `whatto.userPlaces.${DEMO_OWNER}`;
+  if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(demoSavedPlaces()));
 }
 
 export const demoBusinessSettings: BusinessTripSettings = { home: DEMO_HOME, boundaries: {} };
 
-export function createDemoMailbox(now = Date.now()): Mailbox {
-  const tomorrow = demoDay(1, now);
-  const dayAfter = demoDay(2, now);
+export function createDemoMailbox(now = DEMO_NOW): Mailbox {
+  const [first, second] = TIME_AWARE_DAYS;
   const orders: RailOrder[] = [
-    { id: "demo-order-g7002", train: "G7002", origin: "上海", destination: "苏州", departAt: at(tomorrow, "07:30"), arriveAt: at(tomorrow, "08:10") },
-    { id: "demo-order-g7010", train: "G7010", origin: "苏州", destination: "上海", departAt: at(dayAfter, "16:00"), arriveAt: at(dayAfter, "16:45") },
-    { id: "demo-order-g7026", train: "G7026", origin: "苏州", destination: "上海", departAt: at(dayAfter, "17:30"), arriveAt: at(dayAfter, "18:15") },
+    { id: "demo-outbound", train: "G7209", origin: "苏州园区站", destination: "上海站", departAt: at(first, "07:36"), arriveAt: at(first, "08:06") },
+    { id: "demo-return", train: "G7376", origin: "上海虹桥站", destination: "苏州园区站", departAt: at(second, "16:36"), arriveAt: at(second, "17:00") },
   ];
-  const changes: BookingChange[] = [
-    { id: "demo-change-g7010", kind: "rail", state: "cancelled", observedAt: now - 30_000, from: "苏州", to: "上海", number: "G7010", start: at(dayAfter, "16:00") },
-  ];
-  return { connected: true, lastSync: now - 60_000, orders, bookings: [], changes, singleSample: false };
+  // The return ticket was rebooked from the 16:12 service to the 16:36 one.
+  const changes: BookingChange[] = [{
+    id: "demo-rebooked", kind: "rail", state: "changed", replacementId: "demo-return", number: "G7370",
+    from: "上海虹桥站", to: "苏州园区站", start: at(second, "16:12"), observedAt: now - 120_000,
+  }];
+  return { connected: true, lastSync: now - 60_000, orders, changes, singleSample: false,
+    bookings: [{ id: "demo-stay", kind: "stay", city: "上海", to: TIME_AWARE_PLACES.hotel[0], start: at(first, "20:45"), end: at(second, "08:45") }],
+  };
 }
 
+export const isDemoCongestionLeg = (pair: TodayLegPair) => pair.from.event.id === "demo-expo" && pair.to.event.id === "demo-visit";
+
 /** Demo routes are estimates and cannot confirm that someone will be late. */
-export function demoLegResults(pairs: TodayLegPair[], now = Date.now()): Record<string, Partial<Record<TravelMode, LegResult>>> {
+export function demoLegResults(pairs: TodayLegPair[], now = DEMO_NOW, congestion = false): Record<string, Partial<Record<TravelMode, LegResult>>> {
   return Object.fromEntries(pairs.map(pair => [pair.id, Object.fromEntries(
-    [...ALL_MODES, "selfDrive" as const].map(mode => [mode, demoRoute(pair.from.place, pair.to.place, mode, now, pair.sameSpot)]),
+    [...ALL_MODES, "selfDrive" as const].map(mode => {
+      const route = demoRoute(pair.from.place, pair.to.place, mode, now, pair.sameSpot);
+      // The one leg the case replays: 西岸 → 张江 grows from 28 to 40 minutes in the simulated peak.
+      if (isDemoCongestionLeg(pair) && mode === "driving")
+        return [mode, { ...route, source: "synthetic", minutes: congestion ? 40 : 28, previousMinutes: congestion ? 28 : undefined }];
+      return [mode, route];
+    }),
   )]));
 }
 
@@ -117,22 +125,31 @@ function removeDemoKeys() {
 }
 
 /** Writes only demo-owned keys. Safe to call repeatedly. */
-export function seedDemoWorkspace(now = Date.now()) {
-  const events = demoCalendarEntries(now);
+export function seedDemoWorkspace() {
+  const events = demoCalendarEntries();
   localStorage.setItem(calendarKey(DEMO_OWNER), JSON.stringify(events));
   writeBusinessTripSettings(DEMO_OWNER, demoBusinessSettings);
-  try { localStorage.removeItem(`whatto.userPlaces.${DEMO_OWNER}`); } catch { /* ignore */ }
+  seedDemoPlaces();
   return events;
 }
 
-export function enterDemo(now = Date.now()) {
-  seedDemoWorkspace(now);
+export function ensureDemoWorkspace() {
+  seedDemoPlaces();
+  const current = readCalendarEntries(DEMO_OWNER);
+  if (current.some(event => event.id === "demo-competition")) return;
+  const retained = current.filter(event => !event.id.startsWith("demo-"));
+  localStorage.setItem(calendarKey(DEMO_OWNER), JSON.stringify([...demoCalendarEntries(), ...retained]));
+  if (!current.length) writeBusinessTripSettings(DEMO_OWNER, demoBusinessSettings);
+}
+
+export function enterDemo() {
+  ensureDemoWorkspace();
   setDemoFlag(true);
 }
 
-export function resetDemo(now = Date.now()) {
+export function resetDemo() {
   removeDemoKeys();
-  const events = seedDemoWorkspace(now);
+  const events = seedDemoWorkspace();
   setDemoFlag(true);
   return events;
 }

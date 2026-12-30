@@ -10,7 +10,7 @@ import {openCalendarVault} from '../../server/calendar-vault.mjs';
 const scope='https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 function response(){return {status:200,headers:{} as Record<string,any>,body:'',headersSent:false,setHeader(k:string,v:any){this.headers[k]=v;},writeHead(status:number,headers:object={}){this.status=status;Object.assign(this.headers,headers);this.headersSent=true;},end(value=''){this.body=value;}};}
 const normal=(id='event',location='上海虹桥站')=>({id,iCalUID:id,summary:'客户会议',location,updated:'2026-10-29T01:00:00Z',start:{dateTime:'2026-10-30T09:00:00+08:00'},end:{dateTime:'2026-10-30T10:00:00+08:00'}});
-function setup(accountFor?: (request: {headers: {cookie?: string}}) => Promise<{id:string;email:string}|null>, disk?:string, originOverride?:string){
+function setup(accountFor?: (request: {headers: {cookie?: string}}) => Promise<{id:string;email:string}|null>, disk?:string, originOverride?:string, hosted=false){
  let clock=Date.parse('2026-10-29T01:00:00Z'),pages:any[][]=[[normal()]],failurePage=-1,revoked=false,nullErrorBody=false,failSave=false,primaryId='primary@test',quota=false,rejectDelta=false;
  const store={data:{sessions:{},connections:{},flows:{}} as any,save:vi.fn(async()=>{if(failSave)throw new Error('disk');})};
  const fetcher=vi.fn(async(input:string,options:any={})=>{const url=new URL(input);const result=(data:any,status=200)=>({ok:status===200,status,json:async()=>data});
@@ -20,7 +20,7 @@ function setup(accountFor?: (request: {headers: {cookie?: string}}) => Promise<{
  if(quota)return result({error:{errors:[{reason:'userRateLimitExceeded'}]}},403);
  const page=Number(url.searchParams.get('pageToken')||0);if(page===failurePage)return result({},503);return result({items:pages[page]||[],...(page+1<pages.length?{nextPageToken:String(page+1)}:{})});
  });
- const createService=()=>createGoogleCalendarService({env:{GOOGLE_CLIENT_ID:'test-id',GOOGLE_CLIENT_SECRET:'test-secret',...(disk ? {CALENDAR_DATA_DIR:disk} : {}),PUBLIC_ORIGIN:originOverride || 'http://127.0.0.1:8787'},fetcher,now:()=>clock,...(disk ? {} : {openVault:async()=>store}),accountFor});
+ const createService=()=>createGoogleCalendarService({env:{...(hosted?{WAYLINE_HOSTED:'1',WAYLINE_INVITED_EMAILS:'primary@example.test,second@example.test'}:{}),GOOGLE_CLIENT_ID:'test-id',GOOGLE_CLIENT_SECRET:'test-secret',...(disk ? {CALENDAR_DATA_DIR:disk} : {}),PUBLIC_ORIGIN:originOverride || 'http://127.0.0.1:8787'},fetcher,now:()=>clock,...(disk ? {} : {openVault:async()=>store}),accountFor});
  let service=createService();
  const call=async(path:string,method='GET',body:any=undefined,cookie='',origin=originOverride || 'http://127.0.0.1:8787')=>{const req=Readable.from(body===undefined?[]:[JSON.stringify(body)]) as any;req.url='/api/calendar/google/'+path;req.method=method;req.headers={cookie,...(method==='POST'?{origin,'content-type':'application/json'}:{})};const res=response();await service.handle(req,res);return {...res,json:()=>JSON.parse(res.body)};};
  const authorize=async(owner='guest')=>{const connected=await call('connect?owner='+owner,'POST',{},'');const cookie=connected.headers['Set-Cookie'].split(';')[0];const auth=new URL(connected.json().url);const callback=await call('callback?state='+auth.searchParams.get('state')+'&code=code','GET',undefined,cookie);expect(callback.status).toBe(200);expect(callback.body).toContain('calendar=connected');return {cookie,auth};};
@@ -274,4 +274,33 @@ it('keeps a later event when an older cancellation is replayed in an overlapping
  s.advance(120001);
  await s.service.tick();
  expect((await s.call('status?owner=guest','GET',undefined,cookie)).json().events).toHaveLength(1);
+});
+
+it('restores the hosted calendar on a second device for the same account only',async()=>{
+ let user: {id:string;email:string} | null = {id:'first', email:'primary@example.test'};
+ const s=setup(async()=>user,undefined,undefined,true);
+ s.setPrimary(user.email);
+ const {cookie}=await s.authorize('google:first');
+ const selection=await s.call('select?owner=google:first','POST',{calendarIds:[user.email]},cookie);
+ expect(selection.status).toBe(200);
+ const status=()=>s.call('status?owner=google:first');
+ expect((await status()).json().events).toHaveLength(1);
+ user={id:'second',email:'second@example.test'};
+ expect((await status()).status).toBe(401);
+ expect((await s.call('status?owner=google:second','GET',undefined,cookie)).json().connected).toBe(false);
+ expect((await s.call('status?owner=guest')).status).toBe(401);
+ user=null;
+ expect((await status()).status).toBe(401);
+ user={id:'first', email:'primary@example.test'};
+ expect((await s.call('disconnect?owner=google:first','POST',{})).status).toBe(200);
+ expect((await s.call('status?owner=google:first','GET',undefined,cookie)).json().connected).toBe(false);
+});
+
+it('keeps hosted calendar consent state bound to its initiating browser',async()=>{
+ const s=setup(async()=>({id:'first',email:'primary@example.test'}),undefined,undefined,true);
+ const request=await s.call('connect?owner=google:first','POST',{});
+ const state=new URL(request.json().url).searchParams.get('state');
+ const otherTab=await s.call('callback?state='+state+'&code=code');
+ expect(otherTab.status).toBe(400);
+ expect(s.fetcher).not.toHaveBeenCalled();
 });

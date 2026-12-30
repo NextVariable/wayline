@@ -4,8 +4,8 @@ import { ScheduleAgenda } from "../components/ScheduleAgenda";
 import { initialUserPlaces } from "./fixtures/userPlaces";
 import type { CalendarEntry } from "../lib/calendarEvents";
 
-const today = new Date(2026, 10, 13, 12);
-const iso = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString();
+const today = new Date("2026-11-13T12:00:00+08:00");
+const iso = (day: number, hour: number) => new Date(Date.UTC(2026, 10, day, hour - 8)).toISOString();
 const event = (id: string, start: string, end: string, allDay = false): CalendarEntry => ({
   id, uid: id, title: id, location: "", description: "", calendar: "测试", timezone: "", start, end, allDay,
 });
@@ -38,4 +38,13 @@ it("separates past events using the exclusive end of all-day entries", () => {
   expect(html).toContain("昨天结束的全天安排");
   expect(html).not.toContain("仍在进行的跨日活动");
   expect(html).not.toContain("手动安排");
+});
+
+it("keeps the Shanghai date and time when a device displays another local day", () => {
+  const html = renderToStaticMarkup(<ScheduleAgenda
+    events={[event("返程", "2026-12-05T16:36:00Z", "2026-12-05T17:00:00Z")]}
+    selectedDay="2026-12-06" schedules={[]} past={false} onPeriodChange={noop}
+    connected onSearch={async () => []} onSelectPlace={noop} onEdit={noop} onDelete={noop} onToggleCompleted={noop} />);
+  expect(html).toContain("00:36");
+  expect(html).toContain("01:00");
 });

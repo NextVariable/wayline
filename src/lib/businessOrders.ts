@@ -1,7 +1,7 @@
 import rail from "../../server/main-passenger-rail.json";
 import { namedRoute, orderKind, orderText, serviceNumber } from "../../shared/travel-order.mjs";
 import type { Place } from "../types/place";
-import type { BusinessTrip } from "./businessTrips";
+import { tripEventCity, type BusinessTrip } from "./businessTrips";
 import type { CalendarEntry } from "./calendarEvents";
 import type { SourceProvenance } from "./tripDomain";
 import { cityKey } from "./citySelection";
@@ -14,6 +14,7 @@ export interface TripBooking {
   start: string; end?: string; from?: OrderPoint; to: OrderPoint;
   state?: "confirmed" | "cancelled" | "changed" | "review";
   provenance?: SourceProvenance[];
+  replacementId?:string; refunded?:boolean;
 }
 export interface GmailBooking {
   city?: string; id: string; kind: "flight" | "stay"; number?: string; start: string; end: string; from?: string; to: string;
@@ -21,6 +22,7 @@ export interface GmailBooking {
 export interface BookingChange {
   id:string; kind:BookingKind; state:"cancelled"|"changed"|"review"; observedAt:number;
   from?:string; to:string; city?:string; number?:string; start:string; end?:string;
+  replacementId?:string; refunded?:boolean;
 }
 export interface RailOrder { id: string; train: string; origin: string; destination: string; departAt: string; arriveAt?: string }
 const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
@@ -95,7 +97,7 @@ export function collectTripBookings(events: CalendarEntry[], railOrders: RailOrd
   const incoming: TripBooking[] = [
     ...railOrders.map((row): TripBooking => ({ id: row.id, source: "Gmail", kind: "rail", number: row.train, start: row.departAt, end: row.arriveAt,
       from: bookingPoint(row.origin, "rail", cities), to: bookingPoint(row.destination, "rail", cities) })),
-    ...changes.map((row): TripBooking => ({ id:row.id, kind:row.kind, state:row.state, number:row.number,
+    ...changes.map((row): TripBooking => ({ id:row.id, kind:row.kind, state:row.state, replacementId:row.replacementId, refunded:row.refunded, number:row.number,
       start:row.start, end:row.end, source:"Gmail", from:row.from ? bookingPoint(row.from,row.kind,cities) : undefined,
       to:{...bookingPoint(row.to,row.kind,cities), ...(row.city && {city:cityKey(row.city)})},
       provenance:[{source:"gmail",recordId:row.id,observedAt:row.observedAt, confidence:row.state === "review" ? "inferred" : "recorded"}],
@@ -119,6 +121,8 @@ export function collectTripBookings(events: CalendarEntry[], railOrders: RailOrd
     if (incomingAt && knownAt && incomingAt < knownAt) return;
     if (target.state && (stateRank[target.state] ?? 0) > (stateRank[item.state] ?? 0)) return;
     target.state = item.state;
+    target.replacementId = item.replacementId;
+    target.refunded = item.refunded;
   };
   const exactMatch = (item: TripBooking) => bookings.find(known => known.kind === item.kind && (item.kind === "stay"
     ? chinaDate(known.start) === chinaDate(item.start) && known.to.name.replace(/\s/g, "") === item.to.name.replace(/\s/g, "") &&
@@ -193,20 +197,24 @@ export function collectTripBookings(events: CalendarEntry[], railOrders: RailOrd
 export interface TravelGap { id: string; from: string; to: string; date: string; after?: string; before?: string; afterEventId?: string; beforeEventId?: string; orders: TripBooking[] }
 export interface StayNight { date: string; city: string; orders: TripBooking[] }
 export function tripNeeds(trip: BusinessTrip, home: string) {
-  const activities = trip.days.flatMap(day => day.events);
+  const activities = trip.days.flatMap(day => day.events.flatMap(event => {
+    const city = tripEventCity(event);
+    return city ? [{ event, city }] : [];
+  }));
+  if (!activities.length) return { legs: [], nights: [] };
   const first = activities[0], last = activities.at(-1)!;
   const makeLeg = (from: string, to: string, date: string, after?: CalendarEntry, before?: CalendarEntry): TravelGap =>
     ({ id: JSON.stringify([from,to,date,after?.end,before?.start]), from:cityKey(from), to:cityKey(to), date, after:after?.end, before:before?.start, afterEventId:after?.id, beforeEventId:before?.id, orders: [] });
-  const legs = [makeLeg(home, first.place.city, eventDay(first), undefined, first)];
+  const legs = [makeLeg(home, first.city, eventDay(first.event), undefined, first.event)];
   for (let i=1; i<activities.length; i++) {
     const from = activities[i-1], to = activities[i];
-    if (cityKey(from.place.city) !== cityKey(to.place.city))
-      legs.push(makeLeg(from.place.city, to.place.city, eventDay(to), from, to));
+    if (from.city !== to.city)
+      legs.push(makeLeg(from.city, to.city, eventDay(to.event), from.event, to.event));
   }
-  legs.push(makeLeg(last.place.city, home, eventDay(last), last));
+  legs.push(makeLeg(last.city, home, eventDay(last.event), last.event));
   const nights: StayNight[] = [];
-  for (let date=eventDay(first); date<eventDay(last) && nights.length<60; date=nextDate(date)) {
-    const city = activities.filter(event => eventDay(event) <= date).at(-1)!.place.city;
+  for (let date=eventDay(first.event); date<eventDay(last.event) && nights.length<60; date=nextDate(date)) {
+    const city = activities.filter(({ event }) => eventDay(event) <= date).at(-1)!.city;
     nights.push({ date, city:cityKey(city), orders: [] });
   }
   return { legs, nights };

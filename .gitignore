@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-public/
+dist-hosted/
 output/playwright/
 output/intent-audit-2026-10-30/
 .tools/
@@ -34,3 +36,10 @@ skills-lock.json
 
 # Backup archives never enter the repository.
 backups/
+
+# Private deployment workspaces and generated Sites artifacts
+/deploy/sites/upstream/
+/deploy/sites/.openai/
+/deploy/sites/worker/assets.js
+**/*.env
+!*.env.example

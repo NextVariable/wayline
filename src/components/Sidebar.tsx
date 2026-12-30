@@ -1,3 +1,4 @@
+import { Field } from "../experience/Controls";
 import { readRecentPlaceSearches, addRecentPlaceSearch, writeRecentPlaceSearches } from "../lib/recentPlaceSearches";
 import { AccountEntry } from "./AccountEntry";
 import type { AccountState } from "../lib/account";
@@ -52,7 +53,6 @@ const filters: UserFilter[] = [
   { kind: "status", value: "all", label: "全部地点" },
   { kind: "category", value: "business", label: "商务办公" },
   { kind: "category", value: "transport", label: "交通枢纽" },
-  { kind: "status", value: "visited", label: "已到访" },
 ];
 
 const categoryIcons = {
@@ -67,6 +67,7 @@ const categoryIcons = {
 
 type Props = {
   todayPanel?: React.ReactNode;
+  todayGrip?: React.ReactNode;
   unified?: boolean;
   calendarHint?: React.ReactNode;
   demoBanner?: React.ReactNode;
@@ -80,6 +81,7 @@ type Props = {
   overviewRequest: number;
   onFilterChange: (filter: UserFilter) => void;
   userPlaces: Place[];
+  contextPlaces?: Place[];
   visitedPlaces: Place[];
   onSelectPlace: (place: Place) => void;
   isOpen: boolean;
@@ -94,6 +96,7 @@ type Props = {
   storageHealthy: boolean;
   
   
+  workspaceSearch?: boolean;
   onOpenWorkspace?: () => void;
   accountStatus?: AccountState["status"];
   accountEmail?: string;
@@ -101,6 +104,8 @@ type Props = {
   onOpenHistory?: () => void;
   onHome?: () => void;
   onOpenSearch: () => void;
+  onCloseSearch?: () => void;
+  onSearchShortcut?: () => void;
   onNavigatePanel: (update: () => void, direction?: "forward" | "back") => void;
   openingEntry?: string | null;
 };
@@ -110,7 +115,9 @@ export function Sidebar(props: Props) {
   const activeFilter: UserFilter = ["status", "category", "combined", "routes"].includes(props.activeFilter.kind) ? props.activeFilter : filters[0];
   const [recent, setRecent] = useState<Place[]>(() => readRecentPlaceSearches(props.ownerId));
   
-  const [query, setQuery] = useState("");
+  const [searchText, setQuery] = useState("");
+  // A dismissed search must not replace the timeline with its result list.
+  const query = props.unified && !props.workspaceSearch ? "" : searchText;
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [results, setResults] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
@@ -123,11 +130,11 @@ export function Sidebar(props: Props) {
   useEffect(() => {
     setBrowsingAll(false);
     setQuery("");
-  }, [props.overviewRequest]);
+  }, [props.overviewRequest, props.workspaceSearch]);
   const input = useRef<HTMLInputElement>(null);
   const suggestionsId = useId();
-  const openSearch = useRef(props.onOpenSearch);
-  openSearch.current = props.onOpenSearch;
+  const openSearch = useRef(props.onSearchShortcut ?? props.onOpenSearch);
+  openSearch.current = props.onSearchShortcut ?? props.onOpenSearch;
   const search = useRef(props.onSearchPlaces);
   search.current = props.onSearchPlaces;
   const cachedSuggestions = useRef(props.getCachedSuggestions);
@@ -203,12 +210,15 @@ export function Sidebar(props: Props) {
   const localMatches = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     if (!keyword) return [];
-    return userPlaces.filter(
-      (p) =>
+    // 当前行程/当天已经出现的地点优先，避免搜索自己行程里的地点却一无所获。
+    const pool = [...(props.contextPlaces ?? []), ...userPlaces];
+    return pool.filter(
+      (p, index, rows) =>
+        rows.findIndex((other) => samePlace(other, p)) === index &&
         `${p.name} ${p.address}`.toLowerCase().includes(keyword),
     );
-  }, [query, userPlaces]);
-  const scoped = getCitiesGuidePlaces(userPlaces, selectedCities);
+  }, [query, userPlaces, props.contextPlaces]);
+  const scoped = props.workspaceSearch ? userPlaces : getCitiesGuidePlaces(userPlaces, selectedCities);
   const showingVisited = activeFilter.kind === "status" && activeFilter.value === "visited";
   const displayed =
     activeFilter.kind === "category"
@@ -230,7 +240,7 @@ export function Sidebar(props: Props) {
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const scrollPositions = useRef(new Map<string, number>());
   const detailReturn = useRef<{ key: string; top: number; trigger: HTMLElement; search: boolean } | null>(null);
-  const scrollKey = JSON.stringify([props.ownerId, guideHome || query.trim() ? selectedCities : null, guideHome ? "home" : [activeFilter.kind, activeFilter.value], query.trim()]);
+  const scrollKey = JSON.stringify([props.ownerId, props.workspaceSearch, guideHome || query.trim() ? selectedCities : null, guideHome ? "home" : [activeFilter.kind, activeFilter.value], query.trim()]);
   useLayoutEffect(() => {
     if (scrollArea.current) scrollArea.current.scrollTop = scrollPositions.current.get(scrollKey) ?? 0;
   }, [scrollKey]);
@@ -317,12 +327,14 @@ export function Sidebar(props: Props) {
         if (scrollArea.current) scrollPositions.current.set(scrollKey, scrollArea.current.scrollTop);
       }}
       onKeyDown={(event) => {
-                if (event.key === "Escape" && !query && !props.detailOpen && !guideHome) {
-          event.preventDefault(); event.stopPropagation();
-          showHome();
-        }
+        if (event.key !== "Escape" || query || props.detailOpen) return;
+        event.preventDefault(); event.stopPropagation();
+        // 搜索是叠加层：Esc 先收起搜索，回到原任务。
+        if (props.onCloseSearch) props.onCloseSearch();
+        else if (!guideHome) showHome();
       }}
     >
+      {props.todayGrip}
       <button
         className="sheet-handle"
         onClick={props.onToggleOpen}
@@ -333,10 +345,10 @@ export function Sidebar(props: Props) {
       </button>
       {props.demoBanner}
       {props.calendarHint}
-      <div className="places-search-toolbar">
+      <div className="places-search-toolbar" hidden={props.unified && !props.workspaceSearch}>
         <div className="place-search">
           {searching ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Search size={17} />}
-          <input
+          <Field
             ref={input}
             aria-label="搜索地点"
             role="combobox"
@@ -357,7 +369,9 @@ export function Sidebar(props: Props) {
               if (event.nativeEvent.isComposing) return;
               if (event.key === "Escape") {
                 event.stopPropagation();
-                if (query) setQuery("");
+                if (props.detailOpen) props.onOpenSearch();
+                else if (query) setQuery("");
+                else if (props.onCloseSearch) props.onCloseSearch();
                 else input.current?.blur();
               } else if (event.key === "Enter" && exactCity) {
                 event.preventDefault(); chooseSearchCity(exactCity);
@@ -388,10 +402,9 @@ export function Sidebar(props: Props) {
             >
               <X size={15} />
             </button>
-          ) : (
-            <kbd title="按 / 或 ⌘K 搜索">/</kbd>
-          )}
+          ) : null}
         </div>
+        {props.onCloseSearch && <button type="button" className="search-dismiss text-action" aria-label="关闭搜索" onClick={props.onCloseSearch}>取消</button>}
  {props.onOpenWorkspace && <AccountEntry status={props.accountStatus ?? "unavailable"} email={props.accountEmail} onOpen={props.onOpenWorkspace} />}
       </div>
       
@@ -470,16 +483,16 @@ export function Sidebar(props: Props) {
               {props.onOpenHistory && <button type="button" data-library-destination="history" onClick={props.onOpenHistory}>历史</button>}
             </nav>}
             {props.todayPanel}
-            <nav className="place-home-navigation is-aux" aria-label="地点">
-              <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><span>地点搜索与收藏</span><span className="place-count">{scoped.length}</span><ChevronRight size={14}/></button></LibraryHoverEntry>
+            {(!props.unified || props.workspaceSearch) && <nav className="place-home-navigation is-aux" aria-label="地点">
+              <LibraryHoverEntry label="已存地点" preview={<>{scoped.map(place=><button key={place.id} onClick={()=>props.onSelectPlace(place)}><strong>{place.name}</strong>{place.city !== place.name && <small>{place.city}</small>}</button>)}<button className="text-action" onClick={openSavedPlaces}>查看全部地点</button></>}><button type="button" data-library-destination="saved" onClick={openSavedPlaces}><span>{props.workspaceSearch ? "已存地点" : "地点搜索与收藏"}</span><span className="place-count">{scoped.length}</span><ChevronRight size={14}/></button></LibraryHoverEntry>
               {!props.unified && !!scoped.length && <div className="saved-place-preview" aria-label="已存地点快捷访问">
                 {scoped.slice(0,3).map(place => <button className="recent-place-row" key={place.id} onClick={()=>props.onSelectPlace(place)}>
                   <span><strong>{place.name}</strong><small>{place.address && place.address!==place.name ? place.address : place.city}</small></span>
                 </button>)}
               </div>}
 
-            </nav>
-            {!!recent.length&&<details className="recent-place-searches" open={!props.unified || undefined}>
+            </nav>}
+            {(!props.unified || props.workspaceSearch) && !!recent.length&&<details className="recent-place-searches" open={!props.unified || undefined}>
               <summary>最近搜索</summary>
               <div className="library-section-heading"><button className="text-action" onClick={clearRecent}>清除</button></div>
               {recent.map((place,index)=>{const Icon=categoryIcons[place.category]||MapPin;return <button className="recent-place-row" key={place.id} onClick={()=>{

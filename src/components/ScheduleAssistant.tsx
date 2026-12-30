@@ -1,3 +1,6 @@
+import { JourneyIcon } from "../experience/JourneyIcon";
+import { previewClock } from "../lib/publicPreview";
+import { Field, SurfaceHeading } from "../experience/Controls";
 import type { GoogleCalendarState } from "../lib/useGoogleCalendar";
 import { CalendarImport } from "./CalendarImport";
 import { GmailRailOrders } from "./GmailRailOrders";
@@ -5,7 +8,7 @@ import { GoogleCalendarConnection } from "./GoogleCalendarConnection";
 import { calendarEventIsPast, ScheduleAgenda } from "./ScheduleAgenda";
 import type { CalendarEntry } from "../lib/calendarEvents";
 
-import { ChevronLeft, MapPin, Plus } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CityName, Place } from "../types/place";
 import { systemPlaces } from "../data/systemPlaces";
@@ -37,7 +40,7 @@ import { usePanelFocus } from "../lib/usePanelFocus";
 export type ScheduleView = "agenda" | "sources" | "import" | "compose" | "intake";
 
 export function ScheduleAssistant({
-  entry = "agenda", onEntryConsumed,
+  entry = "agenda", onEntryConsumed, taskSurface = false, selectedDay, onSavedDay,
   open,
   calendarEvents = [], onCalendarChange, onCalendarImport, onCalendarRemove, googleCalendar, gmailAccount, onGoogleSignIn, onReturnToAccount,
   activeCity,
@@ -57,6 +60,9 @@ export function ScheduleAssistant({
 }: {
   open: boolean;
   entry?: ScheduleView;
+  taskSurface?: boolean;
+  selectedDay?: string;
+  onSavedDay?:(date:string, place:Place)=>void;
   onEntryConsumed?: () => void;
   calendarEvents?:CalendarEntry[];
   googleCalendar?:GoogleCalendarState;
@@ -101,12 +107,21 @@ export function ScheduleAssistant({
     if (!open) { setView("agenda"); return; }
     if (entry === "agenda") return;
     setView(entry);
-    if (entry === "compose") setDetailsOpen(true);
+    if (entry === "compose") setFromDescription(false);
+    if (entry === "compose") {
+      setDetailsOpen(true);
+      if (selectedDay) setDate(selectedDay);
+    }
     onEntryConsumed?.();
     const frame = requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [open, entry, onEntryConsumed]);
+  }, [open, entry, onEntryConsumed, selectedDay]);
   const back = () => {
+    if (taskSurface) {
+      if (screen === "intake" || screen === "import") moveTo("compose");
+      else { if (editSchedule) onEditSchedule(null); onClose(); }
+      return;
+    }
     if (screen === "agenda") { onClose(); return; }
     if (editSchedule) onEditSchedule(null);
     moveTo(screen === "import" ? "sources" : "agenda");
@@ -118,6 +133,7 @@ export function ScheduleAssistant({
   const [time, setTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [fromDescription, setFromDescription] = useState(false);
   const [content, setContent] = useState("");
   const [query, setQuery] = useState("");
   const [candidates, setCandidates] = useState<Place[]>([]);
@@ -127,6 +143,7 @@ export function ScheduleAssistant({
   const searchRef = useRef(onSearchPlaces);
   searchRef.current = onSearchPlaces;
   const [intakeText, setIntakeText] = useState("");
+  const [editInput,setEditInput] = useState(false);
   const [intakeItems, setIntakeItems] = useState<IntakeItem[]>([]);
   const [intakeWarnings, setIntakeWarnings] = useState<string[]>([]);
   const [intakeProvider, setIntakeProvider] = useState<"" | "rule" | "fixture" | "model">("");
@@ -185,6 +202,7 @@ export function ScheduleAssistant({
       .slice(0, 80);
   }, [intakeItems, intakePool, activeCity]);
   const intakeReady = readyIntakeItems(intakeItems);
+  const pendingTime = intakeReady.filter(item=>!item.time).length;
   const updateIntakeItem = (id: string, patch: Partial<IntakeItem>) => {
     setIntakeItems((items) =>
       items.map((item) => {
@@ -206,24 +224,49 @@ export function ScheduleAssistant({
     if (!intakeText.trim() || intakeParsing) return;
     setIntakeParsing(true);
     setIntakeNotice("");
-    const now = new Date();
-    const model = resolveIntakeModel(owner);
-    const { result, usedFallback } = await parseIntakeWithFallback(
-      intakeText,
-      { now, places: intakePool, activeCity, idPrefix: `intake-${intakeSessionId(now)}`, owner },
-      model,
-    );
-    const kept = [...draftIntakeItems(intakeItems), ...readIntakeDrafts(owner)];
-    const merged = [...result.items];
-    for (const item of kept)
-      if (!merged.some((existing) => existing.id === item.id)) merged.push(item);
-    setIntakeItems(merged);
-    setIntakeWarnings(result.warnings);
-    setIntakeProvider(result.provider);
-    setIntakeSession(intakeSessionId(now));
-    if (usedFallback) setIntakeNotice("已提取能识别的信息，请核对时间和地点。");
-    else if (result.provider === "fixture") setIntakeNotice("正在查看示例安排。");
-    setIntakeParsing(false);
+    try {
+      const now = owner.startsWith("demo:") ? new Date(previewClock) : new Date();
+      const model = resolveIntakeModel(owner);
+      const { result, usedFallback } = await parseIntakeWithFallback(
+        intakeText,
+        { now, places: intakePool, activeCity, idPrefix: `intake-${intakeSessionId(now)}`, owner },
+        model,
+      );
+      const [item] = result.items;
+      if (taskSurface && result.items.length === 1 && item?.date && item.time && item.placeId &&
+        !intakeItems.length && !readIntakeDrafts(owner).length) {
+        const matched = intakePool.find(place => place.id === item.placeId);
+        const derivedEnd = intakeEndDate({ date: item.date, time: item.time, endTime: item.endTime, endDate: "" });
+        if (matched && (!item.endDate || item.endDate === derivedEnd)) {
+          setFromDescription(true);
+          setContent(item.title);
+          setDate(item.date);
+          setTime(item.time);
+          setEndTime(item.endTime);
+          setCandidate(matched);
+          setQuery("");
+          setDetailsOpen(true);
+          setNotice("已填入识别结果，请确认后保存。");
+          moveTo("compose");
+          return;
+        }
+      }
+      const kept = [...draftIntakeItems(intakeItems), ...readIntakeDrafts(owner)];
+      const merged = [...result.items];
+      for (const item of kept)
+        if (!merged.some((existing) => existing.id === item.id)) merged.push(item);
+      setIntakeItems(merged);
+      setIntakeWarnings(result.warnings);
+      setIntakeProvider(result.provider);
+      setIntakeSession(intakeSessionId(now));
+      if (usedFallback) setIntakeNotice("已提取能识别的信息，请核对时间和地点。");
+      else if (result.provider === "fixture") setIntakeNotice("正在查看示例安排。");
+      setEditInput(false);
+    } catch {
+      setIntakeNotice("未能整理安排，原文已保留。请重试或手动填写。");
+    } finally {
+      setIntakeParsing(false);
+    }
   };
   const removeIntakeItem = (id: string) =>
     setIntakeItems((items) => items.filter((item) => item.id !== id));
@@ -256,7 +299,8 @@ export function ScheduleAssistant({
         setNotice(summary);
         setIntakeText("");
         setIntakeSession("");
-        moveTo("agenda");
+        if (onSavedDay && created.length === 1) onSavedDay(created[0].distanceText.slice(0,10),created[0]);
+        else moveTo("agenda");
       }
     }
     intakeSaving.current = false;
@@ -372,30 +416,31 @@ export function ScheduleAssistant({
         }
       }}
     >
-      <div className="schedule-intro panel-heading">
-        <button type="button" className="icon-button" aria-label={screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程"} onClick={back}><ChevronLeft size={17} aria-hidden="true" /></button>
-        <h1 ref={heading} tabIndex={-1}>{screen === "compose" ? editSchedule ? "编辑安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "日历来源" : screen === "intake" ? "智能录入" : "日程"}</h1>
-        {screen === "agenda" && <>
+      <SurfaceHeading titleRef={heading}
+        title={screen === "compose" ? editSchedule ? "编辑安排" : taskSurface ? "添加安排" : "新建安排" : screen === "import" ? "导入日历" : screen === "sources" ? "信息来源" : screen === "intake" ? "智能录入" : "日程"}
+        back={{ label:taskSurface ? (screen === "intake" || screen === "import" ? "返回添加安排" : screen === "sources" ? backLabel : "关闭任务") : screen === "agenda" ? backLabel : screen === "import" ? "返回日历来源" : "返回日程", action:back }}>
+        {screen === "agenda" && !taskSurface && <>
           {(googleCalendar || onCalendarChange || gmailAccount) && <button type="button" className="text-action" onClick={() => moveTo("sources")}>来源</button>}
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("intake"); }}>智能录入</button>
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("compose"); }}><Plus size={15} aria-hidden="true" />新建</button>
         </>}
-      </div>
+      </SurfaceHeading>
       {screen === "agenda" && <>
         {notice && <p className="field-help" role="status">{notice}</p>}
-        <ScheduleAgenda events={calendarEvents} schedules={schedules} past={showPast} onPeriodChange={setShowPast} connected={!!googleCalendar?.status?.connected}
+        <ScheduleAgenda selectedDay={taskSurface && !notice ? selectedDay : undefined} events={calendarEvents} schedules={schedules} past={showPast} onPeriodChange={setShowPast} connected={!!googleCalendar?.status?.connected}
           onRemove={onCalendarRemove} onChange={onCalendarChange} onSearch={onSearchPlaces} onSelectPlace={onSelectPlace}
           onEdit={place => { onEditSchedule(place); moveTo("compose"); }} onDelete={onDeletePlace}
           onToggleCompleted={place => onUpdateSchedule({ ...place, status: place.status === "visited" ? "want_to_go" : "visited" })} />
       </>}
       {screen === "sources" && <div className="schedule-sources">
+        {!gmailAccount && !onReturnToAccount && !owner.startsWith("demo:") && !googleCalendar?.status?.connected ? <section aria-label="连接信息来源"><strong>连接日历与订单</strong><p className="field-help">登录后分别选择只读连接的来源。本机已有安排会保留在本机空间。</p><button type="button" className="text-action" onClick={onGoogleSignIn}>用 Google 登录</button></section> : <>
         {googleCalendar && <GoogleCalendarConnection connection={googleCalendar} demo={owner.startsWith("demo:")} />}
         {onReturnToAccount ? <section aria-label="账号来源">
           <strong>当前查看本机空间</strong>
           <p className="field-help">此处只显示本机空间的日历。账号的日历和 Gmail 订单保存在账号空间。</p>
           <button type="button" className="text-action" onClick={onReturnToAccount}>返回账号空间</button>
-        </section> : <GmailRailOrders email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}
-        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}>导入日历文件</button>}
+        </section> : <GmailRailOrders key={owner} owner={owner} email={gmailAccount} events={calendarEvents} demo={owner.startsWith("demo:")} onSignIn={onGoogleSignIn} />}</>}
+        {!taskSurface && onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}><JourneyIcon name="today" size={18}/>导入日历文件</button>}
       </div>}
       {screen === "import" && onCalendarImport && <CalendarImport existing={calendarEvents} onImport={onCalendarImport} onDone={(imported, summary) => {
         const today = localDay();
@@ -404,33 +449,36 @@ export function ScheduleAssistant({
         moveTo("agenda");
       }} />}
       {screen === "intake" && <div className="intake-panel">
+        {intakeItems.length && !editInput ? <button type="button" className="text-action" onClick={()=>setEditInput(true)}>修改原文</button> : <>
         <label htmlFor="intake-text" className="intake-lead">直接描述你的安排</label>
-        <p className="intake-sub">确认识别结果后再保存到日程。</p>
+        <p className="intake-sub">{owner.startsWith("demo:") ? "在本机识别时间和地点，确认后加入演示行程。" : "确认识别结果后再保存到日程。"}</p>
         <textarea
+          aria-busy={intakeParsing} disabled={intakeParsing}
           id="intake-text"
           rows={4}
           value={intakeText}
           onChange={(event) => setIntakeText(event.target.value)}
-          placeholder="例如：明天下午三点去海上世界见客户，后天上午十点去深圳湾开会"
+          placeholder="例如：明天上午十点在上海站见客户"
         />
         <div className="intake-actions">
           <button type="button" className="primary-action" onClick={runIntake} disabled={!intakeText.trim() || intakeParsing}>
-            {intakeParsing ? "解析中…" : "解析安排"}
+            {intakeParsing ? "正在整理时间和地点…" : "解析安排"}
           </button>
           <button type="button" className="text-action" onClick={() => { setNotice(""); moveTo("compose"); }}>改用手动录入</button>
         </div>
+        </>}
         {intakeNotice && <p className="field-help" role="status">{intakeNotice}</p>}
         {intakeWarnings.length > 0 && (
-          <ul className="field-help" aria-label="解析提示">
+          <details className="field-help"><summary>查看需要核对的内容</summary><ul aria-label="解析提示">
             {intakeWarnings.map((warning) => <li key={warning}>{warning}</li>)}
-          </ul>
+          </ul></details>
         )}
         {intakeItems.length === 0 && intakeProvider !== "" ? (
           <p className="field-help" role="status">未识别到安排，请补充日期、时间或地点后重试，或改用手动录入。</p>
         ) : null}
         {intakeItems.length > 0 && <>
           <p className="field-help">识别到 {intakeItems.length} 条安排。</p>
-          <ul className="intake-preview">
+          <p className="field-help">北京时间 · 核对后保存</p><ul className="intake-preview">
             {intakeItems.map((item, index) => (
               <li className="intake-item" key={item.id} data-pending={item.pending.length > 0 || undefined}>
                 <div className="intake-item-head">
@@ -444,13 +492,13 @@ export function ScheduleAssistant({
                 </div>
                 <div className="intake-fields">
                   <label>日期
-                    <input type="date" value={item.date} onChange={(event) => updateIntakeItem(item.id, { date: event.target.value })} />
+                    <Field type="date" value={item.date} onChange={(event) => updateIntakeItem(item.id, { date: event.target.value })} />
                   </label>
                   <label>时间
-                    <input type="time" value={item.time} onChange={(event) => updateIntakeItem(item.id, { time: event.target.value })} />
+                    <Field type="time" value={item.time} onChange={(event) => updateIntakeItem(item.id, { time: event.target.value })} />
                   </label>
                   <label>结束{item.endDate && item.endDate !== item.date ? "（次日）" : ""}
-                    <input type="time" value={item.endTime} onChange={(event) => updateIntakeItem(item.id, { endTime: event.target.value })} />
+                    <Field type="time" value={item.endTime} onChange={(event) => updateIntakeItem(item.id, { endTime: event.target.value })} />
                   </label>
                   <label className="intake-place">地点
                     <select value={item.placeId} onChange={(event) => updateIntakeItem(item.id, { placeId: event.target.value })}>
@@ -470,19 +518,13 @@ export function ScheduleAssistant({
                 {item.endDate && item.endDate !== item.date && (
                   <p className="field-help">跨日：{item.endDate} {item.endTime}（北京时间），保存为一条安排</p>
                 )}
-                <p className="field-help">北京时间</p>
-                {item.raw && <p className="field-help">原文：{item.raw}</p>}
+                {item.raw && <details className="field-help"><summary>查看原文</summary>{item.raw}</details>}
               </li>
             ))}
           </ul>
-          <p className="field-help">
-            将保存 {intakeReady.length} 条
-            {intakeItems.length - intakeReady.length > 0
-              ? `；${intakeItems.length - intakeReady.length} 条待确认草稿会保留在本机`
-              : ""}
-            。
-          </p>
-          <button
+          <p className="field-help">{intakeReady.length === 0 ? "补全待确认的信息后即可保存，也可以先存为草稿。"
+              : pendingTime ? `其中 ${pendingTime} 条没有开始时间，将存为待定备忘，不参与通勤计算。` : `可保存 ${intakeReady.length} 条安排${intakeItems.length > intakeReady.length ? "，其余保存在本机草稿" : ""}。`}</p>
+          {intakeReady.length > 0 && <button
             type="button"
             className="primary-action"
             onClick={saveIntake}
@@ -492,8 +534,8 @@ export function ScheduleAssistant({
               savedIntakeSessions.includes(intakeSession)
             }
           >
-            确认保存 {intakeReady.length} 条
-          </button>
+            {pendingTime ? "含待定备忘，仍要保存" : "确认保存"} {intakeReady.length} 条
+          </button>}
           {intakeReady.length === 0 && (
             <button type="button" className="text-action" onClick={saveDrafts}>
               保存 {intakeItems.length} 条待确认草稿
@@ -501,6 +543,11 @@ export function ScheduleAssistant({
           )}
         </>}
       </div>}
+      {taskSurface && composingSchedule && !editSchedule && <div className="v2-create-actions">
+        <button type="button" className="text-action" onClick={() => moveTo("intake")}><JourneyIcon name="ask" size={18}/>描述安排</button>
+        {onCalendarImport && <button type="button" className="text-action" onClick={() => moveTo("import")}><JourneyIcon name="today" size={18}/>导入日历文件</button>}
+      </div>}
+      {taskSurface && composingSchedule && notice && <p className="field-help" role="status">{notice}</p>}
       {composingSchedule && <form
         className="workspace-form quick-schedule-form"
         onSubmit={(event) => {
@@ -523,7 +570,7 @@ export function ScheduleAssistant({
           }
           const scheduleTime = `${effectiveDate}${effectiveTime ? " " + effectiveTime : ""}`;
           const endDate = intakeEndDate({ date: effectiveDate, time: effectiveTime, endTime, endDate: "" });
-          const carried = editSchedule?.tags.includes("智能录入") ? ["智能录入"] : [];
+          const carried = (editSchedule ? editSchedule.tags.includes("智能录入") : fromDescription) ? ["智能录入"] : [];
           const pendingTags = effectiveTime
             ? (endTime ? [] : ["结束时间待确认"])
             : ["时间待确认"];
@@ -550,6 +597,7 @@ export function ScheduleAssistant({
           if (editSchedule) onUpdateSchedule(next);
           else onCreateSchedule(next);
           onEditSchedule(null);
+          setFromDescription(false);
           setContent("");
           setPlaceId("");
           setCandidate(null);
@@ -562,7 +610,8 @@ export function ScheduleAssistant({
           }
           setNotice(editSchedule ? "已保存修改" : "");
           setShowPast(effectiveDate < localDay());
-          moveTo("agenda");
+          if (onSavedDay) onSavedDay(effectiveDate,next);
+          else moveTo("agenda");
         }}
       >
         <label htmlFor="schedule-content">安排名称</label>
@@ -585,7 +634,7 @@ export function ScheduleAssistant({
                 : searchError
                   ? "暂未找到地点，可从收藏中选择"
                   : suggestedPlaces.length
-                    ? "选择正确的位置"
+                    ? "选择地点，核对时间后再保存"
                     : "未找到地点，请换个名称或从收藏中选择"}
             </p>
             {suggestedPlaces.slice(0, 5).map((place) => (
@@ -607,6 +656,104 @@ export function ScheduleAssistant({
             ))}
           </div>
         )}
+        <details
+          className="smart-options"
+          open={detailsOpen}
+          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+        >
+          <summary>地点、日期和时间</summary>
+          <div className="smart-options-body">
+            {cityPlaces.length > 0 && (
+              <label htmlFor="schedule-place">
+                已保存地点
+                <select
+                  id="schedule-place"
+                  value={placeId}
+                  onChange={(event) => {
+                    setPlaceId(event.target.value);
+                    setCandidate(null);
+                    setQuery("");
+                  }}
+                >
+                  <option value="">
+                    {selected ? `当前：${selected.name}` : "选择一个地点"}
+                  </option>
+                  {cityPlaces.map((place) => (
+                    <option key={place.id} value={place.id}>
+                      {place.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label htmlFor="schedule-search">
+              搜索其他地点
+              <input
+                id="schedule-search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPlaceId("");
+                  setCandidate(null);
+                }}
+                placeholder="输入地点名称或带城市的完整地址"
+              />
+            </label>
+            {selected && (
+              <p className="field-help">当前地点：{selected.name}</p>
+            )}
+            <div className="form-grid">
+              <label htmlFor="schedule-date">
+                <span>日期<small aria-hidden="true">北京时间</small></span>
+                <input
+                  id="schedule-date"
+                  aria-description="北京时间"
+                  type="date"
+                  value={effectiveDate}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+              </label>
+              <label htmlFor="schedule-time">
+                时间{type === "memo" && "（选填）"}
+                <input
+                  id="schedule-time"
+                  type="time"
+                  value={effectiveTime}
+                  onChange={(event) => setTime(event.target.value)}
+                />
+              </label>
+              <label htmlFor="schedule-end-time">
+                结束（选填）
+                <input
+                  id="schedule-end-time"
+                  type="time"
+                  value={endTime}
+                  onChange={(event) => setEndTime(event.target.value)}
+                />
+              </label>
+            </div>
+            <fieldset>
+              <legend>类型</legend>
+              <div className="segmented-control">
+                {(
+                  [
+                    ["todo", "固定安排"],
+                    ["memo", "地点备忘"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    type="button"
+                    key={id}
+                    aria-pressed={type === id}
+                    onClick={() => setType(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+        </details>
         <button className="primary-action" disabled={!content.trim()}>
           {content.trim() && !selected
             ? "选择地点"
@@ -650,104 +797,6 @@ export function ScheduleAssistant({
             moveTo("intake");
           }}>先保存草稿</button>
         )}
-        <details
-          className="smart-options"
-          open={detailsOpen}
-          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
-        >
-          <summary>地点、日期和时间</summary>
-          <div className="smart-options-body">
-            {cityPlaces.length > 0 && (
-              <label htmlFor="schedule-place">
-                已保存地点
-                <select
-                  id="schedule-place"
-                  value={placeId}
-                  onChange={(event) => {
-                    setPlaceId(event.target.value);
-                    setCandidate(null);
-                    setQuery("");
-                  }}
-                >
-                  <option value="">
-                    {selected ? `当前：${selected.name}` : "选择一个地点"}
-                  </option>
-                  {cityPlaces.map((place) => (
-                    <option key={place.id} value={place.id}>
-                      {place.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label htmlFor="schedule-search">
-              搜索其他地点
-              <input
-                id="schedule-search"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setPlaceId("");
-                  setCandidate(null);
-                }}
-                placeholder={`输入${activeCity}地点名称或完整地址`}
-              />
-            </label>
-            {selected && (
-              <p className="field-help">当前地点：{selected.name}</p>
-            )}
-            <div className="form-grid">
-              <label htmlFor="schedule-date">
-                日期
-                <input
-                  id="schedule-date"
-                  type="date"
-                  value={effectiveDate}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </label>
-              <label htmlFor="schedule-time">
-                时间{type === "memo" && "（选填）"}
-                <input
-                  id="schedule-time"
-                  type="time"
-                  value={effectiveTime}
-                  onChange={(event) => setTime(event.target.value)}
-                />
-              </label>
-              <label htmlFor="schedule-end-time">
-                结束（选填）
-                <input
-                  id="schedule-end-time"
-                  type="time"
-                  value={endTime}
-                  onChange={(event) => setEndTime(event.target.value)}
-                />
-              </label>
-            </div>
-            <p className="field-help">时区：Asia/Shanghai（北京时间）</p>
-            <fieldset>
-              <legend>类型</legend>
-              <div className="segmented-control">
-                {(
-                  [
-                    ["todo", "固定安排"],
-                    ["memo", "地点备忘"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    type="button"
-                    key={id}
-                    aria-pressed={type === id}
-                    onClick={() => setType(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          </div>
-        </details>
       </form>}
     </section>
   );

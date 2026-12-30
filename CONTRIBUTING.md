@@ -1,5 +1,7 @@
 # 贡献指南
 
+R3 任务从 [R3 分支](https://github.com/NextVariable/wayline/tree/codex/wayline-r3-live) 继续。涉及私有站时先跑 `npm run test:sites`，记录实际使用的入口和服务状态。以下为常规主线流程。
+
 下一阶段的产品约定见[产品需求](docs/PRD.md)。涉及用户流程时，请在变更说明中注明对应的[验收场景](docs/PRD.md#验收场景)和验证结果。现有功能见[主线说明](PRODUCT.md)，复用历史实现前先看[版本关系](docs/README.md#版本与分支)。
 
 在[技术架构](docs/ARCHITECTURE.md)查找涉及的模块。维护文档时保留 [PRD](docs/PRD.md) 的固定路径，历史材料按[档案目录](docs/archive/README.md)归类。

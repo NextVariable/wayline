@@ -29,7 +29,6 @@ export function MapDisplayOptions({ mapMode, onMapModeChange, activeLayers, onTo
       </label>}
       {placeLayers && ([
         { key: "saved", label: "已存地点", icon: Bookmark },
-        { key: "visited", label: "到访地点", icon: Footprints },
         ...(trip ? [{ key: "booked", label: "已订交通与住宿", icon: Ticket } as const] : []),
       ] as const).map(({key, label, icon: Icon}) => <label key={key}>
         <Icon size={17} aria-hidden="true" /><span>{label}</span>

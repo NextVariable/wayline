@@ -1,3 +1,5 @@
+import {invitePolicy, needsAccount} from "./invitations.mjs";
+import {resolve as resolvePath} from 'node:path';
 import { createFlightSupplier } from './flight-supply.mjs';
 
 import { openResearchCache } from './persistent-research-cache.mjs';
@@ -26,7 +28,18 @@ import { isDemoRequest, demoResponse } from "./demo-guard.mjs";
 import http from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 
-if (existsSync(".env.local")) {
+import { prepareHosted } from "./hosted.mjs";
+const hosted = process.env.WAYLINE_HOSTED === "1";
+const hostedRoot = resolvePath(import.meta.dirname,"../dist-hosted");
+if (hosted) {
+  Object.assign(process.env, prepareHosted(process.env));
+  const data = resolvePath(process.env.WAYLINE_DATA_DIR);
+  if (data === hostedRoot || data.startsWith(hostedRoot + "/")) throw Error("私有数据不能放在静态网站目录");
+  if (!readFileSync(resolvePath(hostedRoot,"index.html"), "utf8").includes('name="wayline-build" content="hosted"'))
+    throw Error("需要先构建在线 R3");
+}
+const macLocal=process.env.WAYLINE_LOCAL_MAC==="1";
+if (!hosted && !macLocal && existsSync(".env.local")) {
   const envFile = readFileSync(".env.local", "utf8");
   for (const line of envFile.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -36,12 +49,13 @@ if (existsSync(".env.local")) {
   }
 }
 
+const invited = invitePolicy(process.env);
 configureNetworkProxy(process.env, http.setGlobalProxyFromEnv);
 const port = Number(process.env.PORT ?? 8787);
 
 const tiandituToken = process.env.TIANDITU_TOKEN ?? process.env.VITE_TIANDITU_TOKEN;
 const publicResearchCache = await openResearchCache(process.env.RESEARCH_DATA_DIR || '.wayline-private/research',{limit:200});
-const travelServices = cacheTravelServices({...createTravelServices({ tiandituToken, amapKey: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || "", minRequestIntervalMs:500 }), findFlights:createFlightSupplier(), searchPublic:createPublicSearch({keyless:true}), publicSearchConfigured:true},{persistent:publicResearchCache});
+const travelServices = cacheTravelServices({...createTravelServices({ tiandituToken, amapKey: process.env.AMAP_WEB_SERVICE_KEY || process.env.AMAP_KEY || "", amapEtdKey: process.env.AMAP_ETD_WEB_SERVICE_KEY || "", minRequestIntervalMs:500 }), findFlights:createFlightSupplier(), searchPublic:createPublicSearch({keyless:true}), publicSearchConfigured:true},{persistent:publicResearchCache});
 travelServices.researchPublic = ({notes,places,publicEvents,purpose='venue'}) => {
   const key=JSON.stringify({notes,publicEvents,purpose,searchConfigured:travelServices.publicSearchConfigured,places:places.map(p=>({name:p.name,city:p.city}))});
   const readPage=url=>publicResearchCache.lookup(JSON.stringify({page:url,format:2}),async()=>({html:await readPublicPage(url),observedAt:Date.now()}),{kind:'publicPage'});
@@ -49,11 +63,12 @@ travelServices.researchPublic = ({notes,places,publicEvents,purpose='venue'}) =>
 };
 const host = process.env.HOST || '127.0.0.1';
 const loopback = ['127.0.0.1','localhost','::1'].includes(host);
-if (!loopback && !process.env.WEB_ACCESS_PASSWORD)
+if (!loopback && !(hosted && invited) && !process.env.WEB_ACCESS_PASSWORD)
   throw new Error('Public hosting requires WEB_ACCESS_PASSWORD');
 if (!loopback && process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://'))
   throw new Error('Public production hosting requires an HTTPS PUBLIC_ORIGIN');
-const serveWeb = createWebHost({ password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
+if(macLocal && (host!=='127.0.0.1'||process.env.PUBLIC_ORIGIN!=='http://127.0.0.1:8787'||port!==8787)) throw Error('Mac workspace requires loopback');
+const serveWeb = createWebHost({ ...(hosted && {root:hostedRoot,runtimeMap:true}), allowMap: request => !invited || accounts.accountFor(request), ...(macLocal && {root:resolvePath(import.meta.dirname,'../dist'),macLocal}), password: process.env.WEB_ACCESS_PASSWORD || '', secure: process.env.PUBLIC_ORIGIN?.startsWith('https://'), publicOrigin: process.env.PUBLIC_ORIGIN });
 // The anonymous API routes spend the operator's map quota. Limit each caller, add a
 // stricter budget for routes that fetch outside pages, and cap the whole site.
 const positiveInt = (value, fallback) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
@@ -90,8 +105,10 @@ googleCalendar.start();
 const aiConfig = readAiConfig(process.env);
 const aiBudget = createAiBudget({
   config: aiConfig,
-  store: createFileUsageStore(process.env.AI_USAGE_FILE || '.wayline-private/ai-usage.json'),
+  sharedLimit: !!invited,
+  store: createFileUsageStore(process.env.AI_USAGE_FILE || '.wayline-private/ai-usage.json',{strict:hosted}),
 });
+if (hosted) aiBudget.snapshot();
 const aiProvider = createDeepSeekProvider({ config: aiConfig });
 const aiProposals = createProposalStore();
 const aiRoutes = createAiRoutes({
@@ -105,6 +122,16 @@ const aiRoutes = createAiRoutes({
 const aiLimiter = createRateLimiter({ limit: aiConfig.rateLimitPerMinute });
 console.log(`Wayline AI: ${aiConfig.enabled ? `enabled (${aiConfig.model})` : `disabled (${aiConfig.reason})`}`);
 
+
+// One in-flight model task per invited installation. Check the shared allowance again
+// after the preceding call has written its usage. No queued requests after sign-out.
+let modelBusy = false;
+async function handleAI(args) {
+  if (!invited || !["/api/ai/intake", "/api/ai/copilot"].includes(args.route)) return aiRoutes(args);
+  if (modelBusy) return {status:429,payload:{ok:false,code:"model_busy",error:"助手正在处理另一条请求，请稍后再试。"}};
+  modelBusy = true;
+  try { return await aiRoutes(args); } finally { modelBusy = false; }
+}
 
 function readJson(request) {
   return new Promise((resolve, reject) => {
@@ -401,11 +428,17 @@ async function handleSearch(body) {
 }
 
 const server = http.createServer(async (request, response) => {
+  if(macLocal && request.headers.host!=='127.0.0.1:8787'){response.writeHead(403);response.end();return}
   const route = (request.url || '').split('?')[0];
   const origin=request.headers.origin;
   response.waylineCorsOrigin = origin && allowedOrigins.has(origin) ? origin : corsOrigin;
   if (route === '/healthz' && request.method === 'GET') {
     send(response,200,{ok:true});
+    return;
+  }
+  if (hosted && (request.headers.host !== new URL(publicOrigin).host ||
+      (request.method === 'POST' && origin !== publicOrigin))) {
+    send(response,403,{error:'请从 Wayline 受邀网址访问'});
     return;
   }
   if (route.startsWith('/api/') && ['POST','OPTIONS'].includes(request.method) && origin &&
@@ -423,6 +456,10 @@ const server = http.createServer(async (request, response) => {
     }
   }
   try {
+    if (invited && needsAccount(new URL(request.url, publicOrigin).pathname) && !await accounts.accountFor(request)) {
+      send(response,401,{error:'请先使用受邀的 Google 账号登录'});
+      return;
+    }
     // This callback authenticates its own browser-bound, single-use OAuth state.
     if (request.url?.startsWith("/api/calendar/google/callback?") && await googleCalendar.handle(request,response)) return;
     if (request.url?.startsWith("/api/auth/google/callback?") && await accounts.handle(request, response)) return;
@@ -465,7 +502,7 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
-    const aiResult = await aiRoutes({ route, body, request, response });
+    const aiResult = await handleAI({ route, body, request, response });
     if (aiResult) {
       send(response, aiResult.status, aiResult.payload);
       return;
@@ -526,5 +563,7 @@ const server = http.createServer(async (request, response) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`Wayline free planner listening on http://${host}:${port}`);
+  console.log(hosted ? 'Wayline R3 · 仅限受邀账号' : `Wayline free planner listening on http://${host}:${port}`);
 });
+
+export {server};

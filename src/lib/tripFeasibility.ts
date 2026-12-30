@@ -122,7 +122,7 @@ export function assessTrip(trip:Trip,status:Freshness,transfers:TripTransfer[] =
       const common={id:JSON.stringify([segment.id,order.id]),segmentId:segment.id,eventIds,
         evidence:[...evidence,...orderEvidence],stale:outdated};
       if (order.state && order.state !== "confirmed") {
-        risks.push({...common,id:JSON.stringify(["booking-change",order.id]),type:"booking-change",severity:"medium",
+        risks.push({...common,id:JSON.stringify(["booking-change",order.id]),bookingId:order.id,type:"booking-change",severity:"medium",
           status:order.state==="review" || outdated?"uncertain":"confirmed",
           title:order.state==="cancelled"?"订单收到取消通知":order.state==="changed"?"订单收到改签通知":"订单信息待核对",
           basis:label+" · 原安排需要核对",action:{kind:"review-booking",label:"查看最新订单通知"}});

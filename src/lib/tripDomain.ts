@@ -1,5 +1,5 @@
 import type { CalendarEntry } from "./calendarEvents";
-import type { Place } from "../types/place";
+import type { Place, RoadPrediction, RouteTiming } from "../types/place";
 import type { BusinessTrip } from "./businessTrips";
 import type { TripBooking, TravelGap, StayNight } from "./businessOrders";
 import type { LegOption, TodayLegPair } from "./todayMap";
@@ -17,6 +17,18 @@ export interface SourceProvenance {
 export type RouteEvidence = LegOption & {
   points: { latitude:number; longitude:number }[];
   observedAt?: number;
+  timing?: RouteTiming;
+  prediction?: RoadPrediction;
+  previousMinutes?: number;
+  alternatives?:import("./routeShapes").RouteShape[];
+  /** Display only: the first demo option can use a simulated duration. */
+  exampleMinutes?:number;
+  choice?:number;
+  shapeState?:"reference"|"missing"|"loading"|"failed";
+  shapeAt?:number;
+  shapeDeparture?:string;
+  referenceKey?:string;
+  refreshFailed?: boolean;
 };
 export interface TravelConstraint {
   eventId: string;
@@ -40,6 +52,7 @@ export interface TravelRisk {
   status: "confirmed" | "uncertain";
   eventIds: string[];
   segmentId?: string;
+  bookingId?: string;
   evidence: SourceProvenance[];
   basis: string;
   title: string;

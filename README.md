@@ -21,8 +21,8 @@ Wayline 把日历里的会面、邮件里的车票与住宿放在一起。在中
 | 目标 | 代码来源 | 验收方法 |
 | --- | --- | --- |
 | V7 私人行程和出行提醒 | [hosting/v7](hosting/v7/README.md) · 私有站增量 | 所有者登录，核对地图、同步与后台回执。禁止公开真实日程 |
-| [Cloudflare 公开体验](https://wayline-preview.pages.dev/) | [公开产品分支](https://github.com/NextVariable/wayline/tree/codex/wayline-geohub-exhibit/deploy/francis) | 仅合成行程。对比 [线上版本](https://wayline-preview.pages.dev/wayline-revision.json) 与产品提交，分别检查高德底图、样式和路线 |
-| 展位 | [产品嵌入入口](https://wayline-preview.pages.dev/exhibit/) | 官网旧版按发布记录复制资源，接入独立入口前须另查实际加载地址。官网发布不代表产品发布 |
+| [Cloudflare 公开体验](https://wayline-preview.pages.dev/) | [main 公开构建](deploy/francis/README.md) | 仅合成行程。对比 [线上版本](https://wayline-preview.pages.dev/wayline-revision.json) 与产品提交，分别检查高德底图、样式和路线 |
+| 展位 | [产品嵌入入口](https://wayline-preview.pages.dev/exhibit/) | 官网从此入口加载，同步时核对实际 iframe 和线上版本 |
 
 `release/wayline-preview` 保留历史原型。Pages 直接上传仍可能显示旧分支名，以版本文件和线上资源为准。公开版仅在产品仓开发，严禁将私有部署包上传到 Pages。
 
@@ -32,6 +32,8 @@ Wayline 把日历里的会面、邮件里的车票与住宿放在一起。在中
 | 设计下一版 | [产品需求与用户旅程](docs/PRD.md) · [界面与交互](DESIGN.md) · [验收场景](docs/PRD.md#验收场景) |
 | 参与开发 | [技术架构](docs/ARCHITECTURE.md) · [开发路线](docs/ROADMAP.md) · [协作约定](AGENTS.md) |
 | 对照过去的画面 | [V6 候选](docs/README.md#版本与分支) · [V2 至 V5 历史版本](docs/archive/README.md#界面版本) · [历史演示代码](https://github.com/NextVariable/wayline/tree/release/wayline-preview) |
+
+[合并前快照与回滚](docs/archive/unification.md) · [自动部署记录](https://github.com/NextVariable/wayline/actions/workflows/wayline-pages.yml)
 
 ## 现有工作台
 
