@@ -1,0 +1,8 @@
+.v7-watch{font-size:14px;line-height:1.55;padding:6px 0;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent);font-variant-numeric:tabular-nums}
+.v7-watch summary{cursor:pointer;font-weight:600;padding:9px 0}
+.v7-watch small{display:block;opacity:.8;margin:5px 0}
+.v7-watch button,.v7-watch a{display:inline-block;font:inherit;color:inherit;background:none;text-decoration:underline;text-underline-offset:4px;min-height:36px;margin-right:12px}
+.v7-watch label{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:38px}
+.v7-watch select{background:transparent;color:inherit;font:inherit;padding:5px}
+.v7-watch option{background:Canvas;color:CanvasText}
+.v7-watch button:disabled{opacity:.5}

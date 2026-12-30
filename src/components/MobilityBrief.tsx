@@ -6,7 +6,7 @@ import { cityKey } from "../lib/citySelection";
 import { samePlace } from "../lib/placeIdentity";
 import { assessLeg, legClock } from "../lib/smartRoutes";
 import { fetchRoute, type LegResult } from "../lib/useTodayLegs";
-import { calendarAlarm, leaveBy, signal } from "../lib/mobilityV7";
+import { calendarAlarm, leaveBy, signal, readTimeDefaults } from "../lib/mobilityV7";
 import "./mobilityBrief.css";
 
 type Props={stops:TodayStop[]; segments:TodaySegment[]; saved:Place[]; now:number; current:boolean; owner:string; demo:boolean};
@@ -25,14 +25,26 @@ export function MobilityBrief(props:Props) {
   return <Brief key={key} {...props} stop={stop} segment={seg} count={upcoming.length}/>;
 }
 
-function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodayStop;segment?:TodaySegment;count:number}) {
+function Brief({stop,segment:s,saved,now,current,demo,count,owner,segments}:Props&{stop:TodayStop;segment?:TodaySegment;count:number}) {
   const [originId,originChange]=useState("");
   const [mode,changeMode]=useState<TravelMode>("transit");
   const [route,setRoute]=useState<{key:string;result:LegResult|null}>();
   const [retry,refresh]=useState(0);
   const [access,setAccess]=useState<number>();
-  const [prep,setPrep]=useState(0);
-  const [early,setEarly]=useState(0);
+  const prefKey="wayline.v7.time."+owner;
+  const [defaults]=useState(()=>{
+    try{return readTimeDefaults(demo?null:localStorage.getItem(prefKey))}catch{return readTimeDefaults(null)}
+  });
+  const [memory,reportMemory]=useState("");
+  const [prep,setPrep]=useState(defaults.prep);
+  const [early,setEarly]=useState(defaults.early);
+  function remember(clear:boolean){
+    try{
+      if(clear){localStorage.removeItem(prefKey);pause();setPrep(0);setEarly(0);}
+      else localStorage.setItem(prefKey,JSON.stringify({prep,early}));
+      reportMemory(clear?"已清除偏好":"已保存到此账号的本机偏好");
+    }catch{reportMemory("浏览器无法更新偏好")}
+  }
   const [delay,setDelay]=useState(15);
   const [buffer,setBuffer]=useState<number>();
   const [state,setState]=useState<"idle"|"watch"|"away"|"done">("idle");
@@ -125,6 +137,14 @@ function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodaySt
   const status=state==="done"?"已到达":state==="away"?"已出发":"";
   return <section className="wl-brief" aria-label="下一程出发建议">
     <header><strong>{day(start)>day(now)?"未来安排 · ":"下一程 · "}{clock(start)} · {stop.place.name}</strong><small>{count} 个待到地点</small></header>
+    {segments.some(x=>Date.parse(x.pair.to.event.start)>now)&&<details><summary>全天转场与缺口</summary>
+      {segments.filter(x=>Date.parse(x.pair.to.event.start)>now).map(({pair,plan,mode})=>
+        <p key={pair.id}>{pair.from.place.name} → {pair.to.place.name} · {modeName(mode)} · {
+          pair.to.event.google&&!current||pair.from.event.google&&!current?"日历待核对":
+          !plan.latestDeparture?plan.advice:
+          (plan.reference?"参考 ":"")+legClock(plan.latestDeparture)+" 前出发 · "+plan.doorToDoorMinutes+" 分钟"+((plan.remainingMinutes??0)<0?" · 余量不足":"")
+        }</p>)}
+    </details>}
     {status?<div>{status} · 已停止出发提醒 <button onClick={pause}>撤销</button></div>:<>
     {!s&&!demo&&<label>从哪里出发
       <select value={originId} onChange={e=>{pause();originChange(e.target.value);setAccess(undefined);setBuffer(undefined);}}>
@@ -141,6 +161,7 @@ function Brief({stop,segment:s,saved,now,current,demo,count}:Props&{stop:TodaySt
       <p role="status">{message||(plan.late?"按计划起点估算，可能晚到 "+plan.late+" 分钟":plan.slack<0?"早到目标可能无法满足":plan.leave<now?"建议出发时刻已过，请核对当前位置":plan.phase==="buffer"?"上一场将占用预留时间":"不含缓冲的出发边界 "+clock(plan.edge))}</p>
       <details><summary>调整时间与推演</summary>
         {field("准备",prep,setPrep)}{field("提前到场",early,setEarly)}{field("本次预留",assessment.bufferMinutes,setBuffer)}
+        {!demo&&<div className="wl-actions"><button onClick={()=>remember(false)}>记住准备与早到时间</button><button onClick={()=>remember(true)}>清除偏好</button><small>{memory}</small></div>}
         {field("再晚出发",delay,setDelay)}
         <p>按当前耗时推演，约 {clock(plan.scenario)} 到达，{plan.scenarioSlack>=0?"距目标还剩 "+plan.scenarioSlack+" 分钟":"比目标晚 "+(-plan.scenarioSlack)+" 分钟"}。不修改日程或选择。</p>
         <small>依据计划起点，未使用实时位置。{evidence?.observedAt?"路线采集于 "+clock(evidence.observedAt):""}。推演不含班次变化。</small>

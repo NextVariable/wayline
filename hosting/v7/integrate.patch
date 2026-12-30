@@ -1,0 +1,90 @@
+diff --git a/test.mjs b/test.mjs
+index 3aaab0e..2b89698 100644
+--- a/test.mjs
++++ b/test.mjs
+@@ -251 +251,44 @@ await (await import('./ai-budget.test.mjs')).default({call,env});
+ }
++
++{
++ const user='watch-user',email=user+'@example.org';
++ env.WAYLINE_MAP_OWNER=email; env.WAYLINE_PRIVATE_SYNC='1';
++ const path='/api/v7/watch',pulse='/api/v7/pulse';
++ const post=(action,revision,extra={})=>call(path,user,'POST',{action,revision,...extra});
++ const service=async action=>{
++   const body=JSON.stringify({action,owner:email});
++   return worker.fetch(new Request(base+pulse,{method:'POST',headers:{'Content-Type':'application/json','Content-Length':String(body.length)},body}),env,{});
++ };
++ assert.equal((await call(path,'b')).status,403);
++ assert.equal((await call(pulse,user,'POST',{action:'check',owner:email})).status,403);
++ assert.equal((await post('start',0,{})).status,400);
++ const params={from:{lat:31.2,lng:121.4},to:{lat:31.3,lng:121.5},start:Date.now()+1800000,early:10,buffer:5,preparation:10,access:0,mode:'transit',travel:20};
++ assert.equal((await post('start',0,params)).status,200);
++ assert.equal((await post('stop',0)).status,409);
++ const resp=await(await service('check')).json();
++ assert.equal(resp.active,true);assert.equal(resp.alerts.length,1);
++ assert.deepEqual((await(await service('check')).json()).alerts,[]);
++ const state=await(await call(path,user)).json();
++ assert.equal(state.checked,resp.checked);assert(!JSON.stringify(state).includes('121.4'));
++ assert.equal((await post('stop',1)).status,200);
++ assert.equal((await(await service('receipt')).json()).active,false);
++ assert.equal((await post('start',2,{...params,repeat:true})).status,200);
++ assert.equal((await post('skip',3)).status,200);
++ assert.equal((await post('stop',4)).status,200);
++ console.log('Pass: V7 private background check, stale revision, quiet retry, receipt, skip and deletion');
++}
++{
++  const owner='tick@example.org',path='/api/v7/watch',start=Date.now()+55*60000;
++  env.WAYLINE_MAP_OWNER=owner;
++  const action=async (name,payload={})=>{
++    const body=JSON.stringify({action:name,owner,...payload});
++    return worker.fetch(new Request(base+'/api/v7/'+(name==='replace'?'never':'pulse'),{method:'POST',headers:{'Content-Type':'application/json','Content-Length':String(body.length)},body}),env,{});
++  };
++  const params={action:'start',revision:0,from:{lat:31.22,lng:121.41},to:{lat:31.32,lng:121.56},start,early:10,buffer:5,preparation:10,access:0,mode:'transit',travel:20,match:'missing-event'};
++  assert.equal((await call(path,'tick','POST',params)).status,200);
++  const result=await(await action('check')).json();
++  assert.equal(result.fresh,false);
++  assert.match(result.alerts[0],/来源过期/);
++  assert.equal((await(await action('receipt')).json()).checked,result.checked);
++  console.log('Pass: missing feed suppresses departure advice, receipt confirms durable check');
++}
+diff --git a/upstream/src/r3/PersonalLive.tsx b/upstream/src/r3/PersonalLive.tsx
+index 8b033fc..ef38f88 100644
+--- a/upstream/src/r3/PersonalLive.tsx
++++ b/upstream/src/r3/PersonalLive.tsx
+@@ -1 +1,3 @@
++import {Connections} from "../agent/Connections";
++import {Watch} from "../agent/Watch";
+ import {StyleCheck} from "./StyleCheck";
+@@ -769,2 +771,7 @@ export default function PersonalLive(props: Props) {
+                 {dateNav}
++                {isSite&&<Watch owner={p.owner} key={routeKey} now={p.now} count={rows.filter(x=>!x.allDay&&Date.parse(x.start)>p.now).length}
++                  input={origin&&selected?.to&&shape&&state?.response&&!selected.allDay&&!selected.review&&!clashes.length&&!kept&&!stale&&!archive.expired&&!p.calendarError&&p.now-state.response.observed<300000&&state.index===0?
++                    {from:origin,to:selected.to,available,start:Date.parse(selected.start),travel:minutes,mode:state.mode,early:reserve,
++                    match:selected.id.startsWith("event:owner-import:feed:")?JSON.stringify([selected.title,selected.start,selected.where]):undefined}:undefined}/>}
++                {!stale&&!archive.failed&&!archive.expired&&!kept&&<Connections key={JSON.stringify([reserve,rows.map(v=>[v.id,v.start,v.end,v.to,v.arrival,v.review])])} visits={rows} early={reserve} day={day} now={p.now}/>}
+                 {archive.failed&&<button className="r-link amber" onClick={archive.refresh}>读取个人安排失败 · 重试</button>}
+diff --git a/worker/index.js b/worker/index.js
+index 347ccd8..0f4e0c1 100644
+--- a/worker/index.js
++++ b/worker/index.js
+@@ -1 +1,2 @@
++import {configure,pulse,forgetWatch} from "./mobility.js";
+ import {manageClient,personalClient,forgetClient,hasSharedClient,callbackURLs} from "./personal-google.js";
+@@ -13,3 +14,3 @@ import {createRateLimiter} from "../upstream/server/rate-limit.mjs";
+ const origin='https://wayline-r3-personal.beefylamb8.chatgpt.site';
+-const headers={'Cache-Control':'private, no-store','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff','X-Wayline-Revision':'r3-native-map'};
++const headers={'Cache-Control':'private, no-store','Referrer-Policy':'strict-origin-when-cross-origin','X-Content-Type-Options':'nosniff','X-Wayline-Revision':'v7-mobility'};
+ const json=(data,status=200)=>Response.json(data,{status,headers});
+@@ -31,2 +32,3 @@ async function serve(request,bindings,ctx){
+   const u=new URL(request.url),route=u.pathname;
++  if(route==="/api/v7/pulse"&&u.origin===origin)return pulse(request,bindings,json,fail);
+   if(route==="/api/r3/sync"&&u.origin===origin)return receive(request,bindings,json,fail);
+@@ -60,2 +62,3 @@ async function serve(request,bindings,ctx){
+   if(!perUser.take(id).allowed||!shared.take('site').allowed)return fail(429,'请稍后再试');
++  if(route==='/api/v7/watch')return personal?configure(request,env,id,json,fail):fail(403,'仅限本人');
+   if(route==='/api/r3/personal-map')return personal?await editMap(request,env,id,json,fail):fail(403,'只有本人可以更改地图');
+@@ -98,3 +101,3 @@ async function serve(request,bindings,ctx){
+   const calendar=createGoogleCalendarService({env,accountFor,openVault:()=>openVault(env,id+'/calendar')});
+-  const account=createAccountService({env,siteAccount,openVault:()=>openVault(env,id+'/account'),onOwnerDeleted:async owner=>{await calendar.forgetOwner(owner);await forgetMap(env,id);await forgetClient(env,id)}});
++  const account=createAccountService({env,siteAccount,openVault:()=>openVault(env,id+'/account'),onOwnerDeleted:async owner=>{await calendar.forgetOwner(owner);await forgetMap(env,id);await forgetClient(env,id);if(personal)await forgetWatch(env,id)}});
+   if(await account.handle(req,res))return res.result;

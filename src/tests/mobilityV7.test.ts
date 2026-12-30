@@ -1,5 +1,5 @@
 import { it,expect } from "vitest";
-import { leaveBy,signal,calendarAlarm } from "../lib/mobilityV7";
+import { leaveBy,signal,calendarAlarm,readTimeDefaults } from "../lib/mobilityV7";
 const min=60000;
 const t={start:540*min,now:420*min,available:420*min,early:15,buffer:10,preparation:30,travel:40,delay:15};
 const p=leaveBy(t)!;
@@ -30,4 +30,10 @@ it("exports alarms without personal identifiers and drops expired alarms",()=>{
   expect(data).not.toContain("LOCATION");
   expect(calendarAlarm(p.leave,p.prepare,p.prepare).match(/BEGIN:VALARM/g)).toHaveLength(1);
   expect(calendarAlarm(p.leave,p.prepare,p.leave)).toBe("");
+});
+it("reads explicitly saved preparation and early arrival defaults",()=>{
+  expect(readTimeDefaults('{"prep":30,"early":10}')).toEqual({prep:30,early:10});
+});
+it("drops damaged, negative or missing timing preferences",()=>{
+  for(const s of [null,"oops",'{"prep":999,"early":-1}']) expect(readTimeDefaults(s)).toEqual({prep:0,early:0});
 });

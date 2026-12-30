@@ -44,3 +44,12 @@ export function calendarAlarm(leave:number,prepare:number,now:number) {
     ...(prepare>now&&prepare<leave?alarm(prepare):[]),...alarm(leave),
     'END:VEVENT','END:VCALENDAR',''].join('\r\n');
 }
+
+export function readTimeDefaults(raw:string|null) {
+  try {
+    const v=JSON.parse(raw??"null");
+    if([v?.prep,v?.early].every(n=>Number.isInteger(n)&&n>=0&&n<=120))
+      return {prep:Number(v.prep),early:Number(v.early)};
+  } catch { /* A damaged preference should not block a trip. */ }
+  return {prep:0,early:0};
+}
