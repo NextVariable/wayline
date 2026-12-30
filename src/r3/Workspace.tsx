@@ -358,7 +358,7 @@ export default function Workspace() {
           const u=new URL(entry.name);
           if(u.origin!==location.origin||!/^\/_AMapService\/(?:v[0-9]+\/direction|route)\//.test(u.pathname))return [];
           return [u.pathname.split("/").slice(2,4).join("/")+" "+entry.responseStatus+
-            " "+["origin","destination","key","callback","data"].filter(k=>u.searchParams.has(k)).join(",")];
+            " "+(entry.serverTiming??[]).map(t=>t.name).filter(n=>/^wl-[a-z0-9-]+$/.test(n)).join(",")];
         }).slice(-4);
         diagnose([...failed,...traces].join(" · "));
       }

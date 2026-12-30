@@ -19,7 +19,6 @@ for(const mode of ["driving","transit"]){
  assert.equal(r.alternatives[0].segments[0].path.length,2);
 }
 assert.equal((await get("route/west-zhangjiang/driving",{...env,AMAP_QUOTA:{prepare:()=>({bind:()=>({first:async()=>null})})}})).status,429);
-console.log("9 checks passed");
 assert.deepEqual(await(await get("config",{...env,VITE_AMAP_DAY_STYLE:"amap://styles/"+env.VITE_AMAP_DAY_STYLE})).json(),{key:env.AMAP_JS_KEY,style:env.VITE_AMAP_DAY_STYLE});
 assert.equal((await get("config",{...env,AMAP_PUBLIC_HOSTNAME:"other.example"})).status,403);
 const jsOnly={...env,AMAP_WEB_SERVICE_KEY:undefined};
@@ -30,3 +29,7 @@ assert.equal((await get(sdk+"&waypoints=1,2",jsOnly)).status,400);
 assert.equal((await get(sdk.replace("121.463315","110"),jsOnly)).status,400);
 assert.equal((await get(sdk+"&callback=bad()",jsOnly)).status,400);
 assert.equal((await get(sdk,{...jsOnly,AMAP_QUOTA:null})).status,429);
+const rounded=sdk.replace("121.463315","121.4633")+"&jscode=&version=2&version=2";
+assert.equal((await get(rounded,jsOnly)).status,200);
+assert.equal((await get(sdk.replace(env.AMAP_JS_KEY,"e".repeat(32)),jsOnly)).status,400);
+console.log("Public map checks passed");

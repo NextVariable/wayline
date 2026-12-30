@@ -102,19 +102,33 @@ export async function handlePublicMap(request, env, upstreamFetch = requestAMap)
   if (style!=="normal" && (!BROWSER_KEY.test(style)||[key,secret,env.AMAP_WEB_SERVICE_KEY].includes(style))) return unavailable(503);
   if (sdkPath) {
     const q=url.searchParams;
-    const close=(v,p)=>v?.split(",").length===2&&v.split(",").every((x,i)=>Math.abs(Number(x)-p[i])<0.00001);
-    const approved=legs.some(leg=>{
+    const bad=reason=>Response.json({error:"route",code:reason},{status:400,headers:{...PUBLIC_STYLE_RESPONSE,"Server-Timing":"wl-"+reason}});
+    // SDK versions round GCJ-02 values differently. Match the approved pair,
+    // then reconstruct both coordinates exclusively from our fixed catalogue.
+    const close=(v,p)=>{
+      const pair=v?.trim().replace(/^\[|\]$/g,"").split(",");
+      return pair?.length===2&&pair.every((x,i)=>Math.abs(Number(x)-p[i])<0.0001);
+    };
+    if(url.search.length>3072||q.get("waypoints"))return bad("parameters");
+    if(q.get("key")!==key)return bad("browser-key");
+    const approved=legs.find(leg=>{
       const [a,b]=leg.split("-");
       return close(q.get("origin"),stops[a])&&close(q.get("destination"),stops[b]);
     });
-    if(!approved||q.get("key")!==key||url.search.length>2048||q.has("jscode")||
-       q.has("waypoints")&&q.get("waypoints")||[...q.keys()].some(k=>q.getAll(k).length!==1))return unavailable(400);
+    if(!approved)return bad("pair");
+    const [origin,destination]=approved.split("-").map(k=>stops[k]);
     const callback=q.get("callback");
-    if(callback&&!/^[a-z_$][a-z0-9_$]*(?:\.[a-z_$][a-z0-9_$]*)*$/i.test(callback))return unavailable(400);
+    if(callback&&!/^[a-z_$][a-z0-9_$]*(?:\.[a-z_$][a-z0-9_$]*)*$/i.test(callback))return bad("callback");
     try {
       if(!env.AMAP_QUOTA||!await reserveStyleRequest(env.AMAP_QUOTA,cap))return unavailable(429);
       const target=new URL("https://restapi.amap.com"+sdkPath[1]);
-      for(const k of ["origin","destination","strategy","extensions","city","cityd","city1","city2","s","platform","sdkversion","logversion","show_fields","version","poiid","originid","destinationid","nightflag","date","time"]){
+      target.searchParams.set("origin",origin.slice(0,2).join(","));
+      target.searchParams.set("destination",destination.slice(0,2).join(","));
+      if(sdkPath[1].includes("transit")){
+        target.searchParams.set("city",origin[2]);
+        target.searchParams.set("cityd",destination[2]);
+      }
+      for(const k of ["strategy","extensions","s","platform","sdkversion","logversion","show_fields","version","nightflag","date","time"]){
         if(q.has(k))target.searchParams.set(k,q.get(k));
       }
       target.searchParams.set("key",key);
@@ -122,9 +136,11 @@ export async function handlePublicMap(request, env, upstreamFetch = requestAMap)
       target.searchParams.set("output","json");
       const upstream=await upstreamFetch(target,{headers:{Referer:url.origin+"/"},redirect:"error"});
       if(!upstream.ok)return unavailable(502);
-      const body=JSON.stringify(await upstream.json()).replace(/</g,"\\u003c");
+      const payload=await upstream.json();
+      const provider=/^\d{5}$/.test(payload.infocode)?payload.infocode:"response";
+      const body=JSON.stringify(payload).replace(/</g,"\\u003c");
       if(body.toLowerCase().includes(secret.toLowerCase()))return unavailable(502);
-      return new Response(callback?"/*AMap*/ "+callback+"("+body+");":body,{headers:{...PUBLIC_STYLE_RESPONSE,...(callback?{"Content-Type":"text/javascript; charset=utf-8"}:{})}});
+      return new Response(callback?"/*AMap*/ "+callback+"("+body+");":body,{headers:{...PUBLIC_STYLE_RESPONSE,"Server-Timing":"wl-"+provider,...(callback?{"Content-Type":"text/javascript; charset=utf-8"}:{})}});
     }catch{return unavailable(502)}
   }
   if (route) {
