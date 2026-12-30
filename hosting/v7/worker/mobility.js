@@ -22,7 +22,7 @@ function state(d,now){
     d.legs=d.watch?[{...d.watch,id:'original',skip:d.skip,report:d.report,sent:d.sent,sentDay:d.sentDay}]:[];
     for(const k of ['watch','skip','report','sent','sentDay'])delete d[k];
   }
-  d.legs=d.legs.filter(w=>now<w.expires);
+  d.legs=d.legs.filter(w=>now<w.expires+(w.repeat?0:90*minute));
   d.prefs??={};d.patterns??={};
   for(const k of Object.keys(d.patterns))if(now-d.patterns[k].at>30*86400000)delete d.patterns[k];
   return d;
@@ -52,6 +52,22 @@ export async function configure(req,env,id,json,fail){
   if(!b||typeof b!=="object")return fail(400,"无效操作");
   if(b.revision!==(d.revision||0))return fail(409,'请刷新后重试');
   const bad=()=>fail(400,'请核对时间、地点或选择的规则');
+  if(b.action==='foreground'){
+    const date=day(now),legs=[];
+    const feedData=(await openVault(env,'sync/'+await hash(owner(env)))).data;
+    const feed=feedData.current;
+    const fresh=feed&&feed.updated!==feedData.dismissed&&feed.expires>now&&now-feed.updated<2*3600000;
+    const matches=new Map(fresh?await Promise.all(feed.rows.map(async r=>[await hash(JSON.stringify([r.title,r.start,r.location])),r])):[]);
+    for(const w of d.legs){
+      const start=occurrence(w,now-90*minute,w.skip) || occurrence(w,now,w.skip);
+      if(!start||day(start)!==date||w.paused||w.done===date||w.skip===date||w.changed||now>=start+90*minute)continue;
+      if((!w.repeat||day(w.start)===date)&&((w.match&&!matches.has(w.match))||(w.previous&&Date.parse(matches.get(w.previous)?.end)!==w.ready)))
+        return fail(409,'日程变更或来源过期，请重新同步');
+      legs.push({id:w.id,start,mode:w.mode,from:w.from,to:w.to,ready:day(w.start)===date?w.ready:0,
+        moving:w.departed===date,travel:w.travel,...settings(w)});
+    }
+    return json({legs:legs.sort((a,b)=>a.start-b.start)});
+  }
   if(b.action==='start'||b.action==='batch'){
     const list=b.action==='batch'?b.legs:[b];
     if(!Array.isArray(list)||!list.length||list.length+d.legs.length>maxLegs)return bad();
@@ -96,7 +112,8 @@ export async function configure(req,env,id,json,fail){
     else if(b.action==='pause'||b.action==='resume'){if(w.changed)return bad();w.paused=b.action==='pause';}
     else if(b.action==='skip'&&w.repeat)w.skip=day(now);
     else if(['depart','arrive','undo'].includes(b.action)){
-      if(!occurrence(w,now,null)||day(w.repeat?now:w.start)!==day(now))return bad();
+      const active=occurrence(w,now,null)||occurrence(w,now-90*minute,null);
+      if(!active||day(active)!==day(now)||w.paused||w.skip===day(now))return bad();
       w.done=b.action==='arrive'?day(now):null;w.departed=b.action==='depart'?day(now):null;
     }else return bad();
     delete w.report;

@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {calendarAlarm,leaveBy} from "../lib/mobilityV7";
 import "./watch.css";
+import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
 export type Input={from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
@@ -61,6 +62,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const button=(name:string,action:string,data:Record<string,unknown>={})=><button disabled={busy||!snapshot} onClick={()=>save(action,data)}>{name}</button>;
   return <details className="v7-watch">
     <summary>出行提醒<span>{legs.length?legs.length+" 条规则":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
+    {snapshot&&<Live key={owner} revision={snapshot.revision} count={legs.length}/>}
     {snapshot?.checked&&<small>上次检查 {local(snapshot.checked).slice(5,10)} {time(snapshot.checked)} · 北京时间</small>}
     {error&&<p role="status">{error} <button onClick={()=>{warn("");bump(v=>v+1)}}>刷新</button></p>}
     {legs.length>1&&<>{button("全部暂停","pauseAll")}{button("恢复有效规则","resumeAll")}</>}
@@ -110,4 +112,127 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       })}
     </details>}
   </details>
+}
+
+type LiveLeg=Input&Pref&{id:string;ready:number;moving:boolean};
+const distance=(a:Point,b:Point)=>111195*Math.hypot(a.lat-b.lat,(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180));
+function Live({revision,count}:{revision:number;count:number}){
+  const [on,toggle]=useState(false),[status,show]=useState(""),[lines,list]=useState<string[]>([]);
+  const [notice,notify]=useState("");
+  async function test(){
+    try{
+      if(!("Notification" in window)||await Notification.requestPermission()!=="granted")throw Error();
+      const n=new Notification("Wayline · 测试提醒",{body:"点击确认本机已收到",tag:"wl-test"});
+      notify("已请求通知，点击系统通知确认");
+      n.onclick=()=>{notify("已确认本机收到");n.close()};
+      n.onerror=()=>notify("系统未显示通知，请检查权限");
+    }catch{notify("本机无法使用系统通知，仍可在页面内查看")}
+  }
+  useEffect(()=>{
+    list([]);show("");
+    if(!on)return;
+    if(!navigator.geolocation){show("当前设备不支持定位");return}
+    const controller=new AbortController(),signal=controller.signal;
+    let fix:Point|undefined,stamp=0,inside=0,hits=0,watch:number|undefined,working=false;
+    let polled=0;
+    let queue:LiveLeg[]=[],last=0,anchor:Point|undefined,arriving=false,epoch=0;
+    const sent=new Set<string>();
+    function alertOnce(key:string,msg:string){
+      if(sent.has(key))return;
+      sent.add(key);show(msg);
+      try{if(window.Notification?.permission==="granted")new Notification("Wayline",{tag:key,body:msg})}catch{/* in-page status remains */}
+    }
+    async function post(body:object){
+      const r=await fetch("/api/v7/watch",{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),body:JSON.stringify({...body,revision})});
+      if(!r.ok)throw Error();
+      return r.json();
+    }
+    async function tick(){
+      if(working||document.hidden||signal.aborted||arriving)return;
+      polled=Date.now();working=true;
+      const turn=epoch,valid=()=>turn===epoch&&!signal.aborted&&!document.hidden&&!arriving;
+      try{
+        const data=await post({action:"foreground"});
+        if(!valid())return;
+        const now=Date.now(),rows:LiveLeg[]=data.legs;
+        if(rows[0]?.id!==queue[0]?.id){inside=hits=last=0;list([])}
+        queue=rows;
+        if(!rows.length){show("今天暂无可跟踪路段");list([]);return}
+        if(!fix||now-stamp>60000){last=0;show("等待精度 50 米以内的新定位");list([]);return}
+        const origin=fix;
+        if(last&&now-last<180000&&anchor&&distance(anchor,origin)<300)return;
+        let cursor=now;
+        const result:string[]=[];
+        for(const [i,w] of rows.entries()){
+          if(!valid())return;
+          const from=i?w.from:origin;
+          const available=Math.max(cursor,w.ready||0);
+          const options=async(mode:LiveLeg["mode"])=>{
+            const res=await fetch("/api/route",{method:"POST",signal:AbortSignal.any([signal,AbortSignal.timeout(16000)]),headers:{"Content-Type":"application/json"},body:JSON.stringify({places:[from,w.to],mode,departure:mode==="transit"?new Date(available).toISOString():undefined})});
+            if(!res.ok)throw Error();
+            const r=await res.json();
+            if(r.source!=="amap"||r.mode!==mode||!Number.isFinite(r.duration)||r.duration<=0||!(Math.abs(Date.now()-r.observedAt)<300000))throw Error();
+            return {mode,mins:Math.ceil(r.duration/60)+(mode==="driving"&&!w.moving?w.access:0)};
+          };
+          let best=await options(w.mode);
+          if(!w.moving&&available+(best.mins+w.early+w.buffer)*60000>w.start&&valid()){
+            try{const alt=await options(w.mode==="driving"?"transit":"driving");if(alt.mins<best.mins)best=alt}catch{/* retain verified original */}
+          }
+          if(!valid())return;
+          const leave=w.start-(best.mins+w.early+w.buffer)*60000;
+          cursor=(w.moving?available:Math.max(available,leave))+best.mins*60000;
+          const late=Math.ceil((cursor-w.start)/60000);
+          const action=late>0?"预计晚到 "+late+" 分":w.moving?"途中":now>=leave?"现在出发":now>=leave-w.preparation*60000?"开始准备":"建议 "+time(leave)+" 出发";
+          result.push(time(w.start)+" · "+(best.mode!==w.mode?"建议改乘":"")+labels[best.mode]+" "+best.mins+" 分 · "+action+" · 预计 "+time(cursor)+" 到");
+          if(late>0||best.mode!==w.mode||(!w.moving&&now>=leave-w.preparation*60000))
+            alertOnce(w.id+w.start+(late>0?"late":now>=leave?"go":best.mode),"第 "+(i+1)+" 段 · "+action+" · "+labels[best.mode]);
+          list([...result]);
+        }
+        if(valid()){anchor=origin;last=now;show(time(now)+" 已重算 · 后续按计划起点估算")}
+      }catch{if(valid()){queue=[];list([]);last=hits=inside=0;show("暂无法核对路况或日程，请检查登录与同步状态")}}
+      finally{working=false}
+    }
+    function visibility(){
+      epoch++;polled=0;fix=undefined;last=stamp=hits=inside=0;queue=[];list([]);
+      if(watch!==undefined)navigator.geolocation.clearWatch(watch);
+      if(document.hidden||signal.aborted)return;
+      show("等待定位");
+      const current=epoch;
+      watch=navigator.geolocation.watchPosition(({coords,timestamp})=>{
+        if(current!==epoch||signal.aborted||timestamp<=stamp||Date.now()-timestamp>30000||timestamp>Date.now()+2000)return;
+        if(!(coords.accuracy<=50)){inside=hits=0;return}
+        if(timestamp-stamp>60000)inside=hits=0;
+        stamp=timestamp;
+        const [lng,lat]=wgsToGcj(coords.longitude,coords.latitude);
+        fix={lng,lat};
+        if(!queue.length){if(Date.now()-polled>25000)void tick();return}
+        const w=queue[0];
+        if(distance(fix,w.to)+coords.accuracy>150||(!w.moving&&w.start-Date.now()>3600000)||(coords.speed??0)>2.5){hits=inside=0;return}
+        inside||=timestamp;
+        if(++hits<3||timestamp-inside<45000||arriving)return;
+        arriving=true;
+        void post({action:"foreground"}).then(data=>{
+          if(current!==epoch||data.legs[0]?.id!==w.id||signal.aborted||document.hidden)throw Error();
+          return post({action:"arrive",id:w.id});
+        }).then(()=>{
+          if(signal.aborted)return;
+          alertOnce(w.id+"arrived","已识别到达，可在出行提醒里撤销");
+          window.dispatchEvent(new Event("wayline-watch"));
+        }).catch(()=>{arriving=false;hits=inside=0;show("到达未保存，请核对行程")});
+      },e=>{if(current===epoch){fix=undefined;hits=inside=0;show(e.code===1?"定位权限未开启":"定位暂时不可用")}},
+      {enableHighAccuracy:true,maximumAge:0,timeout:30000});
+    }
+    visibility();
+    const timer=setInterval(tick,30000);
+    document.addEventListener("visibilitychange",visibility);
+    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",visibility);if(watch!==undefined)navigator.geolocation.clearWatch(watch)};
+  },[on,revision]);
+  return <div className="v7-rule">
+    <strong>本机随行</strong>
+    <small>仅此页面可见时定位。当前位置经私人站交给高德算路，不保存轨迹。接近目的地并停留后自动标记到达。</small>
+    <button disabled={!on&&!count} onClick={()=>toggle(!on)}>{on?"停止随行":"开启随行"}</button>
+    <button onClick={test}>测试本机通知</button>
+    <small role="status">{notice}</small><small role="status">{status}</small>
+    {lines.map((s,i)=><p key={i}>{s}</p>)}
+  </div>
 }
