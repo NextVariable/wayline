@@ -1,10 +1,10 @@
-import published from "../../deploy/francis/public-map.json";
+const sunnyStyleId="bec42a7e2c167351132dfa21313c7235";
 
 // The public showcase and the standalone app share the GeoHUB publication.
 export function sunnyDayMode(style:string | undefined,webgl:boolean | undefined){
   const configured=mapMode(style,webgl);
   if(webgl===false)return configured;
-  return {id:published.dayStyle,label:"上海晴昼"};
+  return {id:sunnyStyleId,label:"上海晴昼"};
 }
 
 export function mapMode(style:string | undefined, webgl:boolean | undefined) {
