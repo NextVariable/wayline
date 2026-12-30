@@ -186,11 +186,29 @@ function NativeMap({
     const {sdk,m}=native;
     const keys=region?regional:focus?[from,to]:su.includes(from)?su:tomorrow.includes(to)&&to!=="hotel"?tomorrow:sh;
     const overlays:AMapOverlay[]=[];
+    // GeoHUB controls the basemap. Wayline draws the A route above it (f09b0f2).
+    const routes:InstanceType<AMapSdk["Polyline"]>[]=[];
+    const width=()=>Math.max(6,Math.min(11,8+(m.getZoom()-12)*1.25));
+    const resizeRoutes=()=>{
+      const strokeWeight=width();
+      for(const line of routes)line.setOptions({strokeWeight});
+    };
     if(!region && choice?.shape){
       for(const part of choice.shape.segments){
-        overlays.push(new sdk.Polyline({path:part.path,strokeColor:part.kind==="walk"?"#667994":"#1565ef",strokeWeight:part.kind==="walk"?4:6,strokeStyle:part.kind==="walk"?"dashed":"solid",lineJoin:"round",showDir:part.kind==="road",isOutline:true,outlineColor:"#fff",borderWeight:1}));
+        const walk=part.kind==="walk";
+        const line=new sdk.Polyline({
+          path:part.path, lineJoin:"round", lineCap:"round", isOutline:true,
+          strokeColor:walk?"#667994":dark?"#5ac9ff":"#1064db",
+          strokeWeight:walk?4:width(), strokeOpacity:1,
+          strokeStyle:walk?"dashed":"solid", showDir:false,
+          outlineColor:walk?"#fff":dark?"#102237":"#083889",
+          borderWeight:walk?1:1.6, zIndex:90,
+        });
+        if(!walk)routes.push(line);
+        overlays.push(line);
       }
     }
+    if(routes.length)m.on("zoomend",resizeRoutes);
     for(const id of keys){
       const p=point(id),active=id===from||id===to;
       const label=document.createElement("button");
@@ -217,8 +235,13 @@ function NativeMap({
     const observer=new ResizeObserver(fit);
     observer.observe(element.current!);
     fit();
-    return ()=>{observer.disconnect();if(map.current===m)m.remove(overlays)};
-  },[native,leg,choice,region,focus,reset,from,to]);
+    return ()=>{
+      observer.disconnect();
+      if(map.current!==m)return;
+      if(routes.length)m.off("zoomend",resizeRoutes);
+      m.remove(overlays);
+    };
+  },[native,leg,choice,region,focus,reset,from,to,dark]);
   function locate(){
     const m=map.current;
     if(!native||!m||!navigator.geolocation)return setNote("暂时无法定位");
