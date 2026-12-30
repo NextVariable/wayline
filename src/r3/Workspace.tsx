@@ -340,6 +340,7 @@ export default function Workspace() {
 
     const controller = new AbortController();
     let current = true;
+    let retryTimer:ReturnType<typeof setTimeout>|undefined;
     // The exhibit may spend the entire initial route budget loading the SDK.
     // Refresh only the active leg once, when that SDK eventually arrives.
     let unsubscribe:(()=>void)|undefined;
@@ -349,13 +350,16 @@ export default function Workspace() {
     }, 30000);
     diagnose("");
     setState("正在更新");
-    Promise.allSettled(
+    const query = (retry:boolean):Promise<void> => Promise.allSettled(
       (["driving", "transit"] as const).map((mode) =>
         queryRoute(leg, mode, controller.signal),
       ),
     ).then((results) => {
-      clearTimeout(t);
       if (!current) return;
+      if (!retry && !controller.signal.aborted && results.every(r =>
+          r.status==="rejected" && r.reason?.message==="路线请求")) {
+        retryTimer=setTimeout(()=>{if(current&&!controller.signal.aborted)void query(true)},1500);
+      } else clearTimeout(t);
       const rows = results.flatMap((r) =>
         r.status === "fulfilled" ? r.value : [],
       );
@@ -388,8 +392,10 @@ export default function Workspace() {
         setPreview(match);
       }
     });
+    void query(false);
     return () => {
       current = false;
+      clearTimeout(retryTimer);
       unsubscribe?.();
       clearTimeout(t);
       controller.abort();

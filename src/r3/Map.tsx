@@ -94,7 +94,7 @@ function NativeMap({
   const [native,setNative]=useState<{sdk:AMapSdk;m:AMapInstance}>();
   const [from,to]=ends(leg);
   const [overview,setOverview]=useState<Leg>();
-  const closeUp=!region && (focus || (overview!==leg && !!choice?.shape));
+  const closeUp=!region && (focus || overview!==leg);
   const inspect=useRef(inspectRoute);
   inspect.current=inspectRoute;
   const pick=useRef(onPick);
@@ -315,7 +315,7 @@ function NativeMap({
           }}
           className={!region && !closeUp ? "on" : ""}
         >
-          {region ? "返回当天" : closeUp ? "全日视野" : choice?.shape ? "当前路段" : eventsDate(leg)}
+          {region ? "返回当天" : closeUp ? "全日视野" : "当前路段"}
         </button>
       </div>
       <div className="r3-tools">
@@ -344,7 +344,7 @@ function NativeMap({
           <span title={styleReport||mode.label}>高德地图 · {dark?"夜间":styleReport.includes("标准底图")?"标准图":mode.label}</span>
         )}
         <span>
-          {region ? "车站与住宿" : choice?.shape ? choice.shape.missing ? "轨迹不完整" : "高德路线" : "仅显示站点"} 
+          {region ? "车站与住宿" : choice?.shape ? choice.shape.missing ? "轨迹不完整" : "高德路线" : closeUp ? "暂无轨迹，仅显示起终点" : "仅显示站点"} 
           <a href={navUrl(leg,choice?.mode??"driving")} target="_blank" rel="noreferrer">在高德打开</a>
         </span>
       </div>
@@ -357,9 +357,4 @@ function NativeMap({
       )}
     </div>
   );
-}
-function eventsDate(l: Leg) {
-  return ["sip-campus", "hotel-ckgsb", "ckgsb-hongqiao"].includes(l)
-    ? "12月6日"
-    : "12月5日";
 }
