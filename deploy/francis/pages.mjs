@@ -30,6 +30,9 @@ write("_routes.json",read("_routes.json"));
 const worker=read("_worker.js").replaceAll("'francis-site.pages.dev'","'wayline-preview.pages.dev'").replace('||"normal";','||'+JSON.stringify(style)+';');
 assert.ok(!worker.includes("francis-site.pages.dev")&&worker.includes("||"+JSON.stringify(style)+";"));
 write("_worker.js",worker);
+for (const asset of ['entrance.mp4','entrance-poster.jpg']) {
+  copyFileSync(new URL('./showcase/'+asset,import.meta.url),out+asset);
+}
 const hash=createHash("sha256").update(html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]).digest("base64");
 const csp="default-src 'none'; script-src 'self' 'unsafe-eval' 'sha256-"+hash+"' https://webapi.amap.com https://a.amap.com https://jsapi-service.amap.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amap.com https://*.is.autonavi.com; font-src 'self' data: https://webapi.amap.com https://a.amap.com; connect-src 'self' https://webapi.amap.com https://vdata.amap.com https://jsapi.amap.com https://custyle.amap.com "+[1,2,3,4,5].map(n=>"https://jsapi-data"+n+".amap.com").join(" ")+" https://*.is.autonavi.com; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
 write("_headers",`/*

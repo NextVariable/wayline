@@ -6,7 +6,9 @@
 
 [产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md)
 
-目标是从工作日通勤到跨城拜访，持续核对下一程，在需要改变行动时提醒你。后台跟踪与主动通知尚待验证。
+17:20 在张江见客户，原计划 16:43 离开西岸。路上要多花 12 分钟，什么时候该走？Wayline 在你确认跟踪后定时复查，提醒你把出发时间提前到 16:31。
+
+[观看 22 秒演示](https://wayline-preview.pages.dev/entrance.mp4) · [试用公开示例](https://wayline-preview.pages.dev/) · [打开私人工作台](https://wayline-r3-personal.beefylamb8.chatgpt.site/)
 
 **当前工作台**
 
