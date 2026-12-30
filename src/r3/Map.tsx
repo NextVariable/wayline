@@ -41,7 +41,7 @@ function loadMap(key:string){
   );
   return acquire();
 }
-export function TravelMap(props: Parameters<typeof StandardMap>[0]){
+export function TravelMap(props: Parameters<typeof StandardMap>[0] & {alternatives:Option[];inspectRoute:(o:Option)=>void}){
   const [standard,setStandard]=useState("");
   const configRetries=useRef(0);
   useEffect(()=>{
@@ -62,7 +62,7 @@ export function TravelMap(props: Parameters<typeof StandardMap>[0]){
   return standard?<StandardMap {...props} degraded={standard} restore={()=>{configRetries.current=0;setStandard("")}}/>:<NativeMap {...props} fallback={fallback}/>;
 }
 function NativeMap({
-  fallback,
+  fallback, alternatives, inspectRoute,
   leg,
   choice,
   focus,
@@ -74,6 +74,8 @@ function NativeMap({
   all,
 
 }: {
+  alternatives:Option[];
+  inspectRoute:(o:Option)=>void;
   fallback:(reason:string)=>void;
   leg: Leg;
   choice?: Option;
@@ -91,6 +93,10 @@ function NativeMap({
   const [reset, resetView] = useState(0), [status,setStatus]=useState("正在加载高德地图"), [notice,setNote]=useState(""), [tiles,retry]=useState(0);
   const [native,setNative]=useState<{sdk:AMapSdk;m:AMapInstance}>();
   const [from,to]=ends(leg);
+  const [overview,setOverview]=useState<Leg>();
+  const closeUp=!region && (focus || (overview!==leg && !!choice?.shape));
+  const inspect=useRef(inspectRoute);
+  inspect.current=inspectRoute;
   const pick=useRef(onPick);
   pick.current=onPick;
   const firstPaintRetry=useRef(false);
@@ -184,7 +190,7 @@ function NativeMap({
   useEffect(()=>{
     if(!native)return;
     const {sdk,m}=native;
-    const keys=region?regional:focus?[from,to]:su.includes(from)?su:tomorrow.includes(to)&&to!=="hotel"?tomorrow:sh;
+    const keys=region?regional:closeUp?[from,to]:su.includes(from)?su:tomorrow.includes(to)&&to!=="hotel"?tomorrow:sh;
     const overlays:AMapOverlay[]=[];
     // GeoHUB controls the basemap. Wayline draws the A route above it (f09b0f2).
     const routes:InstanceType<AMapSdk["Polyline"]>[]=[];
@@ -194,7 +200,36 @@ function NativeMap({
       for(const line of routes)line.setOptions({strokeWeight});
     };
     if(!region && choice?.shape){
+      const others=alternatives.filter(o=>o.mode===choice.mode && o.shape &&
+        o.shape.index!==choice.shape?.index && o.observedAt===choice.observedAt).slice(0,2);
+      if(closeUp){
+        for(const [i,o] of [choice,...others].entries()){
+          const parts=o.shape!.segments;
+          if(i)for(const part of parts){
+            overlays.push(new sdk.Polyline({path:part.path,strokeColor:dark?"#94a8c5":"#8399b3",
+              strokeWeight:4,strokeStyle:part.kind==="walk"?"dashed":"solid",
+              lineJoin:"round",isOutline:true,outlineColor:dark?"#192c42":"#fff",borderWeight:1,zIndex:60}));
+          }
+          const points=parts.flatMap(part=>part.path);
+          if(!points.length)continue;
+          const tag=document.createElement("button");
+          tag.type="button";
+          tag.className="wl-duration"+(i?" secondary":" primary-route");
+          tag.textContent=o.mins+" 分钟 · 路线 "+(o.shape!.index+1);
+          tag.onclick=e=>{e.stopPropagation();inspect.current(o)};
+          overlays.push(new sdk.Marker({position:points[Math.floor(points.length*[.44,.64,.29][i])],
+            content:tag,anchor:i?"bottom-center":"top-center",zIndex:i?105:110}));
+        }
+      }
+      // Join only steps sharing an exact endpoint so the outline has no internal seams.
+      const strokes:typeof choice.shape.segments=[];
       for(const part of choice.shape.segments){
+        const prev=strokes.at(-1), end=prev?.path.at(-1), start=part.path[0];
+        if(prev?.kind==="road" && part.kind==="road" && end && start && end[0]===start[0] && end[1]===start[1])
+          prev.path.push(...part.path.slice(1));
+        else strokes.push({...part,path:[...part.path]});
+      }
+      for(const part of strokes){
         const walk=part.kind==="walk";
         const line=new sdk.Polyline({
           path:part.path, lineJoin:"round", lineCap:"round", isOutline:true,
@@ -227,10 +262,14 @@ function NativeMap({
       if(!element.current||map.current!==m)return;
       const {clientWidth:w,clientHeight:h}=element.current;
       if(!w||!h)return;
-      const tight=w<620||h<420;
+      const sheet=element.current.closest(".r3")?.querySelector(".r-sheet");
+      const inset=sheet && matchMedia("(min-width: 960px)").matches ? sheet.getBoundingClientRect().right : 0;
+      const usable=w-inset;
+      const tight=usable<620||h<420;
       element.current!.classList.toggle("compact-pois",tight);
       const top=Math.min(100,Math.round(h*.26)),bottom=Math.min(tight?72:90,Math.round(h*.22));
-      m.setFitView(overlays,true,[top,bottom,Math.min(w*.18,tight?58:88),Math.min(w*.18,tight?58:88)],15);
+      const pad=Math.min(usable*.21,tight?68:98);
+      m.setFitView(overlays,true,[top,bottom,inset+pad,pad],15);
     };
     const observer=new ResizeObserver(fit);
     observer.observe(element.current!);
@@ -241,7 +280,7 @@ function NativeMap({
       if(routes.length)m.off("zoomend",resizeRoutes);
       m.remove(overlays);
     };
-  },[native,leg,choice,region,focus,reset,from,to,dark]);
+  },[native,leg,choice,alternatives,region,closeUp,reset,from,to,dark]);
   function locate(){
     const m=map.current;
     if(!native||!m||!navigator.geolocation)return setNote("暂时无法定位");
@@ -255,7 +294,7 @@ function NativeMap({
   }
   return (
     <div className="r3-map">
-      <div className="r3-canvas" ref={element} aria-label="出行地图" />
+      <div className="r3-canvas wl-native" ref={element} aria-label="出行地图" />
       <div className="r3-switch">
         <button className={region ? "on" : ""} onClick={() => all(true)}>
           <svg
@@ -271,18 +310,19 @@ function NativeMap({
         <button
           onClick={() => {
             if (region || focus) all(false);
+            setOverview(region || closeUp ? leg : undefined);
             resetView((v) => v + 1);
           }}
-          className={!region && !focus ? "on" : ""}
+          className={!region && !closeUp ? "on" : ""}
         >
-          {region ? "返回当天" : focus ? "全日视野" : eventsDate(leg)}
+          {region ? "返回当天" : closeUp ? "全日视野" : choice?.shape ? "当前路段" : eventsDate(leg)}
         </button>
       </div>
       <div className="r3-tools">
         <button onClick={toggle} aria-label="切换深浅色">
           {dark ? <Sun /> : <Moon />}
         </button>
-        <button aria-label="恢复视野" onClick={() => resetView((v) => v + 1)}>
+        <button aria-label="恢复视野" onClick={() => {setOverview(undefined);resetView((v) => v + 1)}}>
           <Maximize2 />
         </button>
         <button onClick={locate} aria-label="定位">

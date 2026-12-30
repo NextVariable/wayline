@@ -131,6 +131,9 @@ export async function handlePublicMap(request, env, upstreamFetch = requestAMap)
       for(const k of ["strategy","extensions","s","platform","sdkversion","logversion","show_fields","version","nightflag","date","time"]){
         if(q.has(k))target.searchParams.set(k,q.get(k));
       }
+      // Ask for driving alternatives in the existing request, including JS-only deployments.
+      if(sdkPath[1]==="/v3/direction/driving")target.searchParams.set("strategy","10");
+      if(sdkPath[1]==="/v5/direction/driving")target.searchParams.set("strategy","32");
       target.searchParams.set("key",key);
       target.searchParams.set("jscode",secret);
       target.searchParams.set("output","json");
@@ -158,7 +161,7 @@ export async function handlePublicMap(request, env, upstreamFetch = requestAMap)
       if(!await reserveStyleRequest(env.AMAP_QUOTA,cap)) return unavailable(429);
       const transit=mode==="transit";
       const target=new URL("https://restapi.amap.com/v3/direction/"+(transit?"transit/integrated":"driving"));
-      target.search=new URLSearchParams({key:env.AMAP_WEB_SERVICE_KEY,origin:a.slice(0,2).join(","),destination:b.slice(0,2).join(","),extensions:"all",...(transit?{city:a[2],cityd:b[2]}:{})});
+      target.search=new URLSearchParams({key:env.AMAP_WEB_SERVICE_KEY,origin:a.slice(0,2).join(","),destination:b.slice(0,2).join(","),extensions:"all",...(transit?{city:a[2],cityd:b[2]}:{strategy:"10"})});
       stage="transport";
       const res=await upstreamFetch(target,{headers:{Accept:"application/json"},redirect:"manual"});
       if(!res.ok)return routeFailure("upstream_"+res.status);

@@ -1280,3 +1280,29 @@
 .r3 .r-ref .r-row{min-height:44px;padding-block:9px}
 .r3 .r-next{padding-block:11px;min-height:44px}
 }
+
+/* Leave the map visible around the itinerary, and reserve the sheet in camera fitting. */
+@media (min-width:960px) {
+  .r3:has(.wl-native) { --rail:clamp(376px,30vw,440px); }
+  .r3:has(.wl-native) .r-sheet {
+    grid-area:1/1; margin:20px 0 36px 20px; border-radius:20px;
+    box-shadow:0 4px 22px #132b4424; background:var(--glass); backdrop-filter:blur(14px);
+  }
+  .r3 .r3-map:has(.wl-native) { grid-area:1/1/2/3; }
+  .r3 .r3-map:has(.wl-native) .r3-switch { left:calc(var(--rail) + 20px);top:20px; }
+  .r3 .r3-map:has(.wl-native) .r3-map-info { left:calc(50% + var(--rail)/2);bottom:48px; }
+  .r3 .r3-map:has(.wl-native) .r3-source { left:calc(var(--rail) + 12px);bottom:12px; }
+}
+.r3 .wl-poi.active { position:relative;transform:translateY(-20px); }
+.r3 .wl-poi.active:after {
+  top:calc(100% + 11px);bottom:auto;width:18px;height:18px;border-radius:50%;
+  transform:translateX(-50%);background:#1064db;border:3px solid white;box-shadow:0 0 0 2px #083889;
+}
+.r3 .wl-poi.active.origin { transform:translateY(calc(100% + 20px)); }
+.r3 .wl-poi.active.origin:after {top:-29px;background:#132b44;box-shadow:0 0 0 2px #132b44}
+.r3 .wl-duration {
+  padding:6px 10px; background:var(--paper);color:var(--ink);font:600 12px/1.4 system-ui;
+  white-space:nowrap;border-radius:16px;box-shadow:0 2px 8px #132b4430;transform:translateY(-9px);
+}
+.r3 .wl-duration.primary-route {background:#132b44;color:white;transform:translateY(10px)}
+@media(max-width:760px),(max-height:500px){.r3 .wl-duration{display:none}}

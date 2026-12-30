@@ -1412,6 +1412,11 @@ export default function Workspace() {
       <TravelMap
         leg={leg}
         choice={viewed}
+        alternatives={options}
+        inspectRoute={(option) => {
+          go("compare");
+          setPreview(option);
+        }}
         focus={["delay", "compare", "why"].includes(page)}
         region={page === "trip"}
         dark={dark}
