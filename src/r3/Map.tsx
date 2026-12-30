@@ -4,6 +4,7 @@ import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
 import {TravelMap as StandardMap} from "./ReferenceMap";
 import {describeStyle,requestedStyle} from "./liveMapView";
 import {mapMode,readyMap} from "./mapMode";
+import {sharedSdk,watchMapStage} from "./mapStartup";
 import AMapLoader from "@amap/amap-jsapi-loader";
 
 import {
@@ -31,9 +32,25 @@ const sh: Key[] = ["station", "hku", "west", "zhangjiang", "hotel"];
 const tomorrow: Key[] = ["hotel", "ckgsb", "hongqiao"];
 const su: Key[] = ["campus", "sip"];
 const regional: Key[] = ["sip", "station", "hotel", "hongqiao"];
+type PublicSdk=AMapSdk & {Browser?:{isWebGL?:boolean}};
+let acquire:(()=>Promise<PublicSdk>)|undefined;
+function loadMap(key:string){
+  acquire??=sharedSdk<PublicSdk>(
+    ()=>AMapLoader.load({key,version:"2.0",plugins:[]}),
+    ()=>(AMapLoader as typeof AMapLoader & {reset?:()=>void}).reset?.()
+  );
+  return acquire();
+}
 export function TravelMap(props: Parameters<typeof StandardMap>[0]){
   const [standard,setStandard]=useState("");
   const fallback=useCallback((reason:string)=>setStandard(reason),[]);
+  useEffect(()=>{
+    if(standard!=="高德 SDK"||!acquire)return;
+    let active=true;
+    // A slow SDK can finish after we have already shown the reference map.
+    void acquire().then(()=>{if(active)setStandard("")},()=>{});
+    return ()=>{active=false};
+  },[standard]);
   return standard?<StandardMap {...props} degraded={standard} restore={()=>setStandard("")}/>:<NativeMap {...props} fallback={fallback}/>;
 }
 function NativeMap({
@@ -73,6 +90,8 @@ function NativeMap({
   const [styleReport,setStyleReport]=useState("");
   const [mode,setMode]=useState(mapMode(undefined,undefined));
   useEffect(()=>{
+    const host=element.current;
+    if(!host)return;
     let stale=false, m:AMapInstance|undefined;
     const ready=(state:string)=>{
       if(stale||!element.current)return;
@@ -84,26 +103,18 @@ function NativeMap({
     function fail(){
       if(stale)return;
       stale=true;
-      clearTimeout(timer);
+      clock.stop();
       abort.abort();
       fallback(stage);
     }
-    // The portfolio mounts this iframe before its screen is visible.
-    // Give the map a full timeout once the browser can actually paint.
-    let timer:number|undefined;
-    const onTimeout=()=>{
+    const clock=watchMapStage(host,()=>{
       if(stale)return;
       if(stage==="底图加载"&&!firstPaintRetry.current){
         firstPaintRetry.current=true;
         retry(v=>v+1);
       }else fail();
-    };
-    const arm=()=>{
-      clearTimeout(timer);
-      if(!stale&&!document.hidden)timer=window.setTimeout(onTimeout,32000);
-    };
-    document.addEventListener("visibilitychange",arm);
-    arm();
+    });
+    clock.next();
     setStatus("正在加载高德地图");
     setNative(undefined);
     async function start(){
@@ -120,25 +131,31 @@ function NativeMap({
       }catch{supported=false}
       Object.assign(window,{forceWebGL:supported,_AMapSecurityConfig:{serviceHost:location.origin+"/_AMapService"}});
       stage="高德 SDK";
-      const sdk:AMapSdk & {Browser?:{isWebGL?:boolean}}=await AMapLoader.load({key,version:"2.0",plugins:[]});
-      if(stale||!element.current)return;
+      clock.next();
+      const sdk=await loadMap(key);
+      if(stale)return;
       registerRouteSdk(sdk);
+      clock.next(()=>{
+        try{ mount(sdk,style,supported) }catch{fail()}
+      });
+    }
+    function mount(sdk:PublicSdk,style:string,supported:boolean|undefined){
+      if(stale)return;
+      stage="底图加载";
       const selected=mapMode(style,sdk.Browser?.isWebGL??supported);
       setMode(selected);
-      stage="底图加载";
       firstStyleAt.current=performance.now();
-      m=new sdk.Map(element.current,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:"amap://styles/"+selected.id,resizeEnable:true,showIndoorMap:false});
+      m=new sdk.Map(host!,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:"amap://styles/"+selected.id,resizeEnable:true,showIndoorMap:false});
       map.current=m;
       m.on("complete",()=>{
         if(stale)return;
-        clearTimeout(timer);
-        document.removeEventListener("visibilitychange",arm);
+        clock.stop();
         setStatus("");ready("loaded");
       });
       setNative({sdk,m});
     }
     start().catch(fail);
-    return ()=>{stale=true;document.removeEventListener("visibilitychange",arm);abort.abort();clearTimeout(timer);pin.current=null;m?.destroy();map.current=null;};
+    return ()=>{stale=true;clock.stop();abort.abort();pin.current=null;m?.destroy();map.current=null;};
   },[tiles,fallback]);
   useEffect(()=>{
     setStyleReport("");
@@ -151,8 +168,10 @@ function NativeMap({
     if(dark||selected==="normal")return;
     const check=()=>setStyleReport(describeStyle(selected,instance.getMapStyle?.(),true,
       requestedStyle(performance.getEntriesByType("resource") as PerformanceResourceTiming[],selected,since,location.origin)));
-    const timer=window.setTimeout(check,4500);
-    return ()=>clearTimeout(timer);
+    const observer=typeof PerformanceObserver==="undefined"?null:new PerformanceObserver(check);
+    observer?.observe({entryTypes:["resource"]});
+    check();
+    return ()=>observer?.disconnect();
   },[native,dark,mode]);
   useEffect(()=>{
     if(!native)return;

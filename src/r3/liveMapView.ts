@@ -15,9 +15,15 @@ export function requestedStyle(
 ) {
   if (!isMapId(selected)) return false;
   return entries.some(entry => {
-    if (entry.startTime < since || entry.initiatorType === "fetch") return false;
+    if (entry.startTime < since) return false;
     try {
       const url = new URL(entry.name);
+      // JS API 2.0 fetches these directly (the first path is spelled "sytles" by AMap).
+      if(url.origin==="https://jsapi.amap.com" && url.pathname==="/web/map/sytles")
+        return url.searchParams.get("styleId")===selected;
+      if(url.origin==="https://custyle.amap.com" && url.pathname==="/web/rendering/vdata/getMergedStyleData")
+        return url.searchParams.get("styleid")===selected;
+      if(entry.initiatorType==="fetch")return false;
       return ((url.origin === origin && url.pathname === "/_AMapService/v4/map/styles")
         || (url.origin === "https://webapi.amap.com" && url.pathname === "/v4/map/styles"))
         && url.searchParams.get("styleid") === selected;

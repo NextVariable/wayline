@@ -1,3 +1,4 @@
+import {waitingForRouteSdk,onRouteSdkReady} from "./sdkRoutes";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarDays,
@@ -339,7 +340,13 @@ export default function Workspace() {
 
     const controller = new AbortController();
     let current = true;
-    const t = setTimeout(() => controller.abort(), 30000);
+    // The exhibit may spend the entire initial route budget loading the SDK.
+    // Refresh only the active leg once, when that SDK eventually arrives.
+    let unsubscribe:(()=>void)|undefined;
+    const t = setTimeout(() => {
+      if(waitingForRouteSdk())unsubscribe=onRouteSdkReady(()=>reload(v=>v+1));
+      controller.abort();
+    }, 30000);
     diagnose("");
     setState("正在更新");
     Promise.allSettled(
@@ -347,6 +354,7 @@ export default function Workspace() {
         queryRoute(leg, mode, controller.signal),
       ),
     ).then((results) => {
+      clearTimeout(t);
       if (!current) return;
       const rows = results.flatMap((r) =>
         r.status === "fulfilled" ? r.value : [],
@@ -382,6 +390,7 @@ export default function Workspace() {
     });
     return () => {
       current = false;
+      unsubscribe?.();
       clearTimeout(t);
       controller.abort();
     };

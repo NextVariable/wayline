@@ -9,7 +9,17 @@ type Service={search(a:XY,b:XY,done:(s:string,r:{routes?:Plan[];plans?:Plan[]})=
 type SDK={plugin(name:string,cb:()=>void):void;Driving:new()=>Service;Transfer:new(o:{city:string})=>Service};
 let resolveSDK:(sdk:SDK)=>void;
 const loaded=new Promise<SDK>(resolve=>{resolveSDK=resolve});
-export function registerRouteSdk(value:unknown){resolveSDK(value as SDK)}
+let registered=false;
+export function registerRouteSdk(value:unknown){
+  registered=true;
+  resolveSDK(value as SDK);
+}
+export function waitingForRouteSdk(){return !registered}
+export function onRouteSdkReady(callback:()=>void){
+  let active=true;
+  void loaded.then(()=>{if(active)callback()});
+  return ()=>{active=false};
+}
 
 export function fromPlan(plan:Plan,index:number):RouteShape {
   const parts=plan.steps??plan.segments??[],segments:ShapePart[]=[];
