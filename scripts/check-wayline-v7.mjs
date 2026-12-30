@@ -59,7 +59,7 @@ await save('forget',scope);assert(!(await state()).prefs[key]);assert(!(await st
 await save('learning',{enabled:false});await save('brief',{enabled:false});
 assert.equal((await state()).brief,false);
 now=Date.parse('2027-01-07T07:10:00+08:00');
-const row={title:'test',location:'demo',start:'2027-01-07T08:30:00+08:00',end:'2027-01-07T09:00:00+08:00',source:'calendar',allDay:false};
+const row={title:'test',location:'demo',start:'2027-01-07T09:10:00+08:00',end:'2027-01-07T09:40:00+08:00',source:'calendar',allDay:false};
 const sync=rows=>send('sync',{action:'replace',owner,observed:now,date:'2027-01-07',calendarComplete:true,gmailComplete:true,rows});
 await sync([row]);await save('start',{...rule,start:Date.parse(row.start),match:JSON.stringify([row.title,row.start,row.location])});
 travel=27;assert.deepEqual((await pulse()).alerts,[]);
@@ -68,3 +68,10 @@ now+=2*min;assert.deepEqual((await pulse()).alerts,[]);
 await save('brief',{enabled:true});await sync([row]);now+=2*min;
 assert.match((await pulse()).alerts[0],/今日/);now+=2*min;assert.deepEqual((await pulse()).alerts,[]);
 console.log('PASS queue, atomic batch, repeat suppression, timed route, receipt, state transitions, preference lifecycle, revised event, morning opt-out');
+
+now=Date.parse('2027-01-08T08:00:00+08:00');
+await save('start',{...rule,start:now+82*min});
+assert.equal((await send('pulse',{action:'receipt',owner})).due,true);
+assert.match((await pulse()).alerts[0],/08:35 开始准备/);
+now+=min*2;assert.deepEqual((await pulse()).alerts,[]);
+console.log('PASS hourly boundary 08:00 → 08:35, with no duplicate');

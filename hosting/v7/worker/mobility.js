@@ -165,9 +165,10 @@ export async function pulse(req,env,json,fail){
       report={...report,travel,prepare:p.prepare,leave:p.leave,arrival:p.arrival,observed:route.observedAt};
       const baseline=start-(w.travel+w.early+w.buffer)*minute;
       msg=signal(p,baseline,now);
-      if(!msg&&p.prepare-now<=20*minute)msg='预计 '+clock(p.prepare)+' 开始准备';
+      // An hourly check must cover the next hour or a 09:35 preparation can be missed entirely.
+      if(!msg&&p.prepare-now<=60*minute)msg='预计 '+clock(p.prepare)+' 开始准备';
       if(msg){
-        reason=msg.startsWith('预计 ')&&msg.endsWith('开始准备')?'prepare':msg;
+        reason=msg.endsWith('开始准备')||msg==='建议开始准备出发'?'prepare':msg;
         if(p.leave<=now&&!p.late)msg='若还未出发，'+msg;
         else if(p.late)msg='按固定起点估算可能晚到 '+p.late+' 分钟，请核对';
         else if(baseline-p.leave>=5*minute)msg+='（提前 '+Math.round((baseline-p.leave)/minute)+' 分钟）';
