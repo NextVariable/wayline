@@ -1,3 +1,4 @@
+import { MobilityBrief } from "./components/MobilityBrief";
 import { classifyLocation } from "./lib/calendarPlaces";
 import { isDesktopShowcase, isShowcase } from "./lib/spatialMedia";
 import { ActionMenu } from "./components/ActionMenu";
@@ -2040,6 +2041,7 @@ export default function App() {
           {googleCalendar.status?.connected && googleCalendar.status.lastSync && !today && !unifiedWorkspace && <p className="calendar-first-use field-help" role="status">
             {googleCalendar.error ? "日历同步未完成" : googleCalendar.status.events?.length ? "已同步 · 暂无可上图的日程" : "已同步 · 此时间范围内没有日程"}
           </p>}
+          {today && <MobilityBrief stops={todayStops} segments={todaySegments} saved={savedLocations} now={nowAt} current={freshness.calendarCurrent} owner={activeUser.id} demo={demoActive} />}
           {(today || todayConflicts.length > 0 || offMapEvents.length > 0) && <TodayPanel
           otherEvents={unifiedWorkspace ? ordered.filter(e => !placedIds.has(e.id) ).map(e => ({id:e.id,start:e.start,row:renderOffMap(e)})) : []}
           featuredId={liveLead ? lead.id : undefined}

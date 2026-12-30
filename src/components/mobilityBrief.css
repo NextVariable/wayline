@@ -1,0 +1,12 @@
+.wl-brief{padding:12px 14px;border-block:1px solid color-mix(in srgb,currentColor 13%,transparent);font-size:13px;line-height:1.55;overflow-wrap:anywhere;min-width:0}
+.wl-brief header,.wl-brief label,.wl-brief .wl-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.wl-brief small,.wl-brief p{display:block;margin:5px 0;opacity:.83}
+.wl-brief select,.wl-brief button,.wl-brief summary{font:inherit;cursor:pointer;color:inherit;min-height:36px;padding:6px 0}
+.wl-brief select{background:transparent;max-width:65%;text-overflow:ellipsis}
+.wl-brief option{color:CanvasText;background:Canvas}
+.wl-brief button{background:none;border:0;text-decoration:underline;text-underline-offset:4px}
+.wl-brief .wl-actions{justify-content:flex-start;column-gap:16px}
+.wl-brief button:focus-visible,.wl-brief select:focus-visible{outline:2px solid currentColor}
+.wl-times{display:grid;grid-template-columns:repeat(3,1fr);font-size:12px;margin:10px 0;font-variant-numeric:tabular-nums}
+.wl-times b{display:block;font-size:17px;font-weight:500}
+.wl-times div:nth-child(2) b{font-weight:750}
