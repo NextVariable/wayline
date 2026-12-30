@@ -357,7 +357,7 @@ export default function Workspace() {
     ).then((results) => {
       if (!current) return;
       if (!retry && !controller.signal.aborted && results.every(r =>
-          r.status==="rejected" && r.reason?.message==="路线请求")) {
+          r.status==="rejected" && ["路线请求","高德查询失败","暂无路线","offline"].includes(r.reason?.message))) {
         retryTimer=setTimeout(()=>{if(current&&!controller.signal.aborted)void query(true)},1500);
       } else clearTimeout(t);
       const rows = results.flatMap((r) =>
