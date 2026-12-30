@@ -2,8 +2,9 @@ import type {ShapePart,RouteShape} from "../lib/routeShapes";
 import type {Mode} from "./journey";
 
 type XY=[number,number];
-type Step={path?:Array<XY|{lng:number;lat:number}>;instruction?:string;transit_mode?:string;transit?:{lines?:{name?:string}[]}};
-type Plan={time:number;distance:number;steps?:Step[];segments?:Step[];walking_distance?:number};
+type Path=Array<XY|{lng:number;lat:number}>;
+type Step={path?:Path;instruction?:string;transit_mode?:string;transit?:{path?:Path;lines?:{name?:string;path?:Path}[]}};
+type Plan={path?:Path;time:number;distance:number;steps?:Step[];segments?:Step[];walking_distance?:number};
 type Service={search(a:XY,b:XY,done:(s:string,r:{routes?:Plan[];plans?:Plan[]})=>void):void};
 type SDK={plugin(name:string,cb:()=>void):void;Driving:new()=>Service;Transfer:new(o:{city:string})=>Service};
 let resolveSDK:(sdk:SDK)=>void;
@@ -13,14 +14,18 @@ export function registerRouteSdk(value:unknown){resolveSDK(value as SDK)}
 export function fromPlan(plan:Plan,index:number):RouteShape {
   const parts=plan.steps??plan.segments??[],segments:ShapePart[]=[];
   for(const item of parts){
-    const path=item.path?.map((p):XY=>Array.isArray(p)?p:[p.lng,p.lat]);
+    const path=[item.path,item.transit?.path,item.transit?.lines?.[0]?.path].find(p=>p&&p.length>1)?.map((p):XY=>Array.isArray(p)?p:[p.lng,p.lat]);
     if(!path||path.length<2)continue;
     const line=item.transit?.lines?.[0]?.name;
     segments.push({kind:plan.steps?"road":item.transit_mode==="WALK"?"walk":"transit",path,
       instruction:typeof item.instruction==="string"?item.instruction:undefined,
       line:typeof line==="string"?line:undefined});
   }
-  return {index,distance:Number(plan.distance),duration:Number(plan.time),missing:parts.length-segments.length,segments,traffic:[]};
+  const missing=parts.length-segments.length;
+  if(!segments.length&&plan.path&&plan.path.length>1){
+    segments.push({kind:plan.steps?"road":"transit",path:plan.path.map((p):XY=>Array.isArray(p)?p:[p.lng,p.lat])});
+  }
+  return {index,distance:Number(plan.distance),duration:Number(plan.time),missing,segments,traffic:[]};
 }
 
 type Stop={lng:number;lat:number;city:string};

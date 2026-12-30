@@ -14,3 +14,12 @@ test("keep SDK route units and separate missing spans",()=>{
  expect(plan.segments).toHaveLength(2);
  expect(plan.missing).toBe(1);
 });
+test("resolve transit geometry from walk details and the selected line",()=>{
+ const plan=fromPlan({distance:1250,time:540,segments:[
+  {transit_mode:"WALK",transit:{path:[{lng:121,lat:31},[121.001,31]]}},
+  {transit_mode:"SUBWAY",transit:{lines:[{name:"示例线",path:[[121.001,31],[121.01,31]]}]}}
+ ]},0);
+ expect(plan.segments.map(p=>p.kind)).toEqual(["walk","transit"]);
+ expect(plan.segments[1].line).toBe("示例线");
+ expect(plan.missing).toBe(0);
+});
