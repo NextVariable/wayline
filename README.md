@@ -6,15 +6,15 @@
 
 [产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md)
 
-17:20 在张江见客户，原计划 16:43 离开西岸。路上要多花 12 分钟，什么时候该走？Wayline 在你确认跟踪后定时复查，提醒你把出发时间提前到 16:31。
+**Wayline 是面向日常通勤和短途商务差旅的 Personal Agent。** 它从你已经安排好的工作出发，把日历里的会面、邮箱里的车票和酒店订单放到同一张地图上，帮你判断今天怎么走、每段需要多久、上一场还能多留几分钟。
 
-[观看 22 秒演示](https://wayline-preview.pages.dev/entrance.mp4) · [试用公开示例](https://wayline-preview.pages.dev/) · [打开私人工作台](https://wayline-r3-personal.beefylamb8.chatgpt.site/)
+你照常安排工作。Wayline 在有安排的早晨汇总行程，定时复查你确认的路线。需要提前走时，告诉你发生了什么、现在怎么做。是否改行程，由你决定。
 
-**当前工作台**
+[观看出行演示](https://wayline-preview.pages.dev/entrance.mp4) · [试用公开示例](https://wayline-preview.pages.dev/) · [打开私人工作台](https://wayline-r3-personal.beefylamb8.chatgpt.site/)
 
-Wayline 把日历里的会面、邮件里的车票与住宿放在一起。在中国大陆跨城参会或连续拜访客户时，打开就能查看下一站、比较转场时间，判断什么时候该出发。
+公开演示使用模拟行程，可查看地图、比较路线和试算时间。私人 V7 经授权后可同步主日历和同账号的交通、住宿订单，按固定起点定时复查一条已确认的路线，支持工作日重复。后台按小时检查，有可能错过临时变化。连续跟踪全天行程、自动学习长期偏好仍是产品目标。
 
-[产品需求](docs/PRD.md) · [本地运行](#本地运行) · [开发路线](docs/ROADMAP.md) · [文档中心](docs/README.md) · [找回旧版](docs/archive/README.md)
+[产品介绍](PRODUCT.md) · [产品需求](docs/PRD.md) · [本地运行](#本地运行) · [开发路线](docs/ROADMAP.md) · [文档中心](docs/README.md) · [找回旧版](docs/archive/README.md)
 
 ## 从哪里开始
 
