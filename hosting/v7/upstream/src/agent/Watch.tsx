@@ -56,9 +56,9 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const select=(name:string,n:number,fn:(x:number)=>void)=><label>{name}<select value={n} onChange={e=>fn(+e.target.value)}>
     {[0,5,10,15,20,30,45,60,90].map(m=><option key={m} value={m}>{m} 分</option>)}</select></label>;
   const alarm=plan&&typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function"?calendarAlarm(plan.leave,plan.prepare,now):"";
-  return <details className="v7-watch">
-    <summary>出行提醒 · {active?"正在跟踪":count+" 项待出行安排"}</summary>
-    {snapshot?.checked&&<small>后台上次检查 {local(snapshot.checked).slice(5,10)} {time(snapshot.checked)} · 北京时间</small>}
+  return <details className={active?"v7-watch tracking":"v7-watch"}>
+    <summary>出行提醒<span>{active?"正在跟踪":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
+    {snapshot?.checked&&<small>上次检查 {local(snapshot.checked).slice(5,10)} {time(snapshot.checked)} · 北京时间</small>}
     {error&&<p role="status">{error} <button onClick={()=>{warn("");bump(v=>v+1)}}>重试</button></p>}
     {active&&<div>
       <p>{active.repeat?"工作日 · 30 天内":local(active.start).slice(5,10)} {time(active.start)} 到场 · {active.mode==="driving"?"驾车":active.mode==="walking"?"步行":"公交地铁"}</p>
@@ -80,6 +80,6 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
         <small>开启后加密保存本程起终点坐标与时间，按固定起点复查高德首选路线。{input.match?"首日核对同步日程。":"独立计划，改期请手动结束。"}重复规则不自动跳过节假日。北京时间 06–23 点每整点检查，通过 ChatGPT 提醒，可能延迟，赶车请另设闹铃。</small>
         <button disabled={!snapshot||busy||plan.leave<=now} onClick={()=>save("start")}>{busy?"正在保存…":"确认跟踪这条路线"}</button>
       </>}
-    </>:<p>选择未来的线下安排，确认起点并查询路线后可设置提醒。</p>}
+    </>:<p>选择还未开始的线下行程，查好路线后即可设置提醒。</p>}
   </details>;
 }
