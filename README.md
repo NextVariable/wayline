@@ -12,7 +12,7 @@
 
 [观看出行演示](https://wayline-preview.pages.dev/entrance.mp4) · [试用公开示例](https://wayline-preview.pages.dev/) · [打开私人工作台](https://wayline-r3-personal.beefylamb8.chatgpt.site/)
 
-公开演示使用模拟行程，可查看地图、比较路线和试算时间。私人 V7 经授权后可同步主日历和同账号的交通、住宿订单，按固定起点定时复查一条已确认的路线，支持工作日重复。后台按小时检查，有可能错过临时变化。连续跟踪全天行程、自动学习长期偏好仍是产品目标。
+公开演示使用模拟行程，可查看地图、比较路线和试算时间。私人 V7 经授权后可同步主日历和同账号的交通、住宿订单，在你确认后分段跟踪通勤和跨城转场。可为工作日和单次出行分别记住准备、早到、缓冲和接驳时间。采用固定起点定时核对，变化可能延迟。[查看验收范围](docs/V7-COVERAGE.md)
 
 [产品介绍](PRODUCT.md) · [产品需求](docs/PRD.md) · [本地运行](#本地运行) · [开发路线](docs/ROADMAP.md) · [文档中心](docs/README.md) · [找回旧版](docs/archive/README.md)
 

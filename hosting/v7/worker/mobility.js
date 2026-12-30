@@ -7,34 +7,103 @@ const day=n=>new Date(n+8*3600000).toISOString().slice(0,10);
 const owner=env=>env.WAYLINE_PRIVATE_SYNC==='1'&&env.WAYLINE_MAP_OWNER?.trim().toLowerCase();
 const coord=p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lng)&&p.lat>=18&&p.lat<=54&&p.lng>=73&&p.lng<=136;
 const point=p=>({lat:p.lat,lng:p.lng});
-const view=d=>({checked:d.checked,summary:d.summary,active:d.watch?{start:d.watch.start,repeat:d.watch.repeat,mode:d.watch.mode}:null,
-  report:d.report,skip:d.skip,revision:d.revision||0});
 const store=(env,key)=>openVault(env,'v7/'+key);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
+const modes=['driving','transit','walking'];
+const modeName={driving:'驾车',transit:'公交地铁',walking:'步行'};
+const clock=n=>new Date(n+28800000).toISOString().slice(11,16);
+const settings=b=>({early:b.early,preparation:b.preparation,buffer:b.buffer,access:b.access});
+const valid=b=>modes.includes(b.mode)&&Object.values(settings(b)).every(x=>Number.isInteger(x)&&x>=0&&x<=180);
+const scope=b=>b.mode+(b.repeat?':weekday':':single');
+const maxLegs=16;
+function state(d,now){
+  // Migrate existing encrypted one-leg subscriptions without changing their scope.
+  if(!d.legs){
+    d.legs=d.watch?[{...d.watch,id:'original',skip:d.skip,report:d.report,sent:d.sent,sentDay:d.sentDay}]:[];
+    for(const k of ['watch','skip','report','sent','sentDay'])delete d[k];
+  }
+  d.legs=d.legs.filter(w=>now<w.expires);
+  d.prefs??={};d.patterns??={};
+  for(const k of Object.keys(d.patterns))if(now-d.patterns[k].at>30*86400000)delete d.patterns[k];
+  return d;
+}
+function view(d){
+  const legs=d.legs.map(({id,start,repeat,mode,report,skip,paused,done,departed,changed,match,expires,early,buffer,access,preparation})=>
+    ({id,start,repeat,mode,report,skip,paused,done,departed,changed,linked:!!match,expires,early,buffer,access,preparation}));
+  return {revision:d.revision||0,checked:d.checked,summary:d.summary,active:legs[0]||null,legs,
+    report:legs[0]?.report,skip:legs[0]?.skip,learning:!!d.learning,brief:d.brief!==false,
+    prefs:d.prefs,candidates:Object.fromEntries(Object.entries(d.patterns).filter(([,x])=>x.count>=3))};
+}
+function learn(d,w,now){
+  if(!d.learning)return;
+  const k=scope(w),x=settings(w),prev=d.patterns[k];
+  if(d.prefs[k])return;
+  const same=prev&&Object.keys(x).every(f=>prev[f]===x[f]);
+  d.patterns[k]={...x,count:same?prev.count+Number(prev.date!==day(now)):1,date:day(now),at:now};
+}
 export async function configure(req,env,id,json,fail){
   if(!owner(env))return fail(403,'未开启个人同步');
   const vault=await store(env,await hash(owner(env))),d=vault.data;
   if(d.id&&d.id!==id)return fail(403,'当前账号不匹配');
+  state(d,Date.now());
   if(req.method==='GET')return json(view(d));
-  if(req.method!=='POST'||Number(req.headers.get('content-length'))>4096)return fail(400,'操作无效');
+  if(req.method!=='POST'||Number(req.headers.get('content-length'))>32768)return fail(400,'操作无效');
   const b=await req.json(),now=Date.now();
+  if(!b||typeof b!=="object")return fail(400,"无效操作");
   if(b.revision!==(d.revision||0))return fail(409,'请刷新后重试');
-  if(b.action==='stop'){delete d.watch;delete d.report;delete d.skip;delete d.sent;}
-  else if(b.action==='skip'&&d.watch?.repeat){d.skip=day(now);delete d.report;}
-  else if(b.action==='start'){
-    if(!coord(b.from)||!coord(b.to)||!['transit','driving','walking'].includes(b.mode)||
-      !Number.isSafeInteger(b.start)||b.start<=now||b.start>now+7*86400000||
-      ![b.early,b.buffer,b.preparation,b.access].every(v=>Number.isInteger(v)&&v>=0&&v<=180)||
-      !Number.isInteger(b.travel)||b.travel<=0||b.travel>720)return fail(400,'请核对时间和地点');
-    d.watch={from:point(b.from),to:point(b.to),start:b.start,repeat:b.repeat===true,mode:b.mode,
-      early:b.early,buffer:b.buffer,access:b.access,preparation:b.preparation,travel:b.travel,
-      match:typeof b.match==='string'&&b.match?await hash(b.match):null,expires:b.repeat===true?now+30*86400000:b.start};
-    delete d.skip;delete d.report;delete d.sent;
-  }else return fail(400,'请检查操作');
+  const bad=()=>fail(400,'请核对时间、地点或选择的规则');
+  if(b.action==='start'||b.action==='batch'){
+    const list=b.action==='batch'?b.legs:[b];
+    if(!Array.isArray(list)||!list.length||list.length+d.legs.length>maxLegs)return bad();
+    for(const leg of list){
+      if(!leg||!valid(leg)||!coord(leg.from)||!coord(leg.to)||!Number.isSafeInteger(leg.start)||leg.start<=now||
+        leg.start>now+7*86400000||!Number.isInteger(leg.travel)||leg.travel<1||leg.travel>720||
+        (leg.match!=null&&(typeof leg.match!=='string'||leg.match.length>1600))||
+        (leg.previous!=null&&(typeof leg.previous!=='string'||leg.previous.length>1600))||
+        (leg.previous&&!Number.isSafeInteger(leg.ready))||
+        (leg.ready!=null&&(!Number.isSafeInteger(leg.ready)||leg.ready>leg.start)))return bad();
+      const repeat=leg.repeat===true;
+      if(d.legs.some(w=>w.start===leg.start||((repeat||w.repeat)&&clock(w.start)===clock(leg.start))))return fail(409,'同一到场时间已有规则，请先核对');
+      const w={id:crypto.randomUUID(),from:point(leg.from),to:point(leg.to),start:leg.start,repeat,mode:leg.mode,
+        ...settings(leg),travel:leg.travel,match:leg.match?await hash(leg.match):null,
+        previous:leg.previous?await hash(leg.previous):null,ready:leg.ready||0,
+        expires:repeat?now+30*86400000:leg.start};
+      d.legs.push(w);learn(d,w,now);
+    }
+    d.legs.sort((a,b)=>a.start-b.start);
+  }else if(['remember','forget','suspend','enable','reject','confirm'].includes(b.action)){
+    if(!modes.includes(b.mode)||typeof b.repeat!=='boolean')return bad();
+    const k=scope(b),candidate=d.patterns[k],pref=d.prefs[k];
+    if(b.action==='remember'||b.action==='confirm'){
+      if(b.action==='remember'?!valid(b):!(candidate?.count>=3))return bad();
+      d.prefs[k]={...settings(b.action==='remember'?b:candidate),at:now,basis:b.action==='remember'?'本人设置':'本人确认 · '+candidate.count+' 天相同设置'};
+    }else if(b.action==='forget')delete d.prefs[k];
+    else if(b.action!=='reject'){
+      if(!pref)return bad();
+      pref.paused=b.action==='suspend';
+    }
+    delete d.patterns[k];
+  }else if(b.action==='learning'||b.action==='brief'){
+    if(typeof b.enabled!=='boolean')return bad();
+    d[b.action]=b.enabled;
+    if(!d.learning)d.patterns={};
+  }else if(['pauseAll','resumeAll'].includes(b.action)){
+    for(const w of d.legs)if(!w.changed){w.paused=b.action==='pauseAll';delete w.report;}
+  }else{
+    const w=b.id?d.legs.find(x=>x.id===b.id):d.legs.length===1?d.legs[0]:null;
+    if(!w)return bad();
+    if(b.action==='stop')d.legs=d.legs.filter(x=>x!==w);
+    else if(b.action==='pause'||b.action==='resume'){if(w.changed)return bad();w.paused=b.action==='pause';}
+    else if(b.action==='skip'&&w.repeat)w.skip=day(now);
+    else if(['depart','arrive','undo'].includes(b.action)){
+      if(!occurrence(w,now,null)||day(w.repeat?now:w.start)!==day(now))return bad();
+      w.done=b.action==='arrive'?day(now):null;w.departed=b.action==='depart'?day(now):null;
+    }else return bad();
+    delete w.report;
+  }
   d.id=id;d.revision=(d.revision||0)+1;
   await vault.save();return json(view(d));
 }
-
 export function occurrence(w,now,skip){
   if(!w||now>=w.expires||skip===day(now))return null;
   if(!w.repeat)return w.start>now?w.start:null;
@@ -49,54 +118,85 @@ export async function pulse(req,env,json,fail){
   const b=await req.json();
   if(b.owner!==owner(env))return fail(403,'账号不匹配');
   const key=await hash(owner(env)),v=await store(env,key),d=v.data;
-  if(b.action==='receipt')return json({checked:d.checked??null,revision:d.revision||0,active:!!d.watch});
-  if(b.action!=='check')return fail(400,'无效操作');
   const now=Date.now(),date=day(now),hour=new Date(now+28800000).getUTCHours();
-  if(now-d.checked<60000)return json({checked:d.checked,alerts:[]});
+  state(d,now);
+  const enabled=w=>!w.paused&&w.done!==date&&w.departed!==date&&w.skip!==date;
+  const receipt=()=>({checked:d.checked??null,revision:d.revision||0,active:d.legs.some(w=>enabled(w)&&!!occurrence(w,now,w.skip)),
+    due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(w.travel+w.early+w.buffer+w.preparation+120)*minute}),
+    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control'],tracked:d.legs.length});
+  if(b.action==='receipt')return json(receipt());
+  if(b.action!=='check')return fail(400,'无效操作');
+  if(now-d.checked<60000)return json({...receipt(),alerts:[]});
   const snapshot=(await openVault(env,'sync/'+key)).data;
   const feed=snapshot.current;
   const fresh=!!feed&&feed.updated!==snapshot.dismissed&&feed.expires>now&&now-feed.updated<2*3600000;
   const rows=fresh?feed.rows.filter(r=>!r.allDay&&day(Date.parse(r.start))===date&&Date.parse(r.end)>now).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)):[];
+  const matches=new Map(fresh?await Promise.all(feed.rows.map(async r=>[await hash(JSON.stringify([r.title,r.start,r.location])),r])):[]);
   const alerts=[];
   d.checked=now;d.summary={date,fresh,count:rows.length,first:rows[0]?.start};
-  if(fresh&&hour>=7&&hour<9&&rows.length&&d.morning!==date){
-    d.morning=date;alerts.push('今日还有 '+rows.length+' 项安排，首项 '+rows[0].start.slice(11,16)+'。请核对出发地点与交通。');
-  }
-  const w=d.watch;
-  if(w&&now>=w.expires){delete d.watch;delete d.report;d.revision=(d.revision||0)+1;}
-  const start=occurrence(d.watch,now,d.skip);
-  if(!start)delete d.report;
-  else if(start-now<=(w.travel+w.early+w.buffer+w.preparation+120)*minute){
-    let msg='',report={start,at:now};
-    const linked=w.match&&day(w.start)===date;
-    const matches=linked&&fresh?await Promise.all(rows.map(r=>hash(JSON.stringify([r.title,r.start,r.location])))):[];
-    if(linked&&(!fresh||!matches.includes(w.match))){
-      msg=fresh?'原安排有变化，已暂停提醒，请重新确认':'来源过期，请先核对安排';
-      if(fresh){if(w.repeat)d.skip=date;else delete d.watch;d.revision=(d.revision||0)+1;}
+  const tasks=d.legs.map(w=>({w,start:occurrence(w,now,w.skip)})).sort((a,b)=>a.start-b.start);
+  let service,reviewed=0;
+  for(const {w,start} of tasks){
+    if(!start||!enabled(w)){delete w.report;continue}
+    if(day(start)!==date&&start-now>(w.travel+w.early+w.preparation+w.buffer+120)*minute)continue;
+    const linked=(w.match||w.previous)&&(!w.repeat||day(w.start)===date);
+    let msg='',report={start,at:now},reason='';
+    if(linked&&(!fresh||(w.match&&!matches.has(w.match))||(w.previous&&(!matches.has(w.previous)||Date.parse(matches.get(w.previous).end)!==w.ready)))){
+      if(!fresh){msg='来源过期，请先核对安排';reason='source'}
+      else{
+        msg='日程有变，已暂停，请核对后重新添加';reason='change';
+        if(w.repeat)w.skip=date;else {w.paused=true;w.changed=true}
+        d.revision=(d.revision||0)+1;
+      }
+    }else if(start-now>(w.travel+w.early+w.buffer+w.preparation+120)*minute&&
+        !(hour>=7&&hour<9&&day(start)===date&&reviewed===0)){
+      delete w.report;continue;
     }else try{
-      const map=await mapSettings(env,d.id,true);
-      if(!map.route)throw Error('unavailable');
-      const service=createTravelServices({amapKey:map.route,minRequestIntervalMs:500});
+      if(!service){
+        const map=await mapSettings(env,d.id,true);
+        if(!map.route)throw Error('unavailable');
+        service=createTravelServices({amapKey:map.route,minRequestIntervalMs:500});
+      }
+      reviewed++;
       const route=await service.route({places:[w.from,w.to],mode:w.mode,...(w.mode==='transit'?{departure:new Date(now).toISOString()}:{})});
       if(route.source!=='amap'||route.mode!==w.mode||!Number.isFinite(route.duration)||route.duration<=0||!Number.isFinite(route.observedAt)||Math.abs(now-route.observedAt)>300000)throw Error('stale');
       const travel=Math.ceil(route.duration/60)+w.access;
-      const p=leaveBy({...w,start,now,available:now,travel,delay:0});
-      report={...report,travel,prepare:p.prepare,leave:p.leave,arrival:p.arrival};
-      msg=signal(p,start-(w.travel+w.early+w.buffer)*minute,now);
-      if(!msg&&p.prepare-now<=75*minute)msg='预计 '+new Date(p.prepare+28800000).toISOString().slice(11,16)+' 开始准备';
-    }catch{msg='路线暂时无法更新，请核对交通';}
-    const code=date+'|'+(msg.startsWith('预计 ')&&msg.endsWith('开始准备')?'prepare':msg);
-    d.report={...report,msg};
-    if(d.sentDay!==date){d.sentDay=date;d.sent=[];}
-    if(msg&&!d.sent?.includes(code)){
-      d.sent=[...(d.sent||[]),code];
-      alerts.push(msg+(report.leave&&report.leave>now?'，建议 '+new Date(report.leave+28800000).toISOString().slice(11,16)+' 出发':''));
+      const p=leaveBy({...w,start,now,available:Math.max(now,w.ready||0),travel,delay:0});
+      report={...report,travel,prepare:p.prepare,leave:p.leave,arrival:p.arrival,observed:route.observedAt};
+      const baseline=start-(w.travel+w.early+w.buffer)*minute;
+      msg=signal(p,baseline,now);
+      if(!msg&&p.prepare-now<=20*minute)msg='预计 '+clock(p.prepare)+' 开始准备';
+      if(msg){
+        reason=msg.startsWith('预计 ')&&msg.endsWith('开始准备')?'prepare':msg;
+        if(p.leave<=now&&!p.late)msg='若还未出发，'+msg;
+        else if(p.late)msg='按固定起点估算可能晚到 '+p.late+' 分钟，请核对';
+        else if(baseline-p.leave>=5*minute)msg+='（提前 '+Math.round((baseline-p.leave)/minute)+' 分钟）';
+      }
+    }catch{msg='路线暂时无法更新，请核对交通';reason='map'}
+    if(Date.now()>=start)continue;
+    w.report={...report,msg};
+    if(w.sentDay!==date){w.sentDay=date;w.sent=[];delete w.lastAlertLeave}
+    const code=date+'|'+reason;
+    if(w.sent?.includes(code)&&report.leave&&report.leave>now&&w.lastAlertLeave-report.leave>=5*minute){
+      w.sent=w.sent.filter(k=>k!==code);
+    }
+    if(msg&&!w.sent?.includes(code)){
+      w.sent=[...(w.sent||[]),code];if(report.leave)w.lastAlertLeave=report.leave;
+      alerts.push((day(start)===date?'':'次日 ')+clock(start)+' 到场 · '+modeName[w.mode]+' · '+msg+
+        (report.leave>Date.now()&&report.leave>=(w.ready||0)?'，建议 '+clock(report.leave)+' 出发':''));
     }
   }
+  if(fresh&&d.brief!==false&&hour>=7&&hour<9&&rows.length&&d.morning!==date){
+    const first=tasks.find(({w,start})=>start&&day(start)===date&&enabled(w)&&w.report?.leave>now&&w.report.leave>=(w.ready||0));
+    d.morning=date;
+    alerts.unshift('今日还有 '+rows.length+' 项安排，首项 '+rows[0].start.slice(11,16)+'。'+
+      (first?'已跟踪的 '+clock(first.start)+' 这一程，'+modeName[first.w.mode]+'约 '+first.w.report.travel+' 分钟，建议 '+clock(first.w.report.leave)+' 出发。':'请核对出发地点与交通。'));
+  }
+  const latest=(await openVault(env,'sync/'+key)).data;
+  if(latest.current?.updated!==feed?.updated||latest.dismissed!==snapshot.dismissed)return fail(409,'来源已更新，请重新复核');
   await v.save();
-  return json({checked:now,active:!!d.watch,fresh,alerts});
+  return json({...receipt(),fresh,alerts});
 }
-
 export async function forgetWatch(env,id){
   if(!owner(env))return;
   const v=await store(env,await hash(owner(env)));

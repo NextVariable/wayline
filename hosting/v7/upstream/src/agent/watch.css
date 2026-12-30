@@ -6,3 +6,7 @@
 .v7-watch select{background:transparent;color:inherit;font:inherit;padding:5px}
 .v7-watch option{background:Canvas;color:CanvasText}
 .v7-watch button:disabled{opacity:.5}
+.v7-watch .v7-rule{border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);padding-block:10px;overflow-wrap:anywhere}
+.v7-watch .v7-rule p{margin-block:6px}
+.v7-watch summary span{margin-left:10px;font-size:12px;font-weight:400}
+.v7-watch label input[type=checkbox]{width:18px;height:18px;flex:none}

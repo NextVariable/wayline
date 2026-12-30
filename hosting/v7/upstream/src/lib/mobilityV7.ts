@@ -5,7 +5,7 @@ export interface Timing {
 }
 
 export function leaveBy(t:Timing) {
-  if (!Object.values(t).every(Number.isFinite) ||
+  if (![t.start,t.now,t.available,t.travel,t.early,t.buffer,t.preparation,t.delay].every(Number.isFinite) ||
     [t.travel,t.early,t.buffer,t.preparation,t.delay].some(n=>n<0) || t.now>=t.start) return null;
   const target=t.start-t.early*minute;
   const edge=target-t.travel*minute;
