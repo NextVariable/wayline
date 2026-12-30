@@ -4,7 +4,7 @@ import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
 import {TravelMap as StandardMap} from "./ReferenceMap";
 import {describeStyle,requestedStyle} from "./liveMapView";
 import {mapMode,readyMap} from "./mapMode";
-import {sharedSdk,watchMapStage} from "./mapStartup";
+import {recoverMap,sharedSdk,watchMapStage} from "./mapStartup";
 import AMapLoader from "@amap/amap-jsapi-loader";
 
 import {
@@ -43,6 +43,14 @@ function loadMap(key:string){
 }
 export function TravelMap(props: Parameters<typeof StandardMap>[0]){
   const [standard,setStandard]=useState("");
+  const configRetries=useRef(0);
+  useEffect(()=>{
+    if(!standard)return;
+    return recoverMap(standard,configRetries.current,()=>{
+      if(standard.startsWith("配置"))configRetries.current++;
+      setStandard("");
+    });
+  },[standard]);
   const fallback=useCallback((reason:string)=>setStandard(reason),[]);
   useEffect(()=>{
     if(standard!=="高德 SDK"||!acquire)return;
@@ -51,7 +59,7 @@ export function TravelMap(props: Parameters<typeof StandardMap>[0]){
     void acquire().then(()=>{if(active)setStandard("")},()=>{});
     return ()=>{active=false};
   },[standard]);
-  return standard?<StandardMap {...props} degraded={standard} restore={()=>setStandard("")}/>:<NativeMap {...props} fallback={fallback}/>;
+  return standard?<StandardMap {...props} degraded={standard} restore={()=>{configRetries.current=0;setStandard("")}}/>:<NativeMap {...props} fallback={fallback}/>;
 }
 function NativeMap({
   fallback,
@@ -122,7 +130,7 @@ function NativeMap({
       if(!res.ok){stage="配置 "+res.status;throw Error()}
       const {key,style}=await res.json();
       if(stale)return;
-      if(!/^[a-f0-9]{32}$/i.test(key))throw Error();
+      if(!/^[a-f0-9]{32}$/i.test(key)){stage="地图密钥";throw Error()}
       let supported:boolean|undefined;
       try{
         const gl=document.createElement("canvas").getContext("webgl");

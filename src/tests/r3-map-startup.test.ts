@@ -79,3 +79,37 @@ test("a delayed SDK retries only the still active route",async()=>{
   expect(previous).not.toHaveBeenCalled();
   expect(current).toHaveBeenCalledTimes(1);
 });
+
+test("transient config errors have a finite budget and authorization errors never loop",async()=>{
+  const {configRetryDelay}=await import("../r3/mapStartup");
+  for(const reason of ["配置","配置 408","配置 502","配置 503"]){
+    expect([0,1,2,3].map(i=>configRetryDelay(reason,i))).toEqual([1000,4000,undefined,undefined]);
+  }
+  for(const reason of ["配置 403","配置 401","配置 429","地图密钥","高德 SDK"])
+    expect(configRetryDelay(reason,0)).toBeUndefined();
+});
+
+test("reconnection recovers once, even after the timed retry budget is exhausted",async()=>{
+  const {recoverMap}=await import("../r3/mapStartup");
+  vi.useFakeTimers();
+  const events=new EventTarget();
+  const net={onLine:true};
+  vi.stubGlobal("window",Object.assign(events,{setTimeout}));
+  vi.stubGlobal("navigator",net);
+  const restore=vi.fn();
+  const cancel=recoverMap("配置",0,restore);
+  cancel();
+  vi.advanceTimersByTime(6000);
+  expect(restore).not.toHaveBeenCalled();
+  recoverMap("配置 503",0,restore);
+  vi.advanceTimersByTime(1000);
+  expect(restore).toHaveBeenCalledTimes(1);
+  net.onLine=false;
+  recoverMap("配置",2,restore);
+  vi.advanceTimersByTime(60000);
+  expect(restore).toHaveBeenCalledTimes(1);
+  net.onLine=true;
+  events.dispatchEvent(new Event("online"));
+  events.dispatchEvent(new Event("online"));
+  expect(restore).toHaveBeenCalledTimes(2);
+});

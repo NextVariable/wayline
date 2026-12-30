@@ -55,3 +55,30 @@ export function sharedSdk<T>(load:()=>Promise<T>,reset:()=>void){
     throw error;
   });
 }
+
+// Only transient configuration errors get timed retries. A bad key, denied
+// origin or exhausted quota requires an explicit fix, not more requests.
+export function configRetryDelay(reason:string,attempt:number) {
+  if(!/^配置(?: 408| 5\d\d)?$/.test(reason))return undefined;
+  return [1000,4000][attempt];
+}
+
+export function recoverMap(reason:string,attempt:number,restore:()=>void) {
+  const delay=configRetryDelay(reason,attempt);
+  const mayReconnect=reason==="高德 SDK" || reason==="底图加载" || configRetryDelay(reason,0)!==undefined;
+  let timer:number|undefined;
+  let active=true;
+  const cancel=()=>{
+    active=false;
+    window.removeEventListener("online",resume);
+    clearTimeout(timer);
+  };
+  function resume(){
+    if(!active||!navigator.onLine)return;
+    cancel();
+    restore();
+  }
+  if(mayReconnect)window.addEventListener("online",resume);
+  if(delay!==undefined && navigator.onLine)timer=window.setTimeout(resume,delay);
+  return cancel;
+}
