@@ -2,6 +2,7 @@ import {registerRouteSdk} from "./sdkRoutes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
 import {TravelMap as StandardMap} from "./ReferenceMap";
+import {describeStyle,requestedStyle} from "./liveMapView";
 import {mapMode,readyMap} from "./mapMode";
 import AMapLoader from "@amap/amap-jsapi-loader";
 
@@ -67,6 +68,9 @@ function NativeMap({
   const [from,to]=ends(leg);
   const pick=useRef(onPick);
   pick.current=onPick;
+  const firstPaintRetry=useRef(false);
+  const firstStyleAt=useRef(0);
+  const [styleReport,setStyleReport]=useState("");
   const [mode,setMode]=useState(mapMode(undefined,undefined));
   useEffect(()=>{
     let stale=false, m:AMapInstance|undefined;
@@ -84,7 +88,22 @@ function NativeMap({
       abort.abort();
       fallback(stage);
     }
-    const timer=setTimeout(fail,32000);
+    // The portfolio mounts this iframe before its screen is visible.
+    // Give the map a full timeout once the browser can actually paint.
+    let timer:number|undefined;
+    const onTimeout=()=>{
+      if(stale)return;
+      if(stage==="底图加载"&&!firstPaintRetry.current){
+        firstPaintRetry.current=true;
+        retry(v=>v+1);
+      }else fail();
+    };
+    const arm=()=>{
+      clearTimeout(timer);
+      if(!stale&&!document.hidden)timer=window.setTimeout(onTimeout,32000);
+    };
+    document.addEventListener("visibilitychange",arm);
+    arm();
     setStatus("正在加载高德地图");
     setNative(undefined);
     async function start(){
@@ -107,19 +126,33 @@ function NativeMap({
       const selected=mapMode(style,sdk.Browser?.isWebGL??supported);
       setMode(selected);
       stage="底图加载";
+      firstStyleAt.current=performance.now();
       m=new sdk.Map(element.current,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:"amap://styles/"+selected.id,resizeEnable:true,showIndoorMap:false});
       map.current=m;
       m.on("complete",()=>{
         if(stale)return;
-        clearTimeout(timer);setStatus("");ready("loaded");
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange",arm);
+        setStatus("");ready("loaded");
       });
       setNative({sdk,m});
     }
     start().catch(fail);
-    return ()=>{stale=true;abort.abort();clearTimeout(timer);pin.current=null;m?.destroy();map.current=null;};
+    return ()=>{stale=true;document.removeEventListener("visibilitychange",arm);abort.abort();clearTimeout(timer);pin.current=null;m?.destroy();map.current=null;};
   },[tiles,fallback]);
   useEffect(()=>{
-    if(native)native.m.setMapStyle("amap://styles/"+(dark?"dark":mode.id));
+    setStyleReport("");
+    if(!native)return;
+    const selected=dark?"dark":mode.id;
+    const instance=native.m as AMapInstance & {getMapStyle?:()=>string};
+    const since=firstStyleAt.current;
+    firstStyleAt.current=performance.now();
+    if(instance.getMapStyle?.()!=="amap://styles/"+selected)instance.setMapStyle("amap://styles/"+selected);
+    if(dark||selected==="normal")return;
+    const check=()=>setStyleReport(describeStyle(selected,instance.getMapStyle?.(),true,
+      requestedStyle(performance.getEntriesByType("resource") as PerformanceResourceTiming[],selected,since,location.origin)));
+    const timer=window.setTimeout(check,4500);
+    return ()=>clearTimeout(timer);
   },[native,dark,mode]);
   useEffect(()=>{
     if(!native)return;
@@ -218,7 +251,7 @@ function NativeMap({
         {status ? (
           <button onClick={() => retry((v) => v + 1)}>{status}</button>
         ) : (
-          <span>高德地图 · {dark?"夜间":mode.label}</span>
+          <span title={styleReport||mode.label}>高德地图 · {dark?"夜间":styleReport.includes("标准底图")?"标准图":mode.label}</span>
         )}
         <span>
           {region ? "车站与住宿" : choice?.shape ? choice.shape.missing ? "轨迹不完整" : "高德路线" : "仅显示站点"} 

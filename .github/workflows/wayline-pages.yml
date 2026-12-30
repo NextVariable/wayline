@@ -60,13 +60,18 @@ jobs:
       - name: Verify production revision and assets
         run: |
           cd dist/wayline-pages
+          set -o pipefail
+          base=https://wayline-preview.pages.dev
+          verify() {
+            curl -fsS --max-time 20 "$base/wayline-revision.json?v=$GITHUB_SHA" | cmp - wayline-revision.json || return 1
+            curl -fsS --max-time 20 "$base/" | cmp - index.html || return 1
+            curl -fsS --max-time 20 "$base/exhibit/" | cmp - exhibit/index.html || return 1
+            for file in assets/*; do
+              curl -fsS --max-time 20 "$base/$file" | cmp - "$file" || return 1
+            done
+          }
           for attempt in {1..15}; do
-            base=https://wayline-preview.pages.dev
-            if curl -fsS "$base/wayline-revision.json?v=$GITHUB_SHA" | cmp - wayline-revision.json; then
-              for file in assets/*; do curl -fsS "$base/$file" | cmp - "$file"; done
-              curl -fsS "$base/exhibit/" | cmp - index.html
-              exit 0
-            fi
+            if verify; then echo "Verified $GITHUB_SHA on both product entry points"; exit 0; fi
             sleep 6
           done
           exit 1
