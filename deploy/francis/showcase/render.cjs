@@ -10,74 +10,91 @@ function line(pts,width,col){c.strokeStyle=col;c.lineWidth=width;c.beginPath();p
 function lift(fn){c.save();c.shadowColor='#12294226';c.shadowBlur=38;c.shadowOffsetY=16;fn();c.restore()}
 function word(s,x,y,size,col,at){let left=x;for(let i=0;i<s.length;i++){let v=step(at+i*.032,at+.34+i*.032);group(left,y+(1-v)*44,1,0,()=>txt(s[i],0,0,size,col,700),v);left+=size}}
 function logo(x,y,z,col){group(x,y,z,0,()=>{line([[0,-12],[15,-18],[31,-12],[47,-18],[47,12],[31,18],[15,12],[0,18],[0,-12]],3,col);line([[15,-18],[15,3]],3,col);line([[31,-12],[31,18]],3,col);txt('Wayline',62,1,38,col,700)})}
-function clock(x,y,z,minute,light=false){group(x,y,z,0,()=>{for(let i=0;i<120;i++){let a=i*pi/60-pi/2,l=i%10===0?27:i%2===0?13:6;line([[Math.cos(a)*275,Math.sin(a)*275],[Math.cos(a)*(275-l),Math.sin(a)*(275-l)]],i%10===0?4:1.7,light?'#ffffff90':'#65829e80')}
-c.strokeStyle=light?gold:blue;c.lineWidth=10;c.beginPath();c.arc(0,0,282,-pi/2,minute*pi/30-pi/2);c.stroke();dot(282*Math.sin(minute*pi/30),-282*Math.cos(minute*pi/30),12,light?gold:blue)})}
-const road=[[0,0],[80,-20],[119,72],[244,72],[315,44],[363,41],[495,-12],[530,-14],[630,-61],[680,-62],[680,-112],[723,-119]]
-function path(p,w,col){let k=clip(p)*(road.length-1),i=Math.min(road.length-2,Math.floor(k)),a=road[i],b=road[i+1],q=[mix(a[0],b[0],k-i),mix(a[1],b[1],k-i)];line([...road.slice(0,i+1),q],w,col);return q}
-function stamp(s,x,y,col){lift(()=>rect(x-85,y-26,170,52,13,col));txt(s,x,y,22,'white',650,'center')}
-function frame(n){
- const u=n/30;
- t=u<6.83?u:u<10.55?15.40+(u-6.83)*1.44:u<19.45?6.86+(u-10.55)*1.07:20.04+u-19.45;c.lineJoin=c.lineCap='round';rect(0,0,1280,720,0,paper)
- if(u<10.7){
- group(926,357,1.05+.06*u,-.26+u*.036,()=>{
- for(let j=-14;j<16;j++){
- const d=j*68
- line([[d,-710],[d,-110],[d-65,25],[d-65,686]],j%3===0?2:.8,'#bdd0dc')
- line([[-1150,d],[-135,d],[50,d-90],[1320,d-90]],j%4===0?2:.8,'#c5d2db')
+const red='#ff724c',navy='#07172b',white='#fff',mint='#71edce'
+const mid=(s,x,y,z,col=ink)=>txt(s,x,y,z,col,700,'center')
+const inAt=(a,d=.34)=>step(a,a+d)
+function ring(x,y,r,col,w=3){c.beginPath();c.arc(x,y,r,0,pi*2);c.lineWidth=w;c.strokeStyle=col;c.stroke()}
+function tag(s,x,y,w,col=blue){rect(x-w/2,y-27,w,54,27,col);mid(s,x,y,25,white)}
+function map(x,y,z,a=0){group(x,y,z,a,()=>c.drawImage(screen,-612,-330))}
+function film(n){
+ t=n/30;c.lineCap=c.lineJoin='round';rect(0,0,1280,720,0,navy)
+ const push=inAt(1.68,.49),zoom=inAt(3.12,.6),pan=inAt(4.46,.64),wide=inAt(5.62,.49)
+ if(t<2.2){
+ group(640,360,1+.03*t+push*2.1,-.06*(1-inAt(0)),()=>{
+ for(let j=-14;j<=14;j++){
+ let x=j*64-64*(t%1);line([[x,102],[x,102+(j%5?15:44)]],3,'#7293b7')
  }
- c.strokeStyle='#a4d7e9';c.lineWidth=36;c.beginPath();c.moveTo(-325,-690);c.bezierCurveTo(-510,10,684,-310,300,158);c.bezierCurveTo(140,345,365,435,460,710);c.stroke()
- for(let k=0;k<26;k++){let x=(u*125+79*k)%1700-1100,y=(k%12-6)*68;dot(x,y,3.5,blue)}
- },.32*(1-step(6.77,7.7)))
+ group(-310,0,1,0,()=>{mid('会议开始',0,-148,36,white);mid('17:20',0,-13,154,white)},1-push)
+ group(306,0,1.42-.42*inAt(.22),0,()=>{mid('预计到达',0,-148,36,red);mid('17:22',0,-13,154,red)},inAt(.18))
+ line([[-553,69],[553,69]],3,'#406083');dot(-303,69,10,white)
+ line([[-303,69],[-303+609*inAt(.25,.42),69]],7,red);dot(-303+609*inAt(.25,.42),69,12,red)
+ mid('照原计划走，会迟到。',0,205-28*inAt(.48),54,white)
+ },1)
  }
- if(t<3.5){
- const zoom=step(2.52,3.43);group(880,352,1+zoom*6,zoom*.38,()=>{
- clock(0,0,.93+step(0,.7)*.07,step(-.2,.95)*20)
- txt('17:20',0,-20,121,blue,720,'center');txt('张江科学之门',0,80,29,ink,550,'center')
- },1-step(3,3.47))
- group(0,0,1,0,()=>{logo(76,84,.85,ink);word('下一场在张江。',72,263,65,ink,.04);word('几点得走？',72,354,72,blue,.56);txt('西岸国际会展中心   →   张江科学之门',78,476,23,ink,500);txt('上海  /  示例行程',78,644,19,'#52708a',480)},1-step(2.43,3.02))
+ if(t>=1.68&&t<7.95){
+ let z=1.01+zoom*.98+pan*.59-wide*1.63
+ let x=640-zoom*76+pan*1040-wide*964,y=360-zoom*98+pan*345-wide*247
+ group(640,360,.36+.64*push,.12*(1-push),()=>{
+ rect(-660,-380,1320,760,0,'#dfeaf4')
+ lift(()=>map(x-640,y-360,z,.015*(1-zoom)))
+ },push)
+ if(t<3.6)group(915,548+70*(1-inAt(2.04)),1,0,()=>{rect(-305,-85,610,170,22,navy);txt('16:05    日历里的下一场会',-266,-39,26,mint);txt('17:20   张江科学之门',-266,22,46,white)},inAt(2.04)*(1-zoom))
+ if(t>=3.25&&t<5.02){
+ let pts=[[-122,34],[-50,8],[-25,100],[93,94],[281,29],[366,14],[510,-48]]
+ group(x,y,z,0,()=>{
+ let a=inAt(3.45,.87),k=a*6,i=Math.min(5,Math.floor(k)),q=pts[i],r=pts[i+1],b=[mix(q[0],r[0],k-i),mix(q[1],r[1],k-i)]
+ line([...pts.slice(0,i+1),b],4,white);dot(...b,10,blue);dot(...b,6,white)
+ },1-pan)
+ group(640,128,1,0,()=>tag('西岸会展中心   →   张江',0,0,405,navy),1-inAt(4.28,.2))
  }
- if(u>2.65&&u<6.83){
- let enter=step(2.65,3.55),out=step(6.56,6.92)
- group(640,360,1.03+(1-enter)*1.7+out*3.4,-.21*(1-enter)+out*.27,()=>{
- for(let i=0;i<3;i++){
- let v=step(2.76+i*.14,3.66+i*.14),join=step(4.35+i*.08,5.31+i*.08)
- let x=(-386+i*386)*(1-join),y=(1-v)*400-join*18
- group(x,y,1-join*.58,(1-v)*.23,()=>{lift(()=>rect(-172,-108,344,216,18,'white'));rect(-146,-77,9,25,4,[blue,jade,'#d08231'][i]);txt(['日历','车票','酒店订单'][i],-123,-66,20,'#54718c');txt(['17:20','苏州 → 上海','浦东新区'][i],-146,0,i?35:52,ink,680);txt(['张江客户会面','上午抵达上海站','当晚入住'][i],-145,66,22,ink,470)},v*(1-join))}
- group(-356,10,1,0,()=>{let q=path(step(4.9,5.93),12,blue);dot(...q,14,blue);dot(...q,7,'white');dot(0,0,12,ink);if(t>5.24)stamp('西岸',0,57,ink);if(t>5.9)stamp('张江',718,-174,blue)},step(4.85,5.25))
- },enter*(1-step(7.16,7.66)))
- group(0,0,1,0,()=>{txt('日历和订单，排进同一天。',640,127,48,ink,680,'center');txt('经授权读取  ·  示例行程',640,607,21,'#506a83',480,'center')},step(3.05,3.6)*(1-step(4.26,4.84)))
- group(0,0,1,0,()=>{txt('跟踪这一程',640,109,50,ink,700,'center');txt('路上 27 分钟    +    预留 10 分钟',640,565,28,ink,550,'center');txt('建议 16:43 出发',640,630,41,blue,680,'center')},step(5.14,5.65)*(1-step(6.86,7.26)))
+ if(t>4.8&&t<6.25)group(640,640,1,0,()=>{tag('27 分钟车程   +   10 分钟余量',0,0,520,navy)},inAt(4.8)*(1-wide))
  }
- if(u>=10.55&&t<12.65){
- let in1=step(6.94,7.75),delta=step(8.84,9.95),out=step(11.82,12.63)
- c.save();c.beginPath();c.arc(640,360,765*in1,0,2*pi);c.clip();rect(0,0,1280,720,0,ink)
- group(640,360,1+out*4+(1-in1)*1.1,0,()=>{
- clock(0,0,1.05,43-12*delta,true)
- txt('建议出发',0,-115,27,'#c6dcff',550,'center');txt('16:'+Math.round(43-12*delta),0,-10,144,'white',700,'center')
- txt(delta>.6?'提前 12 分钟':'预留 10 分钟',0,110,34,gold,640,'center')
- group(-580,0,1,0,()=>{txt('后台复查',0,-65,24,'#c0d7ef');txt('路上用时',0,-20,26,'white');txt(Math.round(27+12*delta)+' 分钟',0,51,51,gold,680)})
- txt('到场时间',388,-38,25,'#c0d7ef');txt('17:20',386,26,57,'white',640)
- },1-step(12.14,12.64));c.restore()
+ if(t>5.7&&t<8.03){
+ let p=inAt(5.74),tap=inAt(6.57,.20),out=inAt(7.42,.58)
+ rect(0,0,1280,720,0,'rgba(4,22,40,'+(.55*p)+')')
+ group(640,370+220*(1-p),.85+.15*p+out*2,.05*(1-p),()=>{
+ lift(()=>rect(-410,-205,820,410,32,white))
+ txt('已选路线    西岸会展中心 → 张江',-353,-142,32)
+ txt('16:43',-355,-39,104,blue,750);txt('出发',-44,-21,32)
+ txt('17:10 到达',102,-21,41)
+ rect(-355,53,710,104,18,tap>.5?jade:blue);mid(tap>.5?'已开启路线跟踪':'确认跟踪这条路线',0,105,39,white)
+ group(215,105,1,0,()=>ring(0,0,12+105*inAt(6.53,.51),white,5),1-inAt(6.64,.40))
+ },p)
+ dot(855,475,1080*out,navy)
  }
- if(u>=10.55&&u<19.45&&t>=12.18){
- let a=step(12.18,12.91),b=step(15.40,16.39)
- group(640,360,1+(1-a)*1.4-b*.46,0,()=>{
- for(let i=0;i<4;i++){let r=(((t-12.18)*.65+i/4)%1);c.strokeStyle='rgba(24,104,234,'+(.26*(1-r))+')';c.lineWidth=2;c.beginPath();c.arc(0,0,790*r,0,pi*2);c.stroke()}
- lift(()=>rect(-435,-135,870,270,32,'white'));logo(-389,-81,.69,blue);txt('出行提醒示例',386,-81,19,'#62758a',480,'right')
- txt('16:31 出发',-389,3,64,ink,700);txt('路上预计 39 分钟，比原计划多 12 分钟。',-389,84,29,ink,460)
- },a*(1-b));group(640,604,1,0,()=>txt('该提前走了，提醒你。',0,0,38,blue,650,'center'),step(13.35,13.96)*(1-b))
+ if(t>=7.85&&t<12.4){
+ const late=inAt(8.53,.56),fix=inAt(10.28,.62),wipe=inAt(11.83,.56)
+ group(640,360,1+.045*(t-8)+wipe*1.6,-.09*(1-inAt(7.88)),()=>{
+ let col=fix>.6?mint:red
+ for(let i=-26;i<27;i++){
+ let x=i*39-(t*75)%195;line([[x,100],[x,i%5?113:133]],2,'#506783')
  }
- if(u>=6.83&&u<10.55){
- const v=step(15.4,16.48),b=step(19.98,20.8)
- group(640-220*(1-v)-140*b,380,.88+(.97-v)*1.25+.017*(t-16)+b*1.6,.09*(1-v)-.16*b,()=>{
- lift(()=>rect(-612,-330,1224,660,18,'white'));c.beginPath();c.roundRect(-612,-330,1224,660,18);c.clip();c.drawImage(screen,-612,-330,1224,660)
- },v*(1-b))
- group(640,48,1,0,()=>{txt('先选路线，确认跟踪。',0,0,34,ink,670,'center')},step(15.96,16.43)*(1-step(18.25,18.8)))
+ mid(fix>.5?'提前 12 分钟出发':late>.46?'16:30   车程增加 12 分钟':'16:30   Wayline 复查路况',0,-206,50,white)
+ mid('出发',-328,-102,28,'#bacfe6');mid('预计到达',328,-102,28,'#bacfe6')
+ mid('16:'+Math.round(43-12*fix),-328,-13,102,fix>.5?mint:white)
+ mid('17:'+Math.round(10+late*12-12*fix),328,-13,102,late>.5?col:white)
+ line([[-146,-10],[146,-10]],4,col);line([[127,-24],[146,-10],[127,4]],4,col)
+ mid(Math.round(27+late*12)+' 分钟',0,-48,31,col)
+ line([[-463,90],[463,90]],4,'#70879f')
+ let end=145+282*(late-fix)
+ line([[-463,90],[end,90]],9,late>.5?col:blue);dot(end,90,14,white)
+ line([[380,48],[380,148]],3,white);mid('17:20 开会',380,180,25,white)
+ txt(fix>.5?'仍有 10 分钟余量':late>.5?'按原计划晚到 2 分钟':'原计划提前 10 分钟到',-462,180,31,fix>.5?mint:white)
+ },inAt(7.85,.2)*(1-wipe))
  }
- if(u>=19.45){
- let z=step(20.04,20.94)
- group(640,320,1,0,()=>{logo(-205,-65,1.85,ink);txt('个人商务出行智能体',0,48,36,blue,600,'center');txt('下一程，我帮你盯着。',0,143,35,ink,550,'center')},z)
+ if(t>=11.83){
+ let p=inAt(11.83,.5),end=inAt(14.52,.54)
+ dot(640,360,790*p,paper)
+ group(640,357+170*(1-p),.86+.14*p-end*.5,0,()=>{
+ for(let j=0;j<3;j++){let v=((t-11.83)*.53+j/3)%1;group(0,0,1,0,()=>ring(0,0,250+520*v,blue,2),.26*(1-v))}
+ lift(()=>rect(-479,-189,958,378,36,white))
+ logo(-410,-115,.96,ink);txt('16:31   路线提醒',402,-115,27,jade,600,'right')
+ txt('16:31 出发',-412,-16,84,blue,750)
+ txt('去张江要 39 分钟。现在走，预计 17:10 到。',-410,105,36)
+ },p*(1-end))
+ if(end>0)group(640,360,1.4-.4*end,0,()=>{logo(-230,-61,2,ink);mid('个人商务出行智能体',0,72,42,blue)},end)
  }
+ txt('模拟行程',1220,675,19,t<1.98||t>7.75&&t<12.13?'#a2bad3':ink,500,'right')
  fs.writeSync(1,cv.data())
 }
-loadImage('workspace.png').then(img=>{screen=img;for(let n=0;n<663;n++)frame(n)})
+loadImage('workspace.png').then(img=>{screen=img;for(let i=0;i<486;i++)film(i)})
