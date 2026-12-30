@@ -205,6 +205,7 @@ export default function Workspace() {
     [preview, setPreview] = useState<Option>(),
     [live, setLive] = useState<ChoicesList>({}),
     [state, setState] = useState(""),
+    [diagnosis,diagnose]=useState(""),
     [refresh, reload] = useState(0);
   const [sim, setSim] = useState(
       () => new URLSearchParams(location.search).get("traffic") === "8",
@@ -339,6 +340,7 @@ export default function Workspace() {
     const controller = new AbortController();
     let current = true;
     const t = setTimeout(() => controller.abort(), 30000);
+    diagnose("");
     setState("正在更新");
     Promise.allSettled(
       (["driving", "transit"] as const).map((mode) =>
@@ -349,6 +351,17 @@ export default function Workspace() {
       const rows = results.flatMap((r) =>
         r.status === "fulfilled" ? r.value : [],
       );
+      if(new URLSearchParams(location.search).get("diagnostics")==="1"){
+        const failed=results.map((r,i)=>(i?"公交":"驾车")+" · "+(r.status==="fulfilled"?"成功":
+          String(r.reason?.message??"").match(/^[A-Z_]{4,42}$|^[一-龥]{2,10}$|^no route$|^offline$|^wrong leg$/)?.[0]??"请求失败"));
+        const traces=(performance.getEntriesByType("resource") as PerformanceResourceTiming[]).flatMap(entry=>{
+          const u=new URL(entry.name);
+          if(u.origin!==location.origin||!/^\/_AMapService\/(?:v[0-9]+\/direction|route)\//.test(u.pathname))return [];
+          return [u.pathname.split("/").slice(2,4).join("/")+" "+entry.responseStatus+
+            " "+["origin","destination","key","callback","data"].filter(k=>u.searchParams.has(k)).join(",")];
+        }).slice(-4);
+        diagnose([...failed,...traces].join(" · "));
+      }
       setState(
         results.every((r) => r.status === "fulfilled")
           ? "已更新"
@@ -538,6 +551,7 @@ export default function Workspace() {
         <span>{chosen?evidence(chosen):"选择交通方式"}{state&&state!=="已更新"?" · "+state:""}{jam?" · 模拟拥堵":""}</span>
         <Info/>
       </button>
+      {diagnosis&&<p role="status" style={{overflowWrap:"anywhere"}}>{diagnosis}</p>}
       <div className="r-decisions">
       <button
         className="primary"

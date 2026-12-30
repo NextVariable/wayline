@@ -26,17 +26,27 @@ export function fromPlan(plan:Plan,index:number):RouteShape {
 type Stop={lng:number;lat:number;city:string};
 export function viaSDK(a:Stop,b:Stop,mode:Mode,signal:AbortSignal){
   return new Promise<{alternatives:RouteShape[];walk:number[];observedAt:number}>((resolve,reject)=>{
-    const fail=()=>reject(Error("SDK route unavailable"));
+    let stage="地图初始化";
+    const fail=()=>reject(Error(stage));
     if(signal.aborted)return fail();
     signal.addEventListener("abort",fail,{once:true});
     loaded.then(sdk=>{
       if(signal.aborted)return;
+      stage="路线插件";
       sdk.plugin(mode==="driving"?"AMap.Driving":"AMap.Transfer",()=>{
         if(signal.aborted)return;
         try{
+          stage="路线请求";
           const service=mode==="driving"?new sdk.Driving():new sdk.Transfer({city:a.city});
           service.search([a.lng,a.lat],[b.lng,b.lat],(status,result)=>{
-            if(signal.aborted||status!=="complete")return fail();
+            if(signal.aborted)return fail();
+            if(status!=="complete"){
+              const info=typeof result==="string"?result:String((result as {info?:string})?.info??"");
+              const known=info.match(/INVALID_USER_KEY|INVALID_USER_SCODE|USERKEY_PLAT_NOMATCH|SERVICE_NOT_AVAILABLE|INVALID_PARAMS|USER_DAILY_QUERY_OVER_LIMIT|INVALID_USER_DOMAIN|INSUFFICIENT_PRIVILEGES|NOT_SUPPORT_HTTPS|INVALID_SIGNATURE/);
+              stage=known?.[0]??(status==="no_data"?"暂无路线":"高德查询失败");
+              return fail();
+            }
+            stage="解析路线";
             try{
               const plans=(result.routes??result.plans??[]).slice(0,3);
               resolve({alternatives:plans.map(fromPlan),walk:plans.map(p=>Number(p.walking_distance)||0),observedAt:Date.now()});

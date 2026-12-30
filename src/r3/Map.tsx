@@ -71,8 +71,8 @@ function NativeMap({
   useEffect(()=>{
     let stale=false, m:AMapInstance|undefined;
     const ready=(state:string)=>{
-      if(stale)return;
-      element.current!.dataset.mapState=state;
+      if(stale||!element.current)return;
+      element.current.dataset.mapState=state;
       readyMap(state);
     };
     const abort=new AbortController();
@@ -146,7 +146,8 @@ function NativeMap({
     }
     m.add(overlays);
     const fit=()=>{
-      const {clientWidth:w,clientHeight:h}=element.current!;
+      if(!element.current||map.current!==m)return;
+      const {clientWidth:w,clientHeight:h}=element.current;
       if(!w||!h)return;
       const tight=w<620||h<420;
       element.current!.classList.toggle("compact-pois",tight);
