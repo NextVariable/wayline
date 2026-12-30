@@ -23,3 +23,9 @@
 main 的公开构建输入更新时，.github/workflows/wayline-pages.yml 运行测试、构建并发布到 wayline-preview，再比对生产版本及文件内容。私有站增量不进入公开构建。文档单独改动不发布。手动触发也只接受 main。
 
 仓库 Actions 需要 CLOUDFLARE_ACCOUNT_ID 和 CLOUDFLARE_API_TOKEN（限定对应账号的 Pages 编辑权限）。高德与模型密钥仅放在产品的 Pages 环境。日间样式优先使用 Pages 的 VITE_AMAP_DAY_STYLE，兼容 WAYLINE_PUBLIC_BUILD_GEOHUB_DAY_STYLE 和 WAYLINE_PUBLIC_STYLE_ID。核验以高德样式服务响应和支持 WebGL 的实机为准。
+
+## 日间配色验收
+
+独立页和 /exhibit/ 使用同一份 Worker 配置。public-map.json 只记录旧展位使用的公开 GeoHUB 配色编号，项目内称为「上海晴昼」。不在此处保存 JS Key、服务密钥或安全码。运行时变量优先于构建变量，未配置时使用仓库默认编号。
+
+分别检查版本、样式编号、样式接口和设备渲染。对照同一天、视野、主题及相同容器尺寸。缺少 WebGL 时显示高德标准图。完整验收还需实际在支持 WebGL 的 Chrome 中切换深浅色、检查日间样式请求并对照两处地图。
