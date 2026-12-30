@@ -82,7 +82,8 @@ async function reserveStyleRequest(db, cap) {
 export async function handlePublicMap(request, env, upstreamFetch = requestAMap) {
   const url = new URL(request.url);
   const route=/^\/_AMapService\/route\/([a-z]+-[a-z]+)\/(driving|transit)$/.exec(url.pathname);
-  if (!route && url.pathname !== CONFIG_PATH && url.pathname !== STYLE_PATH) return unavailable(404);
+  const sdkPath=/^\/_AMapService(\/v[35]\/direction\/(?:driving|transit\/integrated))$/.exec(url.pathname);
+  if (!sdkPath && !route && url.pathname !== CONFIG_PATH && url.pathname !== STYLE_PATH) return unavailable(404);
   if (request.method !== "GET") return unavailable(405);
   if (url.protocol !== "https:" || url.hostname !== (env.AMAP_PUBLIC_HOSTNAME || 'francis-site.pages.dev')) return unavailable(403);
   const origin = request.headers.get("Origin");
@@ -99,10 +100,38 @@ export async function handlePublicMap(request, env, upstreamFetch = requestAMap)
       !Number.isSafeInteger(cap) || cap < 1 || cap > 10000) return unavailable(503);
   const style=env.VITE_AMAP_DAY_STYLE?.trim().replace(/^amap:\/\/styles\//i,"")||"normal";
   if (style!=="normal" && (!BROWSER_KEY.test(style)||[key,secret,env.AMAP_WEB_SERVICE_KEY].includes(style))) return unavailable(503);
+  if (sdkPath) {
+    const q=url.searchParams;
+    const close=(v,p)=>v?.split(",").length===2&&v.split(",").every((x,i)=>Math.abs(Number(x)-p[i])<0.00001);
+    const approved=legs.some(leg=>{
+      const [a,b]=leg.split("-");
+      return close(q.get("origin"),stops[a])&&close(q.get("destination"),stops[b]);
+    });
+    if(!approved||q.get("key")!==key||url.search.length>2048||q.has("jscode")||
+       q.has("waypoints")&&q.get("waypoints")||[...q.keys()].some(k=>q.getAll(k).length!==1))return unavailable(400);
+    const callback=q.get("callback");
+    if(callback&&!/^[a-z_$][a-z0-9_$]*(?:\.[a-z_$][a-z0-9_$]*)*$/i.test(callback))return unavailable(400);
+    try {
+      if(!env.AMAP_QUOTA||!await reserveStyleRequest(env.AMAP_QUOTA,cap))return unavailable(429);
+      const target=new URL("https://restapi.amap.com"+sdkPath[1]);
+      for(const k of ["origin","destination","strategy","extensions","city","cityd","city1","city2","s","platform","sdkversion","logversion","show_fields","version","poiid","originid","destinationid","nightflag","date","time"]){
+        if(q.has(k))target.searchParams.set(k,q.get(k));
+      }
+      target.searchParams.set("key",key);
+      target.searchParams.set("jscode",secret);
+      target.searchParams.set("output","json");
+      const upstream=await upstreamFetch(target,{headers:{Referer:url.origin+"/"},redirect:"error"});
+      if(!upstream.ok)return unavailable(502);
+      const body=JSON.stringify(await upstream.json()).replace(/</g,"\\u003c");
+      if(body.toLowerCase().includes(secret.toLowerCase()))return unavailable(502);
+      return new Response(callback?"/*AMap*/ "+callback+"("+body+");":body,{headers:{...PUBLIC_STYLE_RESPONSE,...(callback?{"Content-Type":"text/javascript; charset=utf-8"}:{})}});
+    }catch{return unavailable(502)}
+  }
   if (route) {
     const [,id,mode]=route;
     if(url.search||!legs.includes(id))return unavailable(400);
-    if(!BROWSER_KEY.test(env.AMAP_WEB_SERVICE_KEY??""))return unavailable(503);
+    if(!env.AMAP_WEB_SERVICE_KEY)return Response.json({source:"sdk",id,mode},{headers:PUBLIC_STYLE_RESPONSE});
+    if(!BROWSER_KEY.test(env.AMAP_WEB_SERVICE_KEY))return unavailable(503);
     const [a,b]=id.split("-").map(k=>stops[k]);
     const keyUrl=new Request(url.href);
     const cache=globalThis.caches?.default;

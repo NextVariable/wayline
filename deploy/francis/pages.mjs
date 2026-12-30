@@ -10,7 +10,7 @@ assert.match(revision||"",/^[0-9a-f]{40}$/);
 assert.match(style,/^(normal|[a-f0-9]{32})$/i);
 rmSync(out,{recursive:true,force:true});
 for(const dir of ["assets","exhibit"])mkdirSync(out+dir,{recursive:true});
-const html=read("r3/index.html").replaceAll("./assets/","/assets/");
+const html=read("r3/index.html").replace(/ onerror="[^"]*"/g,"").replace(' onclick="location.reload()"',"").replace("function recover()", "boot.querySelector('button').onclick=()=>location.reload();function recover()").replaceAll("./assets/","/assets/");
 const assets=[...new Set([...html.matchAll(/assets\/r3-[\w-]+\.(?:js|css)/g)].map(x=>x[0]))];
 assert.equal(assets.length,2);
 for(const file of assets){
@@ -28,7 +28,7 @@ const worker=read("_worker.js").replaceAll("'francis-site.pages.dev'","'wayline-
 assert.ok(!worker.includes("francis-site.pages.dev")&&worker.includes(style));
 write("_worker.js",worker);
 const hash=createHash("sha256").update(html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]).digest("base64");
-const csp="default-src 'none'; script-src 'self' 'sha256-"+hash+"' https://webapi.amap.com https://a.amap.com https://jsapi-service.amap.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amap.com https://*.is.autonavi.com; font-src 'self' data: https://webapi.amap.com https://a.amap.com; connect-src 'self' https://webapi.amap.com https://vdata.amap.com https://jsapi.amap.com https://custyle.amap.com "+[1,2,3,4,5].map(n=>"https://jsapi-data"+n+".amap.com").join(" ")+" https://*.is.autonavi.com; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
+const csp="default-src 'none'; script-src 'self' 'unsafe-eval' 'sha256-"+hash+"' https://webapi.amap.com https://a.amap.com https://jsapi-service.amap.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amap.com https://*.is.autonavi.com; font-src 'self' data: https://webapi.amap.com https://a.amap.com; connect-src 'self' https://webapi.amap.com https://vdata.amap.com https://jsapi.amap.com https://custyle.amap.com "+[1,2,3,4,5].map(n=>"https://jsapi-data"+n+".amap.com").join(" ")+" https://*.is.autonavi.com; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
 write("_headers",`/*
   Content-Security-Policy: ${csp}; frame-ancestors 'none';
   Referrer-Policy: strict-origin-when-cross-origin

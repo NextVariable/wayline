@@ -22,3 +22,11 @@ assert.equal((await get("route/west-zhangjiang/driving",{...env,AMAP_QUOTA:{prep
 console.log("9 checks passed");
 assert.deepEqual(await(await get("config",{...env,VITE_AMAP_DAY_STYLE:"amap://styles/"+env.VITE_AMAP_DAY_STYLE})).json(),{key:env.AMAP_JS_KEY,style:env.VITE_AMAP_DAY_STYLE});
 assert.equal((await get("config",{...env,AMAP_PUBLIC_HOSTNAME:"other.example"})).status,403);
+const jsOnly={...env,AMAP_WEB_SERVICE_KEY:undefined};
+assert.equal((await(await get("route/west-zhangjiang/driving",jsOnly)).json()).source,"sdk");
+const sdk="v3/direction/driving?origin=121.463315,31.162193&destination=121.617523,31.186512&key="+env.AMAP_JS_KEY;
+assert.equal((await get(sdk,jsOnly)).status,200);
+assert.equal((await get(sdk+"&waypoints=1,2",jsOnly)).status,400);
+assert.equal((await get(sdk.replace("121.463315","110"),jsOnly)).status,400);
+assert.equal((await get(sdk+"&callback=bad()",jsOnly)).status,400);
+assert.equal((await get(sdk,{...jsOnly,AMAP_QUOTA:null})).status,429);

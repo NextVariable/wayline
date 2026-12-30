@@ -1,3 +1,4 @@
+import {registerRouteSdk} from "./sdkRoutes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
 import {TravelMap as StandardMap} from "./ReferenceMap";
@@ -102,6 +103,7 @@ function NativeMap({
       stage="高德 SDK";
       const sdk:AMapSdk & {Browser?:{isWebGL?:boolean}}=await AMapLoader.load({key,version:"2.0",plugins:[]});
       if(stale||!element.current)return;
+      registerRouteSdk(sdk);
       const selected=mapMode(style,sdk.Browser?.isWebGL??supported);
       setMode(selected);
       stage="底图加载";

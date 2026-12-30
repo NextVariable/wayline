@@ -338,7 +338,7 @@ export default function Workspace() {
 
     const controller = new AbortController();
     let current = true;
-    const t = setTimeout(() => controller.abort(), 12500);
+    const t = setTimeout(() => controller.abort(), 30000);
     setState("正在更新");
     Promise.allSettled(
       (["driving", "transit"] as const).map((mode) =>

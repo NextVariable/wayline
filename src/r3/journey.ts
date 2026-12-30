@@ -1,3 +1,4 @@
+import {viaSDK} from "./sdkRoutes";
 import {
   TIME_AWARE_EVENTS as agenda,
   TIME_AWARE_PLACES as venues,
@@ -132,7 +133,12 @@ export async function queryRoute(
 ): Promise<Option[]> {
   const r=await fetch("/_AMapService/route/"+key+"/"+mode,{signal});
   if (!r.ok) throw Error("offline");
-  const payload=await r.json(), shapes:RouteShape[]=payload.alternatives;
+  let payload=await r.json();
+  if(payload.source==="sdk"&&payload.id===key&&payload.mode===mode){
+    const [from,to]=ends(key);
+    payload={id:key,mode,source:"amap",...await viaSDK(point(from),point(to),mode,signal)};
+  }
+  const shapes:RouteShape[]=payload.alternatives;
   if (payload.id!==key||payload.mode!==mode)throw Error("wrong leg");
   if (
     payload.source !== "amap" ||

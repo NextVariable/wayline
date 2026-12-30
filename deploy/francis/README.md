@@ -12,6 +12,8 @@
 
 完成前述验证后运行 `node deploy/francis/pages.mjs "$(git rev-parse HEAD)"`。如需 GeoHub，请使用产品的 VITE_AMAP_DAY_STYLE 或构建时传入公开样式 ID WAYLINE_PUBLIC_STYLE_ID。只上传 dist/wayline-pages 的内容，保留 _worker.js、_headers 和 _routes.json。根路径独立打开，/exhibit/ 仅允许 francis-site.pages.dev 嵌入。保留上个 Pages 部署以供回滚。
 
-生产环境要分别检查 JS API、路线和问答。AMAP_PUBLIC_HOSTNAME 为 wayline-preview.pages.dev。AMAP_JS_KEY 和 AMAP_JS_SECURITY_CODE 用于底图，AMAP_QUOTA 绑定现有 D1，保留 AMAP_STYLE_DAILY_LIMIT。路线需要 AMAP_WEB_SERVICE_KEY，问答需要 DEEPSEEK_API_KEY 和 WAYLINE_USAGE。加密值只在产品服务端配置。缺少路线或模型时保留带来源的参考时间及本机问答。严禁转发到官网借用凭据。
+生产环境要分别检查 JS API、路线和问答。AMAP_PUBLIC_HOSTNAME 为 wayline-preview.pages.dev。AMAP_JS_KEY 和 AMAP_JS_SECURITY_CODE 用于底图，AMAP_QUOTA 绑定现有 D1，保留 AMAP_STYLE_DAILY_LIMIT。路线优先使用 AMAP_WEB_SERVICE_KEY，缺少时仅允许高德 JS SDK 查询示例中的固定区间，问答需要 DEEPSEEK_API_KEY 和 WAYLINE_USAGE。加密值只在产品服务端配置。缺少路线或模型时保留带来源的参考时间及本机问答。严禁转发到官网借用凭据。
 
 上线后用真实浏览器核实 .amap-container、标记和缩放，单独验证样式与路线。出现“高德基础图”时检查前面的失败阶段并重试，不能据此验收 GeoHub。公开版仅展示合成案例。官网当前的旧导入流程与直接嵌入不能视为同一种发布方式。
+
+公开示例中的高德 JS API 2.0 使用动态模块加载。独立构建为此允许脚本字符串求值，仍限制脚本域、入口脚本哈希、嵌入来源与联网范围。这份策略仅用于无登录、无私人数据的公开版，禁止复用到个人站。SDK 路线请求只转发指定的驾车与公交路径，检查示例起终点和配额。未拿到有效结果时不得把参考值标为实时结果。
