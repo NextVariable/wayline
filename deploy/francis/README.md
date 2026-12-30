@@ -5,3 +5,13 @@
 修改 src/r3 的地图、问答、布局以及 deploy/francis 的服务逻辑后，执行 npm ci、npm run lint、npm test、npm run build、node deploy/francis/test-edge.mjs、node deploy/francis/stage.mjs。后者只生成 dist/public-exhibit，不写官网。官网按审核过的发布记录导入 r3、路由和 Worker，保留 Cloudflare 加密变量。Worker 服务端配置每日 40 次、单次 400 token 上限。更新视频时仅提供公开样例。
 
 历史来源为官网 1f10744 的浏览器产物和对应的公开构建源码。保留已发布的高德主地图、失败回退、问答和小屏布局。
+
+## 独立产品发布
+
+公开版从本分支发布到 Cloudflare Pages 项目 wayline-preview。不要把旧 release/wayline-preview 或个人站构建覆盖到生产。直接上传项目的 Source 栏可能显示历史分支名，核对 /wayline-revision.json 中的完整提交和静态文件名。
+
+完成前述验证后运行 `node deploy/francis/pages.mjs "$(git rev-parse HEAD)"`。如需 GeoHub，请使用产品的 VITE_AMAP_DAY_STYLE 或构建时传入公开样式 ID WAYLINE_PUBLIC_STYLE_ID。只上传 dist/wayline-pages 的内容，保留 _worker.js、_headers 和 _routes.json。根路径独立打开，/exhibit/ 仅允许 francis-site.pages.dev 嵌入。保留上个 Pages 部署以供回滚。
+
+生产环境要分别检查 JS API、路线和问答。AMAP_PUBLIC_HOSTNAME 为 wayline-preview.pages.dev。AMAP_JS_KEY 和 AMAP_JS_SECURITY_CODE 用于底图，AMAP_QUOTA 绑定现有 D1，保留 AMAP_STYLE_DAILY_LIMIT。路线需要 AMAP_WEB_SERVICE_KEY，问答需要 DEEPSEEK_API_KEY 和 WAYLINE_USAGE。加密值只在产品服务端配置。缺少路线或模型时保留带来源的参考时间及本机问答。严禁转发到官网借用凭据。
+
+上线后用真实浏览器核实 .amap-container、标记和缩放，单独验证样式与路线。出现“高德基础图”时检查前面的失败阶段并重试，不能据此验收 GeoHub。公开版仅展示合成案例。官网当前的旧导入流程与直接嵌入不能视为同一种发布方式。

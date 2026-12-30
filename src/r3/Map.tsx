@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
 import {TravelMap as StandardMap} from "./ReferenceMap";
+import {mapMode,readyMap} from "./mapMode";
 import AMapLoader from "@amap/amap-jsapi-loader";
 
 import {
@@ -29,9 +30,9 @@ const tomorrow: Key[] = ["hotel", "ckgsb", "hongqiao"];
 const su: Key[] = ["campus", "sip"];
 const regional: Key[] = ["sip", "station", "hotel", "hongqiao"];
 export function TravelMap(props: Parameters<typeof StandardMap>[0]){
-  const [standard,setStandard]=useState(false);
-  const fallback=useCallback(()=>setStandard(true),[]);
-  return standard?<StandardMap {...props}/>:<NativeMap {...props} fallback={fallback}/>;
+  const [standard,setStandard]=useState("");
+  const fallback=useCallback((reason:string)=>setStandard(reason),[]);
+  return standard?<StandardMap {...props} degraded={standard} restore={()=>setStandard("")}/>:<NativeMap {...props} fallback={fallback}/>;
 }
 function NativeMap({
   fallback,
@@ -46,7 +47,7 @@ function NativeMap({
   all,
 
 }: {
-  fallback:()=>void;
+  fallback:(reason:string)=>void;
   leg: Leg;
   choice?: Option;
   focus: boolean;
@@ -65,41 +66,46 @@ function NativeMap({
   const [from,to]=ends(leg);
   const pick=useRef(onPick);
   pick.current=onPick;
-  const [style,setStyle]=useState("");
+  const [mode,setMode]=useState(mapMode(undefined,undefined));
   useEffect(()=>{
     let stale=false, m:AMapInstance|undefined;
     const ready=(state:string)=>{
       if(stale)return;
       element.current!.dataset.mapState=state;
-      if(parent!==window)parent.postMessage({type:"wayline-exhibit-ready",version:"R3",map:state},location.origin);
+      readyMap(state);
     };
+    const abort=new AbortController();
+    let stage="配置";
     function fail(){
       if(stale)return;
-      clearTimeout(timer);
-      setStatus("地图暂不可用 · 点击重试");
-      fallback();
       stale=true;
-      setNative(undefined);
-      m?.destroy();m=undefined;map.current=null;
+      clearTimeout(timer);
+      abort.abort();
+      fallback(stage);
     }
-    const timer=setTimeout(fail,15000);
+    const timer=setTimeout(fail,32000);
     setStatus("正在加载高德地图");
     setNative(undefined);
     async function start(){
-      const res=await fetch("/_AMapService/config",{cache:"no-store",signal:AbortSignal.timeout(7000)});
-      if(!res.ok)throw Error();
+      const res=await fetch("/_AMapService/config",{cache:"no-store",signal:abort.signal});
+      if(!res.ok){stage="配置 "+res.status;throw Error()}
       const {key,style}=await res.json();
       if(stale)return;
-      if(!/^[a-f0-9]{32}$/i.test(key)||!(style==="normal"||/^[a-f0-9]{32}$/i.test(style)))throw Error();
-      const gl=document.createElement("canvas").getContext("webgl");
-      if(!gl)throw Error();
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-      Object.assign(window,{forceWebGL:true,_AMapSecurityConfig:{serviceHost:location.origin+"/_AMapService"}});
-      const sdk:AMapSdk=await AMapLoader.load({key,version:"2.0",plugins:[]});
-      if(stale)return;
-      const day="amap://styles/"+style;
-      setStyle(day);
-      m=new sdk.Map(element.current!,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:day,resizeEnable:true,showIndoorMap:false});
+      if(!/^[a-f0-9]{32}$/i.test(key))throw Error();
+      let supported:boolean|undefined;
+      try{
+        const gl=document.createElement("canvas").getContext("webgl");
+        supported=!!gl&&!gl.isContextLost();
+        gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      }catch{supported=false}
+      Object.assign(window,{forceWebGL:supported,_AMapSecurityConfig:{serviceHost:location.origin+"/_AMapService"}});
+      stage="高德 SDK";
+      const sdk:AMapSdk & {Browser?:{isWebGL?:boolean}}=await AMapLoader.load({key,version:"2.0",plugins:[]});
+      if(stale||!element.current)return;
+      const selected=mapMode(style,sdk.Browser?.isWebGL??supported);
+      setMode(selected);
+      stage="底图加载";
+      m=new sdk.Map(element.current,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:"amap://styles/"+selected.id,resizeEnable:true,showIndoorMap:false});
       map.current=m;
       m.on("complete",()=>{
         if(stale)return;
@@ -108,11 +114,11 @@ function NativeMap({
       setNative({sdk,m});
     }
     start().catch(fail);
-    return ()=>{stale=true;clearTimeout(timer);pin.current=null;m?.destroy();map.current=null;};
+    return ()=>{stale=true;abort.abort();clearTimeout(timer);pin.current=null;m?.destroy();map.current=null;};
   },[tiles,fallback]);
   useEffect(()=>{
-    if(native)native.m.setMapStyle(dark?"amap://styles/dark":style);
-  },[native,dark,style]);
+    if(native)native.m.setMapStyle("amap://styles/"+(dark?"dark":mode.id));
+  },[native,dark,mode]);
   useEffect(()=>{
     if(!native)return;
     const {sdk,m}=native;
@@ -143,7 +149,7 @@ function NativeMap({
       const tight=w<620||h<420;
       element.current!.classList.toggle("compact-pois",tight);
       const top=Math.min(100,Math.round(h*.26)),bottom=Math.min(tight?72:90,Math.round(h*.22));
-      m.setFitView(overlays,true,[top,tight?58:88,bottom,tight?58:88],15);
+      m.setFitView(overlays,true,[top,bottom,Math.min(w*.18,tight?58:88),Math.min(w*.18,tight?58:88)],15);
     };
     const observer=new ResizeObserver(fit);
     observer.observe(element.current!);
@@ -209,7 +215,7 @@ function NativeMap({
         {status ? (
           <button onClick={() => retry((v) => v + 1)}>{status}</button>
         ) : (
-          <span>高德地图 · {dark?"夜间":style.endsWith("/normal")?"标准底图":"专属日间样式"}</span>
+          <span>高德地图 · {dark?"夜间":mode.label}</span>
         )}
         <span>
           {region ? "车站与住宿" : choice?.shape ? choice.shape.missing ? "轨迹不完整" : "高德路线" : "仅显示站点"} 

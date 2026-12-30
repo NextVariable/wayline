@@ -1,3 +1,4 @@
+import {readyMap} from "./mapMode";
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -38,8 +39,9 @@ export function TravelMap({
   onPick,
   detail,
   all,
-  jam,
+  jam, degraded, restore,
 }: {
+  degraded?:string; restore?:()=>void;
   leg: Leg;
   choice?: Option;
   focus: boolean;
@@ -125,7 +127,7 @@ export function TravelMap({
 
           setStatus("");
           m.getContainer().dataset.amap="standard";
-          if (parent !== window) parent.postMessage({type:"wayline-exhibit-ready",map:"standard"},location.origin);
+          readyMap("standard");
         }
       })
       .on("load", missing)
@@ -464,10 +466,11 @@ export function TravelMap({
         </div>
       </div>
       <div className="r3-source">
+        {restore&&<button onClick={restore}>{degraded}失败 · 重试主图</button>}
         {status ? (
           <button onClick={() => retry((v) => v + 1)}>{status}</button>
         ) : (
-          <span>高德地图 © AutoNavi</span>
+          <span>高德基础图 © AutoNavi</span>
         )}
         <span>
           {region ? "车站与住宿" : choice?.shape ? "高德路线" : "仅显示地点"}

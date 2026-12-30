@@ -20,3 +20,5 @@ for(const mode of ["driving","transit"]){
 }
 assert.equal((await get("route/west-zhangjiang/driving",{...env,AMAP_QUOTA:{prepare:()=>({bind:()=>({first:async()=>null})})}})).status,429);
 console.log("9 checks passed");
+assert.deepEqual(await(await get("config",{...env,VITE_AMAP_DAY_STYLE:"amap://styles/"+env.VITE_AMAP_DAY_STYLE})).json(),{key:env.AMAP_JS_KEY,style:env.VITE_AMAP_DAY_STYLE});
+assert.equal((await get("config",{...env,AMAP_PUBLIC_HOSTNAME:"other.example"})).status,403);

@@ -97,7 +97,7 @@ export async function handlePublicMap(request, env, upstreamFetch = requestAMap)
   const cap = Number(env.AMAP_STYLE_DAILY_LIMIT||2000);
   if (!BROWSER_KEY.test(key ?? "") || !BROWSER_KEY.test(secret ?? "") ||
       !Number.isSafeInteger(cap) || cap < 1 || cap > 10000) return unavailable(503);
-  const style=env.VITE_AMAP_DAY_STYLE||"normal";
+  const style=env.VITE_AMAP_DAY_STYLE?.trim().replace(/^amap:\/\/styles\//i,"")||"normal";
   if (style!=="normal" && (!BROWSER_KEY.test(style)||[key,secret,env.AMAP_WEB_SERVICE_KEY].includes(style))) return unavailable(503);
   if (route) {
     const [,id,mode]=route;
@@ -180,7 +180,7 @@ const reserveSQL = 'INSERT INTO wayline_ai_day (day, used) VALUES (?, 1) ON CONF
 async function handleAsk(req,env){
   const url=new URL(req.url);
   const fail=(code,status)=>aiReply({code},status);
-  if(url.origin!=='https://francis-site.pages.dev'||req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')!=='same-origin')return fail('origin',403);
+  if(url.origin!=='https://'+(env.AMAP_PUBLIC_HOSTNAME||'francis-site.pages.dev')||req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')!=='same-origin')return fail('origin',403);
   if(req.method!=='POST'||url.search||!/^application\/json\b/i.test(req.headers.get('Content-Type')||''))return fail('request',400);
   const size=Number(req.headers.get('Content-Length'));
   if(!size||size>1800)return fail('size',413);
