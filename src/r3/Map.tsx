@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AMapSdk, AMapInstance, AMapOverlay } from "../lib/amapTypes";
 import {TravelMap as StandardMap} from "./ReferenceMap";
 import {describeStyle,requestedStyle} from "./liveMapView";
-import {mapMode,readyMap} from "./mapMode";
+import {mapMode,readyMap,sunnyDayMode} from "./mapMode";
 import {recoverMap,sharedSdk,watchMapStage} from "./mapStartup";
 import AMapLoader from "@amap/amap-jsapi-loader";
 
@@ -156,10 +156,11 @@ function NativeMap({
     function mount(sdk:PublicSdk,style:string,supported:boolean|undefined){
       if(stale)return;
       stage="底图加载";
-      const selected=mapMode(style,sdk.Browser?.isWebGL??supported);
+      const selected=sunnyDayMode(style,sdk.Browser?.isWebGL??supported);
       setMode(selected);
       firstStyleAt.current=performance.now();
-      m=new sdk.Map(host!,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:"amap://styles/"+selected.id,resizeEnable:true,showIndoorMap:false});
+      m=new sdk.Map(host!,{center:[121.51,31.2],zoom:11,viewMode:"2D",mapStyle:"amap://styles/"+selected.id,resizeEnable:true,showIndoorMap:false,
+        showBuildingBlock:true,buildingAnimation:false,features:["bg","point","road","building"]});
       map.current=m;
       m.on("complete",()=>{
         if(stale)return;
@@ -341,7 +342,7 @@ function NativeMap({
         {status ? (
           <button onClick={() => retry((v) => v + 1)}>{status}</button>
         ) : (
-          <span title={styleReport||mode.label}>高德地图 · {dark?"夜间":styleReport.includes("标准底图")?"标准图":mode.label}</span>
+          <span title={styleReport||mode.label}>高德地图 · {dark?"夜间":mode.id==="normal"?mode.label:styleReport.includes("标准底图")?"标准图":styleReport.includes("已检测到样式请求")?mode.label:"样式待确认"}</span>
         )}
         <span>
           {region ? "车站与住宿" : choice?.shape ? choice.shape.missing ? "轨迹不完整" : "高德路线" : closeUp ? "暂无轨迹，仅显示起终点" : "仅显示站点"} 

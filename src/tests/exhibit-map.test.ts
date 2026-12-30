@@ -1,5 +1,5 @@
 import {expect,test} from "vitest";
-import {mapMode} from "../r3/mapMode";
+import {mapMode,sunnyDayMode} from "../r3/mapMode";
 test("public map keeps the native 2D SDK without WebGL or style",()=>{
  const id="a".repeat(32);
  expect(mapMode("amap://styles/"+id,true).id).toBe(id);
@@ -22,4 +22,12 @@ test("resolve transit geometry from walk details and the selected line",()=>{
  expect(plan.segments.map(p=>p.kind)).toEqual(["walk","transit"]);
  expect(plan.segments[1].line).toBe("示例线");
  expect(plan.missing).toBe(0);
+});
+
+test("GeoHUB Shanghai daylight stays pinned across missing and stale public settings",()=>{
+ const id="bec42a7e2c167351132dfa21313c7235";
+ for(const setting of [undefined,"normal","a".repeat(32),id]){
+   expect(sunnyDayMode(setting,true)).toEqual({id,label:"上海晴昼"});
+ }
+ expect(sunnyDayMode(id,false).id).toBe("normal");
 });
