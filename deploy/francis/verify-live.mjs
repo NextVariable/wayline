@@ -7,7 +7,10 @@ const site = 'https://francis-site.pages.dev';
 const fetchPublic = (url,...args) => execFileSync('curl', [
   '-fsS','--max-time','20','--retry','1',...args,url
 ], {encoding:'utf8',maxBuffer:8*1024*1024});
-const {revision,assets} = JSON.parse(fetchPublic(origin+'/wayline-revision.json'));
+const expected = process.argv[2];
+if(expected) assert.match(expected,/^[a-f0-9]{40}$/);
+const manifest = origin+'/wayline-revision.json'+(expected ? '?v='+expected : '');
+const {revision,assets} = JSON.parse(fetchPublic(manifest));
 assert.match(revision,/^[a-f0-9]{40}$/);
 if(process.argv[2]) assert.equal(revision,process.argv[2]);
 const page = fetchPublic(origin+'/');
