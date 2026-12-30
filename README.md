@@ -24,14 +24,14 @@ Wayline 把日历里的会面、邮件里的车票与住宿放在一起。在中
 | [Cloudflare 公开体验](https://wayline-preview.pages.dev/) | [main 公开构建](deploy/francis/README.md) | 仅合成行程。对比 [线上版本](https://wayline-preview.pages.dev/wayline-revision.json) 与产品提交，分别检查高德底图、样式和路线 |
 | 展位 | [产品嵌入入口](https://wayline-preview.pages.dev/exhibit/) | 官网从此入口加载，同步时核对实际 iframe 和线上版本 |
 
-`release/wayline-preview` 保留历史原型。Pages 直接上传仍可能显示旧分支名，以版本文件和线上资源为准。公开版仅在产品仓开发，严禁将私有部署包上传到 Pages。
+[历史分支与固定快照](docs/archive/unification.md) 仅供回查。Pages 直接上传仍可能显示旧分支名，以版本文件和线上资源为准。公开版仅在产品仓开发，严禁将私有部署包上传到 Pages。
 
 | 我要做什么 | 打开这里 |
 | --- | --- |
 | 了解今天能用什么 | [主线功能](PRODUCT.md) · [开发与配置](docs/development.md) |
 | 设计下一版 | [产品需求与用户旅程](docs/PRD.md) · [界面与交互](DESIGN.md) · [验收场景](docs/PRD.md#验收场景) |
 | 参与开发 | [技术架构](docs/ARCHITECTURE.md) · [开发路线](docs/ROADMAP.md) · [协作约定](AGENTS.md) |
-| 对照过去的画面 | [V6 候选](docs/README.md#版本与分支) · [V2 至 V5 历史版本](docs/archive/README.md#界面版本) · [历史演示代码](https://github.com/NextVariable/wayline/tree/release/wayline-preview) |
+| 对照过去的画面 | [V6 候选](docs/README.md#版本与分支) · [V2 至 V5 历史版本](docs/archive/README.md#界面版本) · [历史演示代码](https://github.com/NextVariable/wayline/tree/08c7f42098a69354d28fee7a4176acc92691ff14) |
 
 [合并前快照与回滚](docs/archive/unification.md) · [自动部署记录](https://github.com/NextVariable/wayline/actions/workflows/wayline-pages.yml)
 

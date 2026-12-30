@@ -7,6 +7,8 @@ on:
       - 'shared/**'
       - 'public/favicon.svg'
       - 'deploy/francis/**'
+      - '!deploy/francis/**/*.md'
+      - 'tsconfig*.json'
       - 'r3.html'
       - '*.config.*'
       - 'package*.json'
@@ -75,3 +77,7 @@ jobs:
             sleep 6
           done
           exit 1
+      - name: Check live framing, map settings and portfolio link
+        env:
+          WAYLINE_PUBLIC_STYLE_ID: ${{ vars.WAYLINE_PUBLIC_STYLE_ID }}
+        run: node deploy/francis/verify-live.mjs "$GITHUB_SHA"

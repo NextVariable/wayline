@@ -14,7 +14,7 @@
 
 生产环境要分别检查 JS API、路线和问答。AMAP_PUBLIC_HOSTNAME 为 wayline-preview.pages.dev。AMAP_JS_KEY 和 AMAP_JS_SECURITY_CODE 用于底图，AMAP_QUOTA 绑定现有 D1，保留 AMAP_STYLE_DAILY_LIMIT。路线优先使用 AMAP_WEB_SERVICE_KEY，缺少时仅允许高德 JS SDK 查询示例中的固定区间，问答需要 DEEPSEEK_API_KEY 和 WAYLINE_USAGE。加密值只在产品服务端配置。缺少路线或模型时保留带来源的参考时间及本机问答。严禁转发到官网借用凭据。
 
-上线后用真实浏览器核实 .amap-container、标记和缩放，单独验证样式与路线。出现“高德基础图”时检查前面的失败阶段并重试，不能据此验收 GeoHub。公开版仅展示合成案例。官网当前的旧导入流程与直接嵌入不能视为同一种发布方式。
+上线后用真实浏览器核实 .amap-container、标记和缩放，单独验证样式与路线。出现“高德基础图”时检查前面的失败阶段并重试，不能据此验收 GeoHub。公开版仅展示合成案例。官网直接嵌入 /exhibit/。旧导入流程已停用。
 
 公开示例中的高德 JS API 2.0 使用动态模块加载。独立构建为此允许脚本字符串求值，仍限制脚本域、入口脚本哈希、嵌入来源与联网范围。这份策略仅用于无登录、无私人数据的公开版，禁止复用到个人站。SDK 路线请求只转发指定的驾车与公交路径，检查示例起终点和配额。未拿到有效结果时不得把参考值标为实时结果。
 
@@ -29,3 +29,7 @@ main 的公开构建输入更新时，.github/workflows/wayline-pages.yml 运行
 独立页和 /exhibit/ 使用同一份 Worker 配置。public-map.json 只记录旧展位使用的公开 GeoHUB 配色编号，项目内称为「上海晴昼」。不在此处保存 JS Key、服务密钥或安全码。运行时变量优先于构建变量，未配置时使用仓库默认编号。
 
 分别检查版本、样式编号、样式接口和设备渲染。对照同一天、视野、主题及相同容器尺寸。缺少 WebGL 时显示高德标准图。完整验收还需实际在支持 WebGL 的 Chrome 中切换深浅色、检查日间样式请求并对照两处地图。
+
+## 发布后检查
+
+运行 `node deploy/francis/verify-live.mjs` 检查公开入口、嵌入权限、日间样式配置及官网线上脚本中的展位地址。可追加预期的完整发布提交。仅修改文档时，线上版本可早于 main。若有意覆盖默认样式，同步设置 Actions 变量 WAYLINE_PUBLIC_STYLE_ID。官网构建入口改名时需复查检测规则。此项检查不访问私人账户，也不代替 Chrome 实机渲染验收。
