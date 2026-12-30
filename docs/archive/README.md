@@ -2,6 +2,8 @@
 
 [仓库首页](../../README.md) · [当前需求](../PRD.md) · [主线与演示](../README.md#版本与分支) · [旧分支对照](#按旧分支名查找) · [历次验收](#历次验收)
 
+[产品演变时间线](../HISTORY.md) · [PRD v0.5](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/PRD.md) · [工作台定位](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/design/positioning.md) · [旧版文档目录](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/README.md)
+
 ## 界面版本
 
 点击提交编号查看当时的完整目录，或下载该版源码。旧版内的运行说明、产品判断和验收结论仅适用于对应时期。

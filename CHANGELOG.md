@@ -1,5 +1,9 @@
 # 更新记录
 
+## 2026-12-30 · 产品方向与需求修订
+
+[PRD v0.6](docs/PRD.md) 增加日常通勤、主动跟踪与失效恢复验收。[产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md)。保留 [v0.5](https://github.com/NextVariable/wayline/blob/f33efa4bc3099da21349364b4bb495394c1c2435/docs/PRD.md) 和旧版快照。本次仅更新文档。
+
 ## 2026-12-16 · 仓库与文档
 
 - 统一[产品需求](docs/PRD.md)、[主线功能](PRODUCT.md)和[界面评审](DESIGN.md)的入口，补充[技术架构](docs/ARCHITECTURE.md)、[开发路线](docs/ROADMAP.md)及[协作约定](AGENTS.md)。

@@ -2,7 +2,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![CI](https://github.com/NextVariable/wayline/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/wayline/actions/workflows/ci.yml)
 
-**在一张地图上看懂整趟出差。**
+**Wayline · 个人商务出行智能体（Personal Mobility Agent）**
+
+[产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md)
+
+目标是从工作日通勤到跨城拜访，持续核对下一程，在需要改变行动时提醒你。后台跟踪与主动通知尚待验证。
+
+**当前工作台**
 
 Wayline 把日历里的会面、邮件里的车票与住宿放在一起。在中国大陆跨城参会或连续拜访客户时，打开就能查看下一站、比较转场时间，判断什么时候该出发。
 
