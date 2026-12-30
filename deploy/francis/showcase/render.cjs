@@ -46,15 +46,15 @@ function agentScene(){
  let p=inAt(2.54,.8)
  dots(p)
  group(76-800*p,333,1,0,()=>{
- logo(0,-154,1.65,ink)
- txt('你的个人出行智能体',0,-31,68,ink,800)
+ logo(0,-154,1.62,ink)
+ txt('你的个人出行智能体',0,-31,59,ink,800)
  txt('Personal Agent',0,51,45,blue,650)
  let f=inAt(.44);line([[0,118],[500*f,118]],2,'#c2d4eb')
  over(f,()=>txt('整理行程，盯住路况，提醒你出发。',0,173,31,gray,550))
  })
  sphere(936-296*p,358,.86+.07*t+p*3.2)
  for(let i=0;i<3;i++){
- let a=i*tau/3-1.71+.48*t+i*.04,x=936+247*Math.cos(a),y=358+241*Math.sin(a)
+ let a=i*tau/3-1.71+.48*t+i*.04,x=946+223*Math.cos(a),y=358+241*Math.sin(a)
  group(x,y,1+.15*Math.sin(a)+p*3,0,()=>{dot(0,0,39,white);circle(0,0,39,'#c3d8f7');icon(i,0,0,1.06,data[i][4])},1-p)
  }
 }
