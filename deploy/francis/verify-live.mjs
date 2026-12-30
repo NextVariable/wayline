@@ -10,7 +10,12 @@ const fetchPublic = (url,...args) => execFileSync('curl', [
 const expected = process.argv[2];
 if(expected) assert.match(expected,/^[a-f0-9]{40}$/);
 const manifest = origin+'/wayline-revision.json'+(expected ? '?v='+expected : '');
-const {revision,assets} = JSON.parse(fetchPublic(manifest));
+let {revision,assets} = JSON.parse(fetchPublic(manifest));
+for(let attempt=1; expected && revision!==expected && attempt<=15; attempt++){
+  console.log('Waiting for Pages revision propagation',attempt);
+  await new Promise(resolve=>setTimeout(resolve,6000));
+  ({revision,assets}=JSON.parse(fetchPublic(manifest+'&attempt='+attempt)));
+}
 assert.match(revision,/^[a-f0-9]{40}$/);
 if(process.argv[2]) assert.equal(revision,process.argv[2]);
 const page = fetchPublic(origin+'/');
