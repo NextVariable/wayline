@@ -1,12 +1,12 @@
 import {GoalPicker,type VisitGoal} from "./Connections";
 import {useEffect,useState,useRef} from "react";
-import {calendarAlarm,leaveBy,dayFocus} from "../lib/mobilityV7";
+import {calendarAlarm,leaveBy,dayFocus,routeAllowance,type RouteEvidence} from "../lib/mobilityV7";
 import "./watch.css";
 import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
 export type Input={eventEnd?:number;from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
-type Leg=Pref&{earlyExit?:number;autoRescue?:boolean;switched?:{original:{mode:Input["mode"]};at:number;late:number};hotelIn?:number;hotelOut?:number;station?:number;important?:boolean;stayUntil?:number;goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
+type Leg=Pref&{history?:RouteEvidence;earlyExit?:number;autoRescue?:boolean;switched?:{original:{mode:Input["mode"]};at:number;late:number};hotelIn?:number;hotelOut?:number;station?:number;important?:boolean;stayUntil?:number;goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
   report?:{alternative?:{mode:Input["mode"];travel:number;edge?:number};personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
 type Cue={id:string;from:string;to:string;opening:number;end:number;start:number;until:number;gap:number;reserve:number;advice:string};
 type Snapshot={deadline?:Parameters<typeof dayFocus>[2];cue?:Cue;reserve:number;ignored:number;routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
@@ -164,6 +164,13 @@ export function Watch({input,now,count,owner,routeKey,day,heading,canPlan=true,e
       return <details key={w.id} className="v7-rule wl-leg" open={active?.id===w.id||undefined}>
         <summary><b>{w.important?"重要 · ":""}{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} {w.hotelIn?"到店":w.station?"到站 · "+time(w.station)+" 班次":w.hotelOut?"从酒店出发 · 到场":w.goal?.kind==="moment"?"关键环节":w.goal?"到场 · 至少参加 "+Math.floor((w.goal.end-w.start)/60000)+" 分钟":"到场"} · {labels[w.mode]}</b></summary>
         <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}{w.minimum?" · 前一场至少留 "+w.minimum+" 分钟":""}</small>
+        {w.history&&<details>
+          <summary>同向{labels[w.mode]} · 已确认 {w.history.days} 天</summary>
+          <small>{w.history.days<3?"还需 "+(3-w.history.days)+" 天才参考。":routeAllowance(w.history,w.buffer)?
+            "按原估时多留 "+routeAllowance(w.history,w.buffer)+" 分钟。路况变慢时会扣除已增加的用时。":"按现有缓冲即可。"}
+            清除后不再参考这个方向的旧记录，保留普通校准和其他方向。</small>
+          {button("清除此方向的"+labels[w.mode]+"记录","forgetDirection",id)}
+        </details>}
         {!done&&!moving&&!w.changed&&!w.repeat&&w.mode!=="walking"&&w.start>now&&(w.switched?<div>
           <small>{time(w.switched.at)} 原定{labels[w.switched.original.mode]}预计晚 {w.switched.late} 分钟，本程提醒已调整为{labels[w.mode]}。未叫车或购票。</small>
           {button("恢复原定"+labels[w.switched.original.mode],"restoreMode",id)}
@@ -219,7 +226,7 @@ export function Watch({input,now,count,owner,routeKey,day,heading,canPlan=true,e
       <small>开启后按当天出发和到达标记计时。只统计你确认的偏差，按交通方式、时长、工作日规则或单次分组。每组每天保留最后一次，近 30 天最多 5 天，至少 3 天才建议。关闭清空校准记录。</small>
       {snapshot.calibration&&<>
         <label>按常走的起终点提前提醒<input type="checkbox" disabled={busy} checked={!!snapshot.routeMemory} onChange={e=>save("routeMemory",{enabled:e.target.checked})}/></label>
-        <small>仅使用开启后你确认的行程。按约百米网格匹配同方向、同方式和相同重复规则，保存带随机盐的起终点标识，不保存轨迹。核对新路线时向私人站发送起终点。满 3 天后，晨报和复查可建议更早出发，不改原规则。关闭清空路线记录，保留普通校准。</small>
+        <small>仅使用开启后你确认的行程。按约百米网格匹配同方向、同方式和相同重复规则，保存带随机盐的起终点标识，不保存轨迹。核对新路线时向私人站发送起终点。满 3 天后，整趟规划、晨报和复查会参考同向记录，不改原规则。关闭清空路线记录，保留普通校准。</small>
         {snapshot.routeMemory&&<small>近 30 天 · {snapshot.routeCount} 条确认记录 · 每条路线最多 5 天</small>}
       </>}
       {Object.entries(snapshot.insights??{}).map(([k,x])=>{
@@ -246,7 +253,7 @@ export function Watch({input,now,count,owner,routeKey,day,heading,canPlan=true,e
   </details></>
 }
 
-type LiveLeg=Input&Pref&{minimum?:number;inboundId?:string;id:string;ready:number;moving:boolean};
+type LiveLeg=Input&Pref&{history?:RouteEvidence;minimum?:number;inboundId?:string;id:string;ready:number;moving:boolean};
 const distance=(a:Point,b:Point)=>111195*Math.hypot(a.lat-b.lat,(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180));
 // Keep only distances and timestamps for this visible session.
 function departureProbe(){
@@ -331,18 +338,21 @@ function Live({revision,count,on,toggle}:{revision:number;count:number;on:boolea
             if(r.source!=="amap"||r.mode!==mode||!Number.isFinite(r.duration)||r.duration<=0||!(Math.abs(Date.now()-r.observedAt)<300000))throw Error();
             return {mode,mins:Math.ceil(r.duration/60)+(mode==="driving"&&!w.moving?w.access:0)};
           };
+          const matches=!w.moving&&Math.round(from.lat*1000)===Math.round(w.from.lat*1000)&&
+            Math.round(from.lng*1000)===Math.round(w.from.lng*1000);
           let best=await options(w.mode);
-          if(!w.moving&&available+(best.mins+w.early+w.buffer)*60000>w.start&&valid()){
-            try{const alt=await options(w.mode==="driving"?"transit":"driving");if(alt.mins<best.mins)best=alt}catch{/* retain verified original */}
+          let allowance=matches?routeAllowance(w.history,w.buffer,best.mins-w.travel):0;
+          if(!w.moving&&available+(best.mins+w.early+w.buffer+allowance)*60000>w.start&&valid()){
+            try{const alt=await options(w.mode==="driving"?"transit":"driving");if(alt.mins<best.mins){best=alt;allowance=0}}catch{/* retain verified original */}
           }
           if(!valid())return;
-          const leave=w.start-(best.mins+w.early+w.buffer)*60000;
+          const leave=w.start-(best.mins+w.early+w.buffer+allowance)*60000;
           if(!i)interval=refreshMs(leave,now,w.moving);
           cursor=(w.moving?available:Math.max(available,leave))+best.mins*60000;
           arrivals.set(w.id,cursor);
           const late=Math.ceil((cursor-w.start)/60000);
           const action=late>0?"预计晚到 "+late+" 分":w.moving?"途中":now>=leave?"现在出发":now>=leave-w.preparation*60000?"开始准备":"建议 "+time(leave)+" 出发";
-          result.push(time(w.start)+" · "+(best.mode!==w.mode?"建议改乘":"")+labels[best.mode]+" "+best.mins+" 分 · "+action+" · 预计 "+time(cursor)+" 到");
+          result.push(time(w.start)+" · "+(best.mode!==w.mode?"建议改乘":"")+labels[best.mode]+" "+best.mins+" 分 · "+action+(allowance?" · 同向多留 "+allowance+" 分":"")+" · 预计 "+time(cursor)+" 到");
           if(late>0||best.mode!==w.mode||(!w.moving&&now>=leave-w.preparation*60000))
             alertOnce(w.id+w.start+(late>0?"late":now>=leave?"go":best.mode),"第 "+(i+1)+" 段 · "+action+" · "+labels[best.mode]);
           list([...result]);

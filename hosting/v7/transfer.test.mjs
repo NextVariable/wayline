@@ -6,9 +6,9 @@ import {createHash} from 'node:crypto';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const worker=read('./worker/mobility.js');
 const timing=await import('./upstream/src/lib/mobilityV7.ts');
-const make=new Function('openVault','createTravelServices','mapSettings','leaveBy','signal',
+const make=new Function('routeAllowance','openVault','createTravelServices','mapSettings','leaveBy','signal',
   worker.replace(/^import .*$/gm,'').replaceAll('export function ','function ').replaceAll('export async function ','async function ')+
-  '\nreturn {pulse,configure}');
+  '\nreturn {pulse,configure}').bind(null,timing.routeAllowance);
 const min=60000,base=Date.parse('2027-01-01T12:00:00+08:00');
 const iso=n=>new Date(base+n*min).toISOString();
 async function run(t,{end=40,start=60,cancel=false,duplicate=false,offline=false,stale=false}={}){
@@ -280,6 +280,9 @@ test('preview keeps public transit when feasible and recovers with a faster mode
   const metro={...car,mode:'transit',travel:35};
   const options=[car,metro];
   assert.equal(chooseRoute(options,base,base+45*min,true),metro);
+  const usual={...metro,allowance:10};
+  assert.equal(chooseRoute([car,usual],base,base+54*min,true),car);
+  assert.equal(chooseRoute([car,usual],base,base+55*min,true),usual);
   assert.equal(chooseRoute(options,base,base+44*min,true),car);
   assert.equal(chooseRoute(options,base,base+60*min,false),car);
   assert.equal(chooseRoute([],base,base+30*min,true),undefined);
@@ -780,4 +783,67 @@ for(const [name,patch] of Object.entries({
 }))test('reject invalid release '+name,async t=>{
   const {watch,rows}=reviewFixture(t);
   assert.ok([400,409].includes(await watch({action:'batch',legs:[{...earlyDraft(rows),...patch}]})));
+});
+
+test('day profiles: read once without mutation, return only same-direction aggregates',async t=>{
+  const {d,call}=await regular(t);
+  const before=JSON.stringify(d);
+  const profiles=await call('routeProfiles',{pairs:[{from,to},{from:to,to:from}]});
+  assert.deepEqual(profiles,{profiles:[{transit:{days:3,extra:10},driving:null},{driving:null,transit:null}]});
+  assert.equal(JSON.stringify(d),before);
+  await assert.rejects(call('routeProfiles',{revision:0,pairs:[{from,to}]}),/409/);
+  for(const pairs of [[],[null],Array(17).fill({from,to}),[{from,to:{lat:NaN,lng:121}}]])
+    await assert.rejects(call('routeProfiles',{pairs}),/400/);
+  await call('routeMemory',{enabled:false});
+  await assert.rejects(call('routeProfiles',{pairs:[{from,to}]}),/400/);
+});
+test('one direction can be forgotten without losing other records, calibration or preferences',async t=>{
+  const {d,call}=await regular(t);
+  const id=d.legs.at(-1).id;
+  d.paths.push({...d.paths[0],key:'another direction'});
+  const saved=structuredClone(d.samples);
+  const prefs=structuredClone(d.prefs);
+  d.legs.at(-1).report={personal:10};
+  const result=await call('forgetDirection',{id});
+  assert.equal(result.legs.at(-1).history,undefined);
+  assert.equal(result.legs.at(-1).report,undefined);
+  assert.deepEqual(d.samples,saved);
+  assert.deepEqual(d.prefs,prefs);
+  assert.deepEqual(d.paths.map(s=>s.key),['another direction']);
+  await assert.rejects(call('forgetDirection',{id}),/400/);
+});
+test('personal reserve is computed anew, never learned as a manual preference',async t=>{
+  const {d,call}=await regular(t);
+  const start=Date.now()+120*min;
+  const leg={from,to,start,mode:'transit',travel:25,early:5,preparation:10,access:0,buffer:0,allowance:10};
+  await call('learning',{enabled:true});
+  await assert.rejects(call('batch',{legs:[{...leg,allowance:0}]}),/409/);
+  await assert.rejects(call('batch',{legs:[{...leg,ready:start-39*min}]}),/409/);
+  const view=await call('batch',{legs:[leg]});
+  const row=view.legs.at(-1);
+  assert.deepEqual(row.history,{extra:10,days:3});
+  assert.equal(row.buffer,0);
+  assert.equal(d.patterns['transit:single'].buffer,0);
+  assert.equal(d.legs.at(-1).allowance,undefined);
+  assert.equal(d.legs.at(-1).history,undefined);
+  const focus=timing.nextDecision([row],Date.now());
+  assert.match(focus.detail,/同向记录多留 10/);
+  assert.equal(focus.at,start-50*min);
+  const cleared=await call('forgetDirection',{id:row.id});
+  assert.equal(timing.nextDecision([cleared.legs.at(-1)],Date.now()).at,start-40*min);
+});
+test('profile never double counts slower traffic, manual padding or live reports',()=>{
+  const h={days:4,extra:15};
+  assert.equal(timing.routeAllowance(h,5,5),5);
+  assert.equal(timing.routeAllowance(h,10,5),0);
+  assert.equal(timing.routeAllowance(h,20),0);
+  assert.equal(timing.routeAllowance(h,5,-10),10);
+  for(const bad of [null,{days:2,extra:10},{days:3,extra:100},{days:5,extra:-5}])
+    assert.equal(timing.routeAllowance(bad,0),0);
+  const start=base+100*min,leave=start-50*min;
+  const leg={id:'t',mode:'transit',travel:35,start,history:h,early:0,preparation:0,buffer:0,
+    report:{at:base,start,leave,personal:5,travel:45}};
+  assert.equal(timing.nextDecision([leg],base).at,leave);
+  assert.match(timing.nextDecision([leg],base).detail,/同向记录多留 5 分钟/);
+  assert.equal(timing.nextDecision([leg],base+6*min).at,leave);
 });
