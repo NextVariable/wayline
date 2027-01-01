@@ -144,7 +144,7 @@ export async function configure(req,env,id,json,fail){
     const list=b.action==='batch'?b.legs:[b];
     if(!Array.isArray(list)||!list.length||list.length+d.legs.length>maxLegs)return bad();
     let sources;
-    if(list.some(l=>l?.goal!=null)){
+    if(list.some(l=>l?.goal!=null||(b.action==='batch'&&(l?.match||l?.previous)))){
       const data=(await openVault(env,'sync/'+await hash(owner(env)))).data,feed=data.current;
       if(!feed||feed.updated===data.dismissed||feed.expires<=now||now-feed.updated>=2*3600000)return fail(409,'请先同步日历');
       sources=await indexFeed(feed.rows);
@@ -174,6 +174,12 @@ export async function configure(req,env,id,json,fail){
         ...settings(leg),travel:leg.travel,match,goal,
         minimum:leg.minimum||0,previous:leg.previous?await hash(leg.previous):null,ready:leg.ready||0,
         expires:repeat?now+30*86400000:leg.start};
+      if(b.action==='batch'&&(w.match||w.previous)){
+        const event=sources.get(w.match);
+        if((w.match&&(!event||event.allDay||Date.parse(event.start)!==(goal?.opening??w.start)))||
+            resolveReady(w,day(w.start),sources)!==w.ready)
+          return fail(409,'日程已变化，请重新安排转场');
+      }
       d.legs.push(w);learn(d,w,now);
     }
     d.legs.sort((a,b)=>a.start-b.start);
@@ -275,7 +281,7 @@ export async function pulse(req,env,json,fail){
   const enabled=w=>!w.paused&&w.done!==date&&w.departed!==date&&w.skip!==date;
   const receipt=()=>({checked:d.checked??null,revision:d.revision||0,active:d.legs.some(w=>enabled(w)&&!!occurrence(w,now,w.skip)),
     due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute}),
-    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals','intent-recovery'],tracked:d.legs.length});
+    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals','intent-recovery','day-draft'],tracked:d.legs.length});
   if(b.action==='receipt')return json(receipt());
   if(b.action!=='check')return fail(400,'无效操作');
   if(now-d.checked<60000)return json({...receipt(),alerts:[]});
