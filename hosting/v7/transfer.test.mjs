@@ -482,3 +482,35 @@ test('prioritize a tight important handoff and avoid repeat alerts',async t=>{
   assert.match(result.alerts[0],/重要到场.*仅有 5 分钟余量/);
   time(2);assert.deepEqual((await check()).alerts,[]);
 });
+
+const tracked=(id,n,extra={})=>({id,start:base+n*min,repeat:false,travel:25,early:5,buffer:5,preparation:10,mode:'transit',...extra});
+test('whole trip permits a first commitment only with a verified origin',()=>{
+  const events=agenda();
+  assert.ok(timing.parseDayIntent('第一场至少留30分钟',events).error);
+  events[0].canArrive=true;
+  const request=timing.parseDayIntent('第一场至少留30分钟，第三场必须准时',events);
+  assert.equal(request.constraints[0].index,0);
+  assert.equal(request.constraints[0].minimum,30);
+  assert.deepEqual(request.important,[2]);
+});
+test('one decision favors urgency, then priority, excluding completed and suspended goals',()=>{
+  const later=tracked('later',90,{important:true}),early=tracked('early',48);
+  const pick=(...legs)=>timing.nextDecision(legs,base)?.id;
+  assert.equal(pick(later,early),'early');
+  const trouble=tracked('trouble',15),critical=tracked('critical',24,{important:true});
+  assert.equal(pick(trouble,critical,early),'critical');
+  assert.equal(pick({...critical,paused:true},{...trouble,done:'2027-01-01'},later),'later');
+  assert.equal(pick(tracked('gone',-30),tracked('future',1440)),undefined);
+});
+test('a stale fallback never becomes a departure recommendation',()=>{
+  const report={start:base+20*min,at:base,travel:30,msg:'late',alternative:{mode:'driving',travel:15}};
+  const leg=tracked('trip',20,{report});
+  assert.match(timing.nextDecision([leg],base).action,/驾车/);
+  assert.doesNotMatch(timing.nextDecision([leg],base+6*min).action,/驾车/);
+  assert.match(timing.nextDecision([{...leg,report:{...report,travel:undefined,msg:'来源过期'}}],base+6*min).action,/核对这段行程/);
+});
+test('minimum stay overruns are visible before opening details',()=>{
+  const decision=timing.nextDecision([tracked('transfer',30,{stayUntil:base+15*min})],base);
+  assert.match(decision.action,/晚 10 分钟/);
+  assert.match(decision.detail,/12:15/);
+});

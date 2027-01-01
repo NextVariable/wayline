@@ -1,6 +1,6 @@
 import {GoalPicker,type VisitGoal} from "./Connections";
 import {useEffect,useState,useRef} from "react";
-import {calendarAlarm,leaveBy} from "../lib/mobilityV7";
+import {calendarAlarm,leaveBy,nextDecision} from "../lib/mobilityV7";
 import "./watch.css";
 import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
@@ -81,7 +81,14 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const field=(name:string,k:keyof typeof params)=>select(name,params[k],n=>change({key,values:{...(edit.key===key?edit.values:{}),[k]:n}}));
   const alarm=plan&&typeof crypto.randomUUID==="function"?calendarAlarm(plan.leave,plan.prepare,now):"";
   const button=(name:string,action:string,data:Record<string,unknown>={})=><button disabled={busy||!snapshot} onClick={()=>save(action,data)}>{name}</button>;
-  return <details className="v7-watch">
+  const decision=nextDecision(legs,now);
+  const ordered=decision?[...legs].sort((a,b)=>Number(b.id===decision.id)-Number(a.id===decision.id)):legs;
+  return <>{decision&&<section className="wl-next" data-risk={decision.rank<=1}>
+    <small>{decision.target}</small>
+    <strong>{decision.action}</strong>
+    <span>{decision.detail}</span>
+  </section>}
+  <details className="v7-watch">
     <summary>出行提醒<span>{legs.some(w=>w.done===today&&w.elapsed!==undefined)?"核对实际用时":plan&&insight&&insight.extra>params.buffer?"有新的缓冲建议":legs.length?legs.length+" 条规则":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
     {snapshot?.calibration&&insight&&insight.extra>params.buffer&&plan&&<div className="v7-rule">
       <b>建议这程多预留 {insight.extra-params.buffer} 分钟</b>
@@ -94,7 +101,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
     {snapshot?.checked&&<small>上次检查 {local(snapshot.checked).slice(5,10)} {time(snapshot.checked)} · 北京时间</small>}
     {error&&<p role="status">{error} <button onClick={()=>{warn("");bump(v=>v+1)}}>刷新</button></p>}
     {legs.length>1&&<>{button("全部暂停","pauseAll")}{button("恢复有效规则","resumeAll")}</>}
-    {legs.map(w=>{
+    {ordered.map(w=>{
       const id={id:w.id},r=w.report,done=w.done===today,moving=w.departed===today,skip=w.skip===today;
       return <div key={w.id} className="v7-rule">
         <b>{w.important?"重要 · ":""}{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} {w.goal?.kind==="moment"?"关键环节":w.goal?"到场 · 至少参加 "+Math.floor((w.goal.end-w.start)/60000)+" 分钟":"到场"} · {labels[w.mode]}</b>
@@ -161,7 +168,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
         </div>
       })}
     </details>}
-  </details>
+  </details></>
 }
 
 type LiveLeg=Input&Pref&{minimum?:number;inboundId?:string;id:string;ready:number;moving:boolean};

@@ -108,7 +108,7 @@ export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:s
     }
     const event=events[index];
     if(!event||index>=17)return {error:"没有找到这个场次，请核对下方顺序。"};
-    if(!index)return {error:"第一场的起点和到场目标请在首程提醒中设置。"};
+    if(!index&&!event.canArrive)return {error:"请启用本次定位安排首程，或单独设置首程提醒。"};
     if(!event.canArrive)return {error:"第"+(index+1)+"场缺少可核实的现场转场，请先核对地点或订单。"};
     if(/^(?:必须准时|不能迟到|最重要|很重要)$/.test(rest.trim())){
       important.add(index);continue;
@@ -129,4 +129,58 @@ export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:s
     constraints.push({index,goal,minimum});
   }
   return {prefer,important:[...important].sort((a,b)=>a-b),constraints:constraints.sort((a,b)=>a.index-b.index)};
+}
+
+interface TrackedTransfer {
+  id:string; start:number; mode:string; important?:boolean; paused?:boolean; changed?:boolean;
+  repeat:boolean; done?:string; departed?:string; skip?:string; stayUntil?:number;
+  early:number; buffer:number; preparation:number; travel:number;
+  report?:{at:number;start:number;travel?:number;ready?:number;leave?:number;msg:string;
+    alternative?:{mode:string;travel:number}};
+}
+
+// Reduce the live rules to a single next decision. Never reuse an old forecast as current traffic.
+export function nextDecision(legs:TrackedTransfer[],now:number){
+  const local=(n:number)=>new Date(n+28800000).toISOString();
+  const today=local(now).slice(0,10);
+  const time=(n:number)=>local(n).slice(11,16);
+  const label=(mode:string)=>mode==="driving"?"驾车":mode==="walking"?"步行":"公交地铁";
+  const candidates=[];
+  for(const leg of legs){
+    if(leg.done===today||leg.skip===today||(leg.paused&&!leg.changed))continue;
+    const r=leg.report;
+    const start=leg.repeat?r?.start:leg.start;
+    if(!start||local(start).slice(0,10)!==today||start<=now)continue;
+    const target=(leg.important?"重要安排 · ":"")+time(start)+" 到场";
+    const item=(rank:number,at:number,action:string,detail:string)=>({id:leg.id,rank,at,action,detail,target,important:!!leg.important});
+    if(leg.changed){
+      candidates.push(item(2,start,"重新核对日程","安排有变，原提醒已暂停"));continue;
+    }
+    if(leg.departed===today){
+      candidates.push(item(3,start,"正在途中","到达后标记，更新后续转场"));continue;
+    }
+    const current=r&&r.start===start&&now>=r.at&&now-r.at<=5*minute?r:undefined;
+    if(r&&r.start===start&&!r.travel&&r.msg){
+      candidates.push(item(1,start,"核对这段行程",current?.msg||"上次未能确认行程，请更新后再出发"));continue;
+    }
+    const travel=current?.travel??leg.travel;
+    const ready=Math.max(now,leg.stayUntil||0,r?.start===start?r.ready||0:0);
+    const leave=current?.leave??start-(travel+leg.early+leg.buffer)*minute;
+    const edge=start-travel*minute;
+    const basis=current?time(current.at)+" 复核":"按原计划估算，请核对路况";
+    if(ready>edge){
+      const alt=current?.alternative;
+      const late=Math.ceil((ready-edge)/minute);
+      if(alt&&ready+alt.travel*minute<=start){
+        candidates.push(item(0,start-alt.travel*minute,"可改用"+label(alt.mode)+"，最迟 "+time(start-alt.travel*minute)+" 走",
+          "原方式预计晚 "+late+" 分钟 · 备选不含早到和缓冲"));continue;
+      }
+      candidates.push(item(0,edge,"预计晚 "+late+" 分钟，核对路线", (ready>now?"最早 "+time(ready)+" 能走 · ":"")+basis));continue;
+    }
+    const prepare=leave-leg.preparation*minute;
+    const action=ready>leave?"预留不足，最迟 "+time(edge)+" 走":now>=leave?"现在出发":now>=prepare?"开始准备，"+time(leave)+" 出发":time(prepare)+" 准备，"+time(leave)+" 出发";
+    candidates.push(item(ready>leave||now>=leave?1:now>=prepare?2:4,prepare,action,
+      label(leg.mode)+"约 "+travel+" 分钟 · "+basis));
+  }
+  return candidates.sort((a,b)=>a.rank-b.rank||(a.rank<3?Number(b.important)-Number(a.important):0)||a.at-b.at)[0];
 }
