@@ -44,3 +44,35 @@ export function calendarAlarm(leave:number,prepare:number,now:number) {
     ...(prepare>now&&prepare<leave?alarm(prepare):[]),...alarm(leave),
     'END:VEVENT','END:VCALENDAR',''].join('\r\n');
 }
+
+// Only accept a single explicit constraint. The original sentence stays in the input.
+export function parseVisitIntent(raw:string,opening:number,end:number) {
+  const dayStart=Math.floor((opening+28800000)/86400000)*86400000-28800000;
+  if(![opening,end].every(Number.isSafeInteger)||end<=opening||end>dayStart+86400000)return;
+  const digits="零一二三四五六七八九";
+  const text=raw.normalize("NFKC").trim().replace(/[。！!]$/,"").replace(/两/g,"二")
+    .replace(/[零一二三四五六七八九十]+/g,s=>{
+      if(/^十[一二三四五六七八九]?$/.test(s))return String(10+Math.max(0,digits.indexOf(s.slice(1))));
+      if(/^[二三四五六七八九]十[一二三四五六七八九]?$/.test(s))return String(10*digits.indexOf(s[0])+Math.max(0,digits.indexOf(s.slice(2))));
+      return /^零?[零一二三四五六七八九]$/.test(s)?String(digits.indexOf(s.slice(-1))):s;
+    });
+  const stay=text.match(/^(?:我想|我要|我)?(?:只参加最后|至少(?:待|留|参加)|留够|待够|参加最后)(半小时|\d{1,3}分钟|\d小时半?)$/);
+  if(stay){
+    const unit=stay[1];
+    const minutes=unit==="半小时"?30:parseInt(unit)*(unit.includes("小时")?60:1)+(unit.endsWith("半")?30:0);
+    const target=end-minutes*minute;
+    if(target>opening&&target<end)return {kind:"duration" as const,opening,end,target};
+    return;
+  }
+  const time=text.match(/^(?:我想|我要|我)?(?:赶上|赶|最晚)?(早上|上午|下午|晚上)?(?:(\d{1,2}):(\d{2})|(\d{1,2})点(?:(半)|(?:([0-9]{1,2})分?)|整)?)(?:前到场?|到场?|的(?:交流|路演|圆桌|分享|会议|演讲|签到))?$/);
+  if(!time)return;
+  let hour=Number(time[2]??time[4]);
+  const mins=time[5]?30:Number(time[3]??time[6]??0);
+  if(mins>59||hour>23||(!time[1]&&!time[2]&&hour<=12))return;
+  if(time[1]){
+    if(hour<1||hour>11)return;
+    if(time[1]==="下午"||time[1]==="晚上")hour+=12;
+  }
+  const target=dayStart+(hour*60+mins)*minute;
+  if(target>opening&&target<end)return {kind:"moment" as const,opening,end,target};
+}

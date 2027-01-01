@@ -286,14 +286,14 @@ test('preview keeps public transit when feasible and recovers with a faster mode
   assert.equal(chooseRoute([metro],base,base+30*min,true),metro);
 });
 
-function visitFixture(t,kind='moment'){
+function visitFixture(t,kind='moment',drive=()=>600){
   let now=base;
   t.mock.method(Date,'now',()=>now);
   const row={source:'calendar',title:'session',location:'venue',start:iso(10),end:iso(75)};
   const feed={current:{updated:base,expires:base+120*min,rows:[row]}};
   const d={legs:[]};
   const api=make((_,k)=>({data:k.startsWith('sync/')?feed:d,save(){}}),
-    ()=>({route:async({mode})=>({source:'amap',mode,observedAt:now,duration:mode==='driving'?600:1800})}),
+    ()=>({route:async({mode})=>({source:'amap',mode,observedAt:now,duration:mode==='driving'?drive():1800})}),
     ()=>({route:true}),timing.leaveBy,timing.signal);
   const env={WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'};
   const req=body=>new Request('https://example.invalid',{method:'POST',headers:{'content-length':'80'},
@@ -328,4 +328,47 @@ test('reject out-of-window, recurring, ambiguous, stale and duplicate goals',asy
   feed.current.rows.push(row);assert.equal(await add(),409);feed.current.rows.pop();
   feed.current.updated-=180*min;assert.equal(await add(),409);feed.current.updated=base;
   await add();assert.equal(await add({goal:null,start:leg.goal.opening}),409);
+});
+
+test('local intent resolves a single visit constraint, never guesses a second one',()=>{
+  const parse=s=>timing.parseVisitIntent(s,base+360*min,base+480*min);
+  for(const [text,minutes] of [['我想赶晚上七点半的交流',450],['19:43前到',463],['只参加最后半小时',450],['至少待四十五分钟',435],['留够37分钟',443]]){
+    const result=parse(text);
+    assert.equal(result?.target,base+minutes*min,text);
+    assert.deepEqual(Object.keys(result).sort(),['end','kind','opening','target']);
+  }
+  for(const s of ['七点半','我不想赶晚上七点半的交流','19:76','19:00或19:30','18:00','20:00','至少待120分钟','19:00可以吗','至少待0分钟','明晚七点'])assert.equal(parse(s),undefined,s);
+  assert.equal(timing.parseVisitIntent('至少待20分钟',base,base+1440*min),undefined);
+});
+test('a missed estimate is unknown, a lost or reopened option is actionable once',async t=>{
+  let seconds=600;
+  const {add,check,d}=visitFixture(t,'moment',()=>seconds);
+  await add();
+  assert.match((await check()).alerts[0],/最迟 12:10/);
+  seconds=NaN;
+  assert.deepEqual((await check()).alerts,[]);
+  seconds=1200;
+  assert.match((await check()).alerts[0],/也已赶不上/);
+  assert.deepEqual((await check()).alerts,[]);
+  seconds=540;
+  assert.match((await check()).alerts[0],/现在有可赶上的备选.*最迟 12:11/);
+  assert.match((await check()).alerts[0],/也已赶不上/);
+  assert.deepEqual((await check()).alerts,[]);
+  assert.equal(d.legs[0].mode,'transit');
+});
+test('only material departure advances break deduplication',async t=>{
+  let seconds=300;
+  const {add,check}=visitFixture(t,'duration',()=>seconds);
+  await add();await check();
+  seconds=480;assert.deepEqual((await check()).alerts,[]);
+  seconds=600;assert.match((await check()).alerts[0],/最迟 12:10/);
+  assert.deepEqual((await check()).alerts,[]);
+});
+test('first verified fallback after an outage is not swallowed by the original warning',async t=>{
+  let seconds=NaN;
+  const {add,check}=visitFixture(t,'moment',()=>seconds);
+  await add();await check();
+  seconds=600;
+  assert.match((await check()).alerts[0],/现在有可赶上的备选/);
+  assert.deepEqual((await check()).alerts,[]);
 });

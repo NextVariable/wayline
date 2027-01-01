@@ -7,7 +7,7 @@ type Point={lat:number;lng:number};
 export type Input={eventEnd?:number;from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
 type Leg=Pref&{goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
-  report?:{personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
+  report?:{alternative?:{mode:Input["mode"];travel:number;edge?:number};personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
 type Snapshot={routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
 const time=(n:number)=>local(n).slice(11,16);
@@ -117,7 +117,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
     {plan&&input?<div className="v7-rule">
       <b>本程提醒 · {labels[input.mode]}</b>
       <label>工作日重复 30 天<input type="checkbox" checked={repeat} onChange={e=>{setDraft({});weekdays(e.target.checked)}}/></label>
-      {!repeat&&input.match&&!!input.eventEnd&&<GoalPicker opening={input.start} end={input.eventEnd} goal={goal} disabled={busy} change={g=>setDraft({source:input.match,goal:g})}/>}
+      {!repeat&&input.match&&!!input.eventEnd&&<GoalPicker key={input.match} opening={input.start} end={input.eventEnd} goal={goal} disabled={busy} change={g=>setDraft({source:input.match,goal:g})}/>}
       <small>{pref&&!pref.paused?"已套用个人规则，可临时调整":"使用本次设置"} · 仅用于提醒，地图保留原试算</small>
       {field("准备","preparation")}{field("提前到达","early")}{field("额外缓冲","buffer")}
       {input.mode==="driving"&&field("接驳","access")}
@@ -334,12 +334,14 @@ function Transfer({leg,report:r,now}:{leg:Leg;report:NonNullable<Leg["report"]>;
   return <>
     <p>{time(r.at)} 复核 · {r.travel} 分钟{r.leave>=ready?" · 建议 "+stamp(r.leave)+" 出发":""}</p>
     {!!r.personal&&!r.msg&&<small>按同向行程另留 {r.personal} 分钟</small>}
-    {r.msg&&<p>{r.msg}</p>}
+    {r.msg&&!r.alternative&&<p>{r.msg}</p>}
+    {r.msg&&r.alternative&&<details><summary>查看上次复核依据</summary><p>{r.msg}</p></details>}
     <label>从{ready>now?"散会时":"现在"}算起
       <select value={extra} onChange={e=>setExtra(Number(e.target.value))}>
         {[0,5,10,15,30].map(n=><option key={n} value={n}>{n?"再留 "+n+" 分钟":"立即出发"}</option>)}
       </select>
     </label>
+    {r.alternative&&<p aria-live="polite">{labels[r.alternative.mode]}约 {r.alternative.travel} 分钟，{stamp(departure+r.alternative.travel*60000)} 到达 · {departure+r.alternative.travel*60000>r.start?"按这个时间出发也赶不上了":"最迟 "+stamp(r.start-r.alternative.travel*60000)+" 出发可准时到（不含早到和缓冲）"}</p>}
     <p aria-live="polite">按上次路程试算，{stamp(arrival)} 到达 · {margin<0?"晚到 "+(-margin)+" 分钟":margin<leg.early?"比早到目标晚 "+(leg.early-margin)+" 分钟":"距开始还有 "+margin+" 分钟"}</p>
   </>;
 }
