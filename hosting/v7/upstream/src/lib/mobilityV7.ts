@@ -79,7 +79,7 @@ export function parseVisitIntent(raw:string,opening:number,end:number) {
 
 type DayEvent={title:string;opening:number;end:number;canArrive:boolean;canCarry:boolean};
 type Deadline={kind:"duration"|"moment";opening:number;end:number;target:number};
-type DayRequest={prefer?:boolean;constraints:{index:number;goal:Deadline;minimum:number}[]};
+type DayRequest={important:number[];prefer?:boolean;constraints:{index:number;goal:Deadline;minimum:number}[]};
 
 // Resolve event identities before interpreting times. Never apply a partial sentence.
 export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:string}{
@@ -87,6 +87,7 @@ export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:s
   if(!raw.trim()||raw.length>160||clauses.length>12||clauses.some(s=>!s))return {error:"请用逗号分开每个要求，每次最多 12 条。"};
   const ordinals="一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 十六 十七".split(" ");
   const limits=new Map<number,{moment?:Deadline;duration?:Deadline}>();
+  const important=new Set<number>();
   let prefer:boolean|undefined;
   for(const clause of clauses){
     const transit=/^(?:有余量就|有时间就|来得及就|尽量|优先)(?:坐|用)?(?:公共交通|公交地铁|地铁|公交)$/.test(clause);
@@ -109,6 +110,9 @@ export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:s
     if(!event||index>=17)return {error:"没有找到这个场次，请核对下方顺序。"};
     if(!index)return {error:"第一场的起点和到场目标请在首程提醒中设置。"};
     if(!event.canArrive)return {error:"第"+(index+1)+"场缺少可核实的现场转场，请先核对地点或订单。"};
+    if(/^(?:必须准时|不能迟到|最重要|很重要)$/.test(rest.trim())){
+      important.add(index);continue;
+    }
     const goal=parseVisitIntent(rest.trim(),event.opening,event.end);
     if(!goal)return {error:"第"+(index+1)+"场请写活动时段内的明确时间，或短于全场的参与时长。"};
     const entry=limits.get(index)??{};
@@ -124,5 +128,5 @@ export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:s
       return {error:"第"+(index+1)+"场之后的转场无法核实，不能保证停留时长，请单独安排。"};
     constraints.push({index,goal,minimum});
   }
-  return {prefer,constraints:constraints.sort((a,b)=>a.index-b.index)};
+  return {prefer,important:[...important].sort((a,b)=>a-b),constraints:constraints.sort((a,b)=>a.index-b.index)};
 }
