@@ -555,3 +555,54 @@ test('overnight: never save an unverified hotel or forged departure margin',asyn
   legs[0].hotelIn+=min;assert.equal(await submit(),409);
   legs[0].hotelIn-=min;legs[2].station+=min;assert.equal(await submit(),400);
 });
+
+function reviewFixture(t){
+  let now=base;
+  t.mock.method(Date,'now',()=>now);
+  const rows=[['西岸',5,60],['张江',80,100]].map(([location,a,b])=>({source:'calendar',title:'会面',location,start:iso(a),end:iso(b)}));
+  const d={},feed={current:{updated:base,expires:base+180*min,rows}};
+  const api=make((_,k)=>({data:k.startsWith('sync/')?feed:d,save(){}}),assert.fail,assert.fail,timing.leaveBy,timing.signal);
+  const env={WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'};
+  const req=body=>new Request('https://example.invalid',body?{method:'POST',headers:{'content-length':'80'},body:JSON.stringify({owner:'a',revision:d.revision||0,...body})}:{});
+  return {rows,d,feed,time:n=>{now=base+n*min},
+    watch:b=>api.configure(req(b),env,'a',x=>x,n=>n),
+    pulse:(action='check')=>api.pulse(req({action}),env,x=>x,assert.fail)};
+}
+test('first visit finds a transfer without tracking, sending, or retaining addresses',async t=>{
+  const {watch,pulse,d,time}=reviewFixture(t);
+  assert.equal((await watch()).cue.advice,'12:50 前离开上一场');
+  assert.deepEqual((await pulse()).alerts,[]);
+  assert.equal(await watch({action:'reserve',minutes:-5}),400);
+  assert.equal((await watch({action:'reserve',minutes:15})).cue,null);
+  await watch({action:'reserve',minutes:45});
+  time(2);
+  assert.match((await pulse()).alerts[0],/预留 45 分钟算，12:35/);
+  assert.equal((await pulse('receipt')).due,false);
+  assert.equal(d.legs.length,0);
+  assert.doesNotMatch(JSON.stringify(d),/西岸|张江/);
+  time(5);assert.deepEqual((await pulse()).alerts,[]);
+  time(40);assert.match((await watch()).cue.advice,/已过/);
+  time(61);assert.equal((await watch()).cue,null);
+});
+test('dismiss exact pair, recover, re-evaluate changed times and reject stale dismissal',async t=>{
+  const {watch,pulse,rows,time}=reviewFixture(t);
+  const {cue}=await watch({action:'reserve',minutes:30});
+  assert.equal((await watch({action:'ignoreGap',id:cue.id})).cue,null);
+  assert.deepEqual((await pulse()).alerts,[]);
+  assert.equal((await watch({action:'restoreGaps'})).cue.id,cue.id);
+  rows[1].start=iso(25);
+  assert.equal(await watch({action:'ignoreGap',id:cue.id}),409);
+  time(2);assert.match((await pulse()).alerts[0],/重叠.*无法兼顾/);
+  rows[1].start=iso(95);assert.equal((await watch()).cue,null);
+  rows[1].start=iso(80);await watch({action:'reserve',minutes:0});
+  time(4);assert.deepEqual((await pulse()).alerts,[]);
+});
+for(const [name,change] of Object.entries({
+  dismissed:({feed})=>feed.dismissed=base,stale:({feed})=>feed.current.updated=base-121*min,
+  online:({rows})=>rows[0].location="腾讯会议",same:({rows})=>rows[0].location="张 江",
+  order:({rows})=>rows[0].source="gmail",removed:({rows})=>rows.pop(),
+  allDay:({rows})=>rows[1].allDay=true,tracked:({d})=>d.legs.push({paused:true,start:base+80*min,expires:base+90*min})
+}))test('review excludes '+name,async t=>{
+  const f=reviewFixture(t);await f.watch({action:'reserve',minutes:30});change(f);
+  assert.equal((await f.watch()).cue,null);assert.deepEqual((await f.pulse()).alerts,[]);
+});

@@ -8,7 +8,8 @@ export type Input={eventEnd?:number;from:Point;to:Point;start:number;travel:numb
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
 type Leg=Pref&{hotelIn?:number;hotelOut?:number;station?:number;important?:boolean;stayUntil?:number;goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
   report?:{alternative?:{mode:Input["mode"];travel:number;edge?:number};personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
-type Snapshot={routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
+type Cue={id:string;from:string;to:string;opening:number;end:number;start:number;until:number;gap:number;reserve:number;advice:string};
+type Snapshot={cue?:Cue;reserve:number;ignored:number;routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
 const time=(n:number)=>local(n).slice(11,16);
 const point=({lat,lng}:Point)=>({lat,lng});
@@ -82,11 +83,26 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const alarm=plan&&typeof crypto.randomUUID==="function"?calendarAlarm(plan.leave,plan.prepare,now):"";
   const button=(name:string,action:string,data:Record<string,unknown>={})=><button disabled={busy||!snapshot} onClick={()=>save(action,data)}>{name}</button>;
   const decision=nextDecision(legs,now);
+  const cue=snapshot?.cue&&snapshot.cue.until>now?snapshot.cue:null;
+  const [missing,note]=useState("");
+  const review=()=>{const el=document.querySelector<HTMLDetailsElement>('[data-journey="'+today+'"]');
+    if(!el){note(cue?.id||"");return}
+    el.open=true;el.querySelector("summary")?.focus();el.scrollIntoView({block:"start"});
+  };
   const ordered=decision?[...legs].sort((a,b)=>Number(b.id===decision.id)-Number(a.id===decision.id)):legs;
   return <>{decision&&<section className="wl-next" data-risk={decision.rank<=1}>
     <small>{decision.target}</small>
     <strong>{decision.action}</strong>
     <span>{decision.detail}</span>
+  </section>}
+  {cue&&!decision&&<section className="wl-next v7-watch wl-review" data-risk="true">
+    <small>今天 · {local(cue.end).slice(11,16)} 结束，{local(cue.start).slice(11,16)} 开始下一场</small>
+    <strong>{cue.opening<cue.start-cue.reserve*60000&&now>=cue.start-cue.reserve*60000?"已到预留时间，请核对下一场":cue.advice}</strong>
+    <span>{cue.from} → {cue.to}</span>
+    <span>{cue.gap<0?"两场时间重叠":cue.gap?"只隔 "+cue.gap+" 分钟":"两场紧接"}。按{snapshot?.reserve?"你的预留时间":"示例"} {cue.reserve} 分钟倒推，尚未查询路况。</span>
+    <button onClick={review}>核对整趟行程</button>{button("忽略这次","ignoreGap",{id:cue.id})}
+    {missing===cue.id&&<span>请切回今天并核对日历同步状态。</span>}
+    {!snapshot?.reserve&&button("以后不足 30 分钟时提醒我","reserve",{minutes:30})}
   </section>}
   <details className="v7-watch">
     <summary>出行提醒<span>{legs.some(w=>w.done===today&&w.elapsed!==undefined)?"核对实际用时":plan&&insight&&insight.extra>params.buffer?"有新的缓冲建议":legs.length?legs.length+" 条规则":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
@@ -139,6 +155,11 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       {alarm&&<a download="Wayline.ics" href={"data:text/calendar;charset=utf-8,"+encodeURIComponent(alarm)}>导出一次性闹铃</a>}
     </div>:<p>选择未来行程，查询可用的首选路线后添加跟踪。</p>}
     {snapshot&&<details><summary>个人偏好与晨报</summary>
+      <label>异地转场不足时提醒<select disabled={busy} value={snapshot.reserve||0} onChange={e=>save("reserve",{minutes:+e.target.value})}>
+        <option value={0}>关闭后台提醒</option>{[15,30,45,60,90].map(n=><option key={n} value={n}>预留 {n} 分钟</option>)}
+      </select></label>
+      <small>仅核对今天日历中地点不同的相邻安排。前一场开始前 3 小时内或进行中，后台检查时提醒一次。不会自动跟踪路线。</small>
+      {!!snapshot.ignored&&button("恢复今天忽略的转场","restoreGaps")}
       <label>有安排时发送晨报<input type="checkbox" disabled={busy} checked={snapshot.brief} onChange={e=>save("brief",{enabled:e.target.checked})}/></label>
       <label>用已走完的行程校准路程时间<input type="checkbox" disabled={busy} checked={!!snapshot.calibration} onChange={e=>save("calibration",{enabled:e.target.checked})}/></label>
       <small>开启后按当天出发和到达标记计时。只统计你确认的偏差，按交通方式、时长、工作日规则或单次分组。每组每天保留最后一次，近 30 天最多 5 天，至少 3 天才建议。关闭清空校准记录。</small>
