@@ -54,6 +54,7 @@ function state(d,now){
   d.paths=d.calibration&&d.routeSalt?(d.paths||[]).filter(x=>now-x.at<30*86400000):[];
   d.samples=d.calibration?(d.samples||[]).filter(x=>now-x.at<30*86400000):[];
   for(const w of d.legs){
+    if(w.handoff&&day(w.handoff.at)!==day(now))delete w.handoff;
     if(!d.calibration||w.departed!==day(now))delete w.leftAt;
     if(!d.calibration||w.done!==day(now))delete w.elapsed;
   }
@@ -62,8 +63,8 @@ function state(d,now){
   return d;
 }
 function view(d){
-  const legs=d.legs.map(({id,start,goal,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,minimum,match,expires,early,buffer,access,preparation})=>
-    ({id,start,goal,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,minimum,linked:!!match,expires,early,buffer,access,preparation}));
+  const legs=d.legs.map(({id,start,goal,important,handoff,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,minimum,match,expires,early,buffer,access,preparation})=>
+    ({id,start,goal,important,stayUntil:handoff?handoff.at+minimum*minute:undefined,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,minimum,linked:!!match,expires,early,buffer,access,preparation}));
   return {revision:d.revision||0,checked:d.checked,summary:d.summary,active:legs[0]||null,legs,
     report:legs[0]?.report,skip:legs[0]?.skip,learning:!!d.learning,brief:d.brief!==false,
     routeMemory:!!d.routeSalt,routeCount:d.paths.length,calibration:!!d.calibration,insights:insights(d.samples),
@@ -90,6 +91,7 @@ function currentGoal(w,row){
   return row?.source==='calendar'&&!row.allDay&&Date.parse(row.start)===g.opening&&Date.parse(row.end)===g.end;
 }
 function goalLabel(w){
+  if(w.important)return w.goal?.kind==='duration'?' 重要到场，至少参加 '+Math.floor((w.goal.end-w.start)/minute)+' 分钟':w.goal?' 重要环节':' 重要到场';
   return !w.goal?' 到场':w.goal.kind==='moment'?' 关键环节':' 到场，至少参加 '+Math.floor((w.goal.end-w.start)/minute)+' 分钟';
 }
 function resolveReady(w,date,index){
@@ -135,7 +137,8 @@ export async function configure(req,env,id,json,fail){
       const ready=resolveReady(w,date,matches);
       if(ready===null)
         return fail(409,'日程变更或来源过期，请重新同步');
-      legs.push({id:w.id,start,mode:w.mode,from:w.from,to:w.to,ready,
+      legs.push({id:w.id,start,mode:w.mode,from:w.from,to:w.to,
+        ready:w.handoff?Math.max(ready,w.handoff.at+w.minimum*minute):ready,
         minimum:w.minimum||0,inboundId:w.previous?d.legs.find(prev=>!prev.repeat&&prev.match===w.previous)?.id:undefined,moving:w.departed===date,travel:w.travel,...settings(w)});
     }
     return json({legs:legs.sort((a,b)=>a.start-b.start)});
@@ -159,6 +162,7 @@ export async function configure(req,env,id,json,fail){
         (leg.previous&&!Number.isSafeInteger(leg.ready))||
         (leg.ready!=null&&(!Number.isSafeInteger(leg.ready)||leg.ready>leg.start)))return bad();
       const repeat=leg.repeat===true;
+      if(leg.important!==undefined&&(typeof leg.important!=='boolean'||(leg.important&&(b.action!=='batch'||repeat||!leg.match))))return bad();
       const match=leg.match?await hash(leg.match):null;
       let goal;
       if(leg.goal!=null){
@@ -171,7 +175,7 @@ export async function configure(req,env,id,json,fail){
       if(match&&d.legs.some(w=>w.match===match&&(goal||w.goal)))return fail(409,'同一活动已有提醒');
       if(d.legs.some(w=>w.start===leg.start||((repeat||w.repeat)&&clock(w.start)===clock(leg.start))))return fail(409,'同一到场时间已有规则，请先核对');
       const w={id:crypto.randomUUID(),from:point(leg.from),to:point(leg.to),start:leg.start,repeat,mode:leg.mode,
-        ...settings(leg),travel:leg.travel,match,goal,
+        ...settings(leg),travel:leg.travel,match,goal,important:leg.important===true,
         minimum:leg.minimum||0,previous:leg.previous?await hash(leg.previous):null,ready:leg.ready||0,
         expires:repeat?now+30*86400000:leg.start};
       if(b.action==='batch'&&(w.match||w.previous)){
@@ -216,10 +220,13 @@ export async function configure(req,env,id,json,fail){
     d.paths=d.paths.filter(x=>x.group!==b.key);
     for(const w of d.legs)if(w.report?.personal)delete w.report;
   }else if(['pauseAll','resumeAll'].includes(b.action)){
-    for(const w of d.legs)if(!w.changed){w.paused=b.action==='pauseAll';delete w.report;}
+    for(const w of d.legs)if(!w.changed){w.paused=b.action==='pauseAll';delete w.report;if(w.paused)delete w.handoff}
   }else{
     const w=b.id?d.legs.find(x=>x.id===b.id):d.legs.length===1?d.legs[0]:null;
     if(!w)return bad();
+    if(['stop','pause'].includes(b.action)){
+      for(const next of d.legs)if(next.handoff?.id===w.id){delete next.handoff;delete next.report}
+    }
     if(b.action==='countTrip'||b.action==='ignoreTrip'){
       if(!d.calibration||w.done!==day(now)||!w.elapsed)return bad();
       if(b.action==='countTrip'){
@@ -241,18 +248,27 @@ export async function configure(req,env,id,json,fail){
     else if(['depart','arrive','undo'].includes(b.action)){
       const active=occurrence(w,now,null)||occurrence(w,now-90*minute,null);
       if(!active||day(active)!==day(now)||w.paused||w.skip===day(now))return bad();
+      if(b.action!=='undo'&&w.done===day(now))return bad();
       if(b.action==='undo'){
+        for(const next of d.legs)if(next.handoff?.id===w.id){delete next.handoff;delete next.report}
         d.paths=d.paths.filter(x=>x.id!==w.id||x.date!==day(now));
         for(const leg of d.legs)if(leg.report?.personal)delete leg.report;
         d.samples=d.samples.filter(x=>x.id!==w.id||x.date!==day(now));
         delete w.elapsed;delete w.leftAt;
       }else if(d.calibration){
-        if(w.done===day(now))return bad();
         if(b.action==='depart')w.leftAt??=now;
         else if(w.leftAt){
           const elapsed=Math.round((now-w.leftAt)/minute);
           if(elapsed>=2&&elapsed<=720)w.elapsed=elapsed;
           delete w.leftAt;
+        }
+      }
+      if(b.action==='arrive'&&!w.repeat&&w.match){
+        for(const next of d.legs){
+          if(next.previous!==w.match||!next.minimum||next.start<=now||next.start<=w.start||
+            next.repeat||day(next.start)!==day(now)||next.paused||next.changed||next.done===day(now)||next.departed===day(now))continue;
+          next.handoff={id:w.id,at:now};
+          delete next.report;
         }
       }
       w.done=b.action==='arrive'?day(now):null;w.departed=b.action==='depart'?day(now):null;
@@ -281,7 +297,7 @@ export async function pulse(req,env,json,fail){
   const enabled=w=>!w.paused&&w.done!==date&&w.departed!==date&&w.skip!==date;
   const receipt=()=>({checked:d.checked??null,revision:d.revision||0,active:d.legs.some(w=>enabled(w)&&!!occurrence(w,now,w.skip)),
     due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute}),
-    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals','intent-recovery','day-draft','day-intent'],tracked:d.legs.length});
+    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals','intent-recovery','day-draft','day-intent','protected-handoff'],tracked:d.legs.length});
   if(b.action==='receipt')return json(receipt());
   if(b.action!=='check')return fail(400,'无效操作');
   if(now-d.checked<60000)return json({...receipt(),alerts:[]});
@@ -290,7 +306,7 @@ export async function pulse(req,env,json,fail){
   const fresh=!!feed&&feed.updated!==snapshot.dismissed&&feed.expires>now&&now-feed.updated<2*3600000;
   const rows=fresh?feed.rows.filter(r=>!r.allDay&&day(Date.parse(r.start))===date&&Date.parse(r.end)>now).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)):[];
   const matches=await indexFeed(fresh?feed.rows:[]);
-  const alerts=[];
+  const alerts=[],urgent=[];
   d.checked=now;d.summary={date,fresh,count:rows.length,first:rows[0]?.start};
   const tasks=d.legs.map(w=>({w,start:occurrence(w,now,w.skip)})).sort((a,b)=>a.start-b.start);
   let service,reviewed=0,alternatives=0;
@@ -305,7 +321,7 @@ export async function pulse(req,env,json,fail){
     let msg='',report={start,at:now},reason='';
     const original=resolveReady(w,date,matches);
     // Only chain confirmed legs sharing a unique source event, never adjacent timestamps.
-    const inbound=w.previous&&arrivals.get(w.previous);
+    const inbound=w.handoff?.at??(w.previous&&arrivals.get(w.previous));
     const ready=original!==null&&inbound?Math.max(original,inbound+(w.minimum||0)*minute):original;
     const carried=ready!==null&&ready>original;
     const history=fresh?await routeHistory(d,w):null;
@@ -370,6 +386,10 @@ export async function pulse(req,env,json,fail){
         else if(p.late)msg='按固定起点估算可能晚到 '+p.late+' 分钟，请核对';
         else if(baseline-p.leave>=5*minute)msg+='（提前 '+Math.round((baseline-p.leave)/minute)+' 分钟）';
       }
+      if(w.important&&ready>now&&ready<=p.leave&&p.leave-ready<=5*minute){
+        if(!msg)reason='tight-important';
+        msg='上一场结束后仅有 '+Math.floor((p.leave-ready)/minute)+' 分钟余量，'+(msg||'请提前准备');
+      }
       if(ready>now&&ready>p.leave){
         reason=p.late?'late-transfer':p.slack<0?'tight-transfer':'buffer-transfer';
         msg='上一场 '+clock(ready)+' 结束，按原方式预计 '+clock(p.arrival)+' 到达'+
@@ -385,7 +405,7 @@ export async function pulse(req,env,json,fail){
           const arrival=available+alt.travel*minute;
           // A one-minute gain matters if it saves the confirmed visit.
           const viable=arrival<=start;
-          if(w.goal&&p.late){
+          if((w.goal||w.important)&&p.late){
             const previous=w.rescue?.start===start?w.rescue:undefined;
             const edge=start-alt.travel*minute;
             const moved=previous?.viable&&viable&&previous.edge-edge>=5*minute;
@@ -397,20 +417,21 @@ export async function pulse(req,env,json,fail){
             }
             if(!previous||previous.viable!==viable||moved)w.rescue={start,viable,edge};
           }
-          if(viable&&(p.late&&w.goal||arrival<=p.arrival-5*minute)){
+          if(viable&&(p.late&&(w.goal||w.important)||arrival<=p.arrival-5*minute)){
             report.alternative={mode,arrival,edge:start-alt.travel*minute,...alt};
             msg+='。可考虑 '+clock(available)+' 改用'+modeName[mode]+
               '，按相同接驳时间估算 '+clock(arrival)+' 到达';
           }
         }catch{/* Retain the verified original route. */}
       }
-      if(w.goal&&!p.late)delete w.rescue;
-      else if(w.goal&&p.late&&w.rescue?.start!==start)w.rescue={start,viable:null};
+      if((w.goal||w.important)&&!p.late)delete w.rescue;
+      else if((w.goal||w.important)&&p.late&&w.rescue?.start!==start)w.rescue={start,viable:null};
       if(w.goal&&p.late&&msg){
         const left=Math.max(0,Math.floor((w.goal.end-p.arrival)/minute));
         msg+='。按原方式'+(left?'预计还能参加 '+left+' 分钟':'预计赶不上本场');
         if(report.alternative)msg+='，备选可赶上目标，最迟 '+clock(report.alternative.edge)+' 出发（不含早到和缓冲）';
       }
+      if(w.important&&!w.goal&&report.alternative&&p.late)msg+='，最迟 '+clock(report.alternative.edge)+' 出发（不含早到和缓冲）';
       if(personal&&msg)msg+='（同向行程记录 '+history.days+' 天，另留 '+personal+' 分钟）';
     }catch{msg='路线暂时无法更新，请核对交通';reason='map'}
     if(Date.now()>=start)continue;
@@ -420,7 +441,7 @@ export async function pulse(req,env,json,fail){
     }
     if(carried){
       report.inbound=inbound;
-      if(msg)msg='按前程预计 '+clock(inbound)+' 到'+(w.minimum?'、至少留 '+w.minimum+' 分钟':'')+'推算，'+msg;
+      if(msg)msg=(w.handoff?'前程标记到达时间 ':'按前程预计 ')+clock(inbound)+(w.handoff?'':' 到')+(w.minimum?'、至少留 '+w.minimum+' 分钟':'')+'推算，'+msg;
     }
     w.report={...report,msg};
     if(w.sentDay!==date){delete w.lastTransferArrival;w.sentDay=date;w.sent=[];delete w.lastAlertLeave}
@@ -439,10 +460,11 @@ export async function pulse(req,env,json,fail){
       if(reason==='planned-conflict')w.lastShortfall=report.shortfall;
       if(reason==='late-transfer')w.lastTransferArrival=report.arrival;
       w.sent=[...(w.sent||[]),code];if(report.leave)w.lastAlertLeave=report.leave;
-      alerts.push((day(start)===date?'':'次日 ')+clock(start)+goalLabel(w)+' · '+modeName[w.mode]+' · '+msg+
+      (w.important?urgent:alerts).push((day(start)===date?'':'次日 ')+clock(start)+goalLabel(w)+' · '+modeName[w.mode]+' · '+msg+
         (report.leave>Date.now()&&report.leave>=ready?'，建议 '+clock(report.leave)+' 出发':''));
     }
   }
+  alerts.unshift(...urgent);
   if(morning){
     const first=tasks.find(({w,start})=>start&&day(start)===date&&enabled(w)&&w.report?.leave>now&&w.report.leave>=(w.report.ready||0));
     d.morning=date;

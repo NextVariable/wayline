@@ -422,3 +422,63 @@ test('never silently drop an ambiguous, conflicting or unsupported clause',()=>{
   broken[1].canArrive=false;
   assert.ok(timing.parseDayIntent('第二场14:15前到',broken).error);
 });
+
+test('explicit priorities resolve by title or position and never derive from meeting names',()=>{
+  const a=timing.parseDayIntent('第二场至少留15分钟，研讨必须准时，第三场16:20前到',agenda());
+  assert.deepEqual(a.important,[2]);
+  assert.equal(a.constraints.length,2);
+  assert.deepEqual(timing.parseDayIntent('优先地铁',agenda(['起点','重要会议','签约'])).important,[]);
+  assert.deepEqual(timing.parseDayIntent('第三场不能迟到，第二场很重要',agenda()).important,[1,2]);
+  assert.ok(timing.parseDayIntent('研讨很重要',agenda(['起点','研讨','研讨'])).error);
+});
+
+async function handoffFixture(t){
+  let now=base;
+  t.mock.method(Date,'now',()=>now);
+  const rows=[['A',-15,5],['B',25,45],['C',70,90]].map(([title,a,b])=>({source:'calendar',title,location:title,start:iso(a),end:iso(b)}));
+  const keys=rows.map(r=>JSON.stringify([r.title,r.start,r.location]));
+  const d={legs:[]},current={updated:base,expires:base+120*min,rows};
+  const api=make((_,k)=>({data:k.startsWith('sync/')?{current}:d,save(){}}),
+    ()=>({route:async({mode})=>({source:'amap',mode,duration:1200,observedAt:now})}),
+    ()=>({route:true}),timing.leaveBy,timing.signal);
+  const env={WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'};
+  const req=body=>new Request('https://example.invalid',{method:'POST',headers:{'content-length':'80'},body:JSON.stringify({owner:'a',revision:d.revision||0,...body})});
+  const save=body=>api.configure(req(body),env,'a',x=>x,n=>n);
+  const legs=rows.slice(1).map((r,i)=>({mode:'driving',travel:20,early:0,preparation:0,access:0,buffer:0,
+    from,to,start:Date.parse(r.start),match:keys[i+1],previous:keys[i],ready:Date.parse(rows[i].end),minimum:i?15:0,important:i===1}));
+  const result=await save({action:'batch',legs});
+  assert.equal(result.legs[1].important,true);
+  const id=result.legs[0].id;
+  return {d,current,mark:action=>save({action,id}),time:n=>{now=base+n*min},
+    check:()=>api.pulse(req({action:'check'}),env,x=>x,assert.fail)};
+}
+test('arrival after the original target protects the next stay without enabling history, and undo releases it',async t=>{
+  const {d,mark,time,check}=await handoffFixture(t);
+  time(40);
+  const saved=await mark('arrive');
+  assert.equal(saved.legs[1].stayUntil,base+55*min);
+  assert.equal(saved.calibration,false);
+  assert.equal((await mark('foreground')).legs[0].ready,base+55*min);
+  assert.equal(await mark('arrive'),400);
+  const warning=await check();
+  assert.match(warning.alerts[0],/重要到场.*标记到达时间 12:40.*至少留 15 分钟.*晚到 5 分钟/);
+  time(42);assert.deepEqual((await check()).alerts,[]);
+  await mark('undo');
+  assert.equal(d.legs[1].handoff,undefined);
+  assert.equal(d.legs[1].report,undefined);
+  assert.equal((await mark('foreground')).legs[1].ready,base+45*min);
+});
+test('marked arrival cannot shorten a calendar commitment or bypass stale sources',async t=>{
+  const {mark,time,current,check}=await handoffFixture(t);
+  time(20);await mark('arrive');
+  assert.equal((await mark('foreground')).legs[0].ready,base+45*min);
+  current.updated-=180*min;
+  assert.equal(await mark('foreground'),409);
+  assert.match((await check()).alerts[0],/来源过期/);
+});
+test('prioritize a tight important handoff and avoid repeat alerts',async t=>{
+  const {check,time}=await handoffFixture(t);
+  const result=await check();
+  assert.match(result.alerts[0],/重要到场.*仅有 5 分钟余量/);
+  time(2);assert.deepEqual((await check()).alerts,[]);
+});
