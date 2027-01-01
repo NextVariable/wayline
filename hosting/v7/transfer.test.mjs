@@ -387,3 +387,38 @@ test('batch confirmation checks both calendar anchors even without a custom arri
   assert.equal(d.legs.length,0);
   feed.current.updated=base;assert.equal((await confirm()).legs.length,1);
 });
+
+const agenda=(titles=['出发','拜访','研讨'])=>titles.map((title,i)=>({
+  title,opening:base+i*120*min,end:base+(i*120+60)*min,canArrive:i>0,canCarry:i<titles.length-1
+}));
+test('resolve mixed constraints independently of names, locations and clause order',()=>{
+  const plan=timing.parseDayIntent('有余量就坐地铁，拜访至少待三十七分钟，第三场16:25前到',agenda());
+  assert.equal(plan.prefer,true);
+  assert.equal(plan.constraints[0].minimum,37);
+  assert.equal(plan.constraints[0].goal.target,base+143*min);
+  assert.equal(plan.constraints[1].goal.target,base+265*min);
+  assert.deepEqual(plan,timing.parseDayIntent('杭州讨论16:25前到，优先公交，第二场至少待37分钟',agenda(['北京','上海签约','杭州讨论'])));
+  const moved=timing.parseDayIntent('拜访至少待37分钟',agenda(['起点','研讨','拜访']));
+  assert.equal(moved.constraints[0].index,2);
+  assert.equal(moved.constraints[0].goal.target,base+263*min);
+});
+test('the tighter of deadline and minimum controls arrival, retain downstream duration',()=>{
+  for(const [clock,target] of [['14:15',135],['14:40',140]]){
+    const input='怎么快怎么走，第二场至少参加40分钟，拜访'+clock+'前到';
+    const result=timing.parseDayIntent(input,agenda());
+    assert.equal(result.prefer,false);
+    assert.equal(result.constraints[0].goal.target,base+target*min);
+    assert.equal(result.constraints[0].minimum,40);
+    assert.ok(!JSON.stringify(result).includes('拜访'));
+  }
+});
+test('never silently drop an ambiguous, conflicting or unsupported clause',()=>{
+  for(const raw of ['第一场至少留10分钟','第4场至少留20分钟','时间优先，优先地铁','第二场至少待35分钟，顺便买票','第二场14:15前到，第二场14:35前到','第二场至少待70分钟','优先地铁，不去第三场','第二场不想待20分钟','第二场至少待20分钟，']){
+    assert.ok(timing.parseDayIntent(raw,agenda()).error,raw);
+  }
+  assert.ok(timing.parseDayIntent('拜访至少待20分钟',agenda(['起点','拜访','拜访'])).error);
+  const broken=agenda();broken[1].canCarry=false;
+  assert.ok(timing.parseDayIntent('第二场至少留20分钟',broken).error);
+  broken[1].canArrive=false;
+  assert.ok(timing.parseDayIntent('第二场14:15前到',broken).error);
+});

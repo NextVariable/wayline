@@ -1,4 +1,4 @@
-import {parseVisitIntent} from "../lib/mobilityV7";
+import {parseDayIntent,parseVisitIntent} from "../lib/mobilityV7";
 import {useEffect,useRef,useState} from "react";
 import {clock,queryLive,type Visit} from "../r3/personalAgenda";
 import {isSite,offsetLabel} from "../r3/decisions";
@@ -58,6 +58,7 @@ function chooseRoute(options:Choice[],available:number,start:number,preferTransi
     (preferTransit&&fits(a)&&fits(b)?Number(a.mode==="driving")-Number(b.mode==="driving"):0)||a.travel-b.travel)[0];
 }
 function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
+  const [request,write]=useState("");
   const [goals,setGoals]=useState<Record<string,VisitGoal|undefined>>({});
   const [prefer,preferPublic]=useState(true);
   const [protect,setProtect]=useState<Record<string,number>>({});
@@ -77,7 +78,26 @@ function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
   const chosen=pairs.filter(x=>selected[x.key]);
   const eligible=(prev:Visit,v:Visit)=>!!((prev.exit?prev.arrival:prev.to)&&v.to&&!v.review&&!prev.review&&!v.terminal&&!prev.stay&&!v.stay);
   function reset(){show(undefined);note("");display([]);highlight("")}
-  async function propose(){
+  const pending=!!request.trim();
+  const intent=pending?parseDayIntent(request,rows.slice(0,18).map((v,i)=>({
+    title:v.title,opening:Date.parse(v.start),end:Date.parse(v.end),
+    canArrive:!!(i&&match(v)&&!v.exit&&eligible(rows[i-1],v)),
+    canCarry:!!(pairs[i]&&eligible(v,pairs[i].v))
+  }))):undefined;
+  const valid=intent&&!("error" in intent)?intent:undefined;
+  function applyRequest(){
+    if(!valid)return;
+    const nextGoals:typeof goals={},nextProtect:typeof protect={};
+    for(const {index,goal,minimum} of valid.constraints){
+      nextGoals[pairs[index-1].key]=goal;
+      if(minimum&&pairs[index])nextProtect[pairs[index].key]=minimum;
+    }
+    const byTransit=valid.prefer??prefer;
+    setGoals(nextGoals);setProtect(nextProtect);preferPublic(byTransit);
+    write("");pick({});setDelay(0);
+    void propose(nextGoals,nextProtect,byTransit,0);
+  }
+  async function propose(goalsOverride=goals,stayOverride=protect,transitFirst=prefer,extra=delay){
     reset();setSaving(true);
     const c=new AbortController();ctrl.current=c;
     const plan:Record<string,Mode|"">={},summary:string[]=[];
@@ -93,7 +113,7 @@ function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
       for(const [index,{prev,v,key}] of pairs.entries()){
         if(c.signal.aborted)return;
         const name=clock(v.start)+" "+v.title;
-        const start=goals[key]?.target??Date.parse(v.start);
+        const start=goalsOverride[key]?.target??Date.parse(v.start);
         const ready=Date.parse(prev.end);
         const from=prev.exit?prev.arrival:prev.to;
         if(!eligible(prev,v)||!from||!v.to){
@@ -101,8 +121,8 @@ function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
           summary.push(name+" · "+(v.terminal?"请核对班次和进站时间":v.stay||prev.stay?"请核对入住或离店地点":"请核对地点或订单")+"，之后从原计划重新估算");
           cursor=0;continue;
         }
-        const minimum=protect[key]||0;
-        const available=Math.max(Date.now(),ready+(index===lateAt?delay:0)*60000,cursor+minimum*60000);
+        const minimum=stayOverride[key]||0;
+        const available=Math.max(Date.now(),ready+(index===lateAt?extra:0)*60000,cursor+minimum*60000);
         const origin=from,dest=v.to;
         if(Math.hypot(origin.lat-dest.lat,origin.lng-dest.lng)<0.0001){
           flag(name+" · 请先核对地点、班次或订单");
@@ -118,35 +138,42 @@ function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
         }));
         if(c.signal.aborted)return;
         const options=quotes.flatMap(o=>o.status==="fulfilled"&&Math.abs(Date.now()-o.value.observed)<=300000&&o.value.travel>0&&o.value.travel<=720?[o.value]:[]);
-        const best=chooseRoute(options,available,start,prefer);
+        const best=chooseRoute(options,available,start,transitFirst);
         if(!best){flag(name+" · 路线未核实");summary.push(name+" · 路线未核实，之后从原计划重新估算");cursor=0;continue}
         const leave=start-(best.travel+best.early+best.buffer)*60000;
         cursor=Math.max(available,leave)+best.travel*60000;
         const late=Math.ceil((cursor-start)/60000);
         const transit=options.find(o=>o.mode==="transit");
         const why=options.length===1?"仅此方式查到新路线":best.mode==="driving"&&transit&&available+(transit.travel+transit.early+transit.buffer)*60000>start?
-          "公交地铁留不够时间":best.mode==="transit"&&prefer&&leave>=available?"公交地铁能留够时间":"按到达余量和耗时选择";
+          "公交地铁留不够时间":best.mode==="transit"&&transitFirst&&leave>=available?"公交地铁能留够时间":"按到达余量和耗时选择";
         const issue=occupied.has(start)||occupied.has(Date.parse(v.start))||snapshot.legs.some((l:{goal?:VisitGoal})=>l.goal?.opening===Date.parse(v.start))?"已有提醒，未替换":late>0?"晚到 "+late+" 分钟，先协调时间":
           available>leave?"预留不足，需提前 "+Math.ceil((available-leave)/60000)+" 分钟走":leave<=Date.now()?"已到出发时间":
           draft.length+snapshot.legs.length>=16?"已达 16 条上限，本段未加入":"";
         if(issue)flag(name+" · "+issue);
-        if(!issue&&!delay&&Object.keys(plan).length+snapshot.legs.length<16){
+        if(!issue&&!extra&&Object.keys(plan).length+snapshot.legs.length<16){
           plan[key]=best.mode;occupied.add(start);
-          draft.push({...best,goal:goals[key],minimum,name:v.title,start,ready,match:match(v),previous:match(prev),
+          draft.push({...best,goal:goalsOverride[key],minimum,name:v.title,start,ready,match:match(v),previous:match(prev),
             from:{lat:origin.lat,lng:origin.lng},to:{lat:dest.lat,lng:dest.lng}});
         }
-        summary.push(name+(goals[key]?"（目标 "+stamp(start)+"）":"")+" · "+stamp(Math.max(available,leave))+" 走，"+names[best.mode]+"约 "+best.travel+" 分钟，"+stamp(cursor)+" 到。"+why+(issue?"。"+issue:""));
+        summary.push(name+(goalsOverride[key]?"（目标 "+stamp(start)+"）":"")+" · "+stamp(Math.max(available,leave))+" 走，"+names[best.mode]+"约 "+best.travel+" 分钟，"+stamp(cursor)+" 到。"+why+(issue?"。"+issue:""));
 
       }
       if(c.signal.aborted)return;
-      if(!delay){
+      const missing=pairs.find(({key})=>(goalsOverride[key]||stayOverride[key])&&!plan[key]);
+      if(!extra&&missing){
+        pick({});display(summary);
+        highlight(firstIssue||missing.v.title+" · 转场未核实");
+        note("有到场或停留要求未纳入方案，请先调整。未保存任何路段。");
+        return;
+      }
+      if(!extra){
         pick(plan);
         if(draft.length)show({revision:snapshot.revision,legs:draft});
       }
       const next=draft[0];
       highlight(firstIssue||(next?stamp(next.start-(next.travel+next.early+next.buffer)*60000)+" 出发 · "+names[next.mode]+"去"+next.name:""));
       display(summary);
-      note(delay?"仅作推演，没有改动选择。把延长时间调回 0 可重新拟定方案。":draft.length?"":"没有可新增的转场提醒。");
+      note(extra?"仅作推演，没有改动选择。把延长时间调回 0 可重新拟定方案。":draft.length?"":"没有可新增的转场提醒。");
     }catch(e){if(!c.signal.aborted)note(e instanceof Error?e.message:"暂时无法规划")}
     finally{if(!c.signal.aborted)setSaving(false)}
   }
@@ -188,7 +215,16 @@ function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
   }
   return <div className="v7-rule"><b>今天怎么走</b>
     <small>先比较驾车和公交地铁，确认后才会跟踪。最多核对前 16 段转场。</small>
-    <button disabled={saving} onClick={propose}>{delay?"推演对后面几场的影响":"帮我安排今天的转场"}</button>
+    <label>今天有什么要求？<input style={{minWidth:0,width:"60%",font:"inherit"}} maxLength={160} disabled={saving} autoComplete="off" placeholder="优先地铁，第二场至少待20分钟" value={request}
+      onChange={e=>{write(e.target.value);reset()}}/></label>
+    {pending&&<small>{rows.slice(0,17).map((v,i)=>(i+1)+" · "+clock(v.start)+" "+v.title).join(" / ")}</small>}
+    {intent&&"error" in intent&&<small role="status">{intent.error} 整句尚未应用。</small>}
+    {valid&&<>
+      <small>{(valid.prefer??prefer)?"留够时间时优先公交地铁":"优先用时较短的可行路线"}。本次重新拟定，替换未保存的到场和停留设置，退出延长模拟。</small>
+      {valid.constraints.map(({index,goal,minimum})=><small key={index}>{rows[index].title} · 最晚 {stamp(goal.target)} 到{minimum?"，至少待 "+minimum+" 分钟":""}</small>)}
+      <button type="button" disabled={saving} onClick={applyRequest}>按这些要求安排转场</button>
+    </>}
+    {!pending&&<button disabled={saving} onClick={()=>propose()}>{delay?"推演对后面几场的影响":"帮我安排今天的转场"}</button>}
     {saving&&<small role="status">{status}</small>}
     {focus&&<p role="status"><b>{focus}</b></p>}
     {!!lines.length&&<details><summary>查看 {lines.length} 段路线和未加入原因</summary>
@@ -212,14 +248,14 @@ function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
       {clock(prev.start)} 这场至少留
       <select disabled={saving} value={protect[key]||0} onChange={e=>{setProtect({...protect,[key]:+e.target.value});reset()}}>
         <option value={0}>按时结束</option>
-        {[10,15,20,30,45,60,90].filter(n=>n*60000<=Date.parse(prev.end)-Date.parse(prev.start)).map(n=><option key={n} value={n}>{n} 分钟</option>)}
+        {Array.from(new Set([10,15,20,30,45,60,90,protect[key]])).sort((a,b)=>a-b).filter(n=>n>0&&n*60000<=Date.parse(prev.end)-Date.parse(prev.start)).map(n=><option key={n} value={n}>{n} 分钟</option>)}
       </select></label>}
     </div>)}
     </details>
     {preview&&<small>以下 {preview.legs.length} 段待确认，仅跟踪列出的转场。首程单独设置，未关联同步日程的路段需手动更新。</small>}
     {preview?.legs.map((l,i)=><p key={i}>{stamp(l.start-(l.travel+l.early+l.buffer)*60000)} 走 → {l.name} · {stamp(l.start)} {l.goal?"目标到场":"开场"} · {names[l.mode]}约 {l.travel} 分，早到 {l.early} 分，缓冲 {l.buffer} 分，准备 {l.preparation} 分。{l.minimum?"前一场至少留 "+l.minimum+" 分钟。":""}
       {l.ready>l.start-(l.travel+l.early+l.buffer)*60000?"上一场可能来不及结束，请先调整。":""}</p>)}
-    {!delay&&chosen.length>0&&<button disabled={saving} onClick={()=>run(!!preview)}>{saving?"正在核对…":preview?"确认加密保存并跟踪 "+chosen.length+" 段":"预览选中路段"}</button>}
+    {!pending&&!delay&&chosen.length>0&&<button disabled={saving} onClick={()=>run(!!preview)}>{saving?"正在核对…":preview?"确认加密保存并跟踪 "+chosen.length+" 段":"预览选中路段"}</button>}
     {status&&!saving&&<p role="status">{status}</p>}
   </div>
 }
