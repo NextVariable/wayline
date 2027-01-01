@@ -1,11 +1,12 @@
+import {GoalPicker,type VisitGoal} from "./Connections";
 import {useEffect,useState,useRef} from "react";
 import {calendarAlarm,leaveBy} from "../lib/mobilityV7";
 import "./watch.css";
 import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
-export type Input={from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
+export type Input={eventEnd?:number;from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
-type Leg=Pref&{minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
+type Leg=Pref&{goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
   report?:{personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
 type Snapshot={routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
@@ -59,7 +60,10 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   },[lookup]);
   const sameRoute=match?.key===lookup&&match.days>=3?match:undefined;
   const insight=sameRoute??snapshot?.insights?.[sampleKey];
-  const plan=input?leaveBy({...input,...params,travel:input.travel+params.access,now,delay}):null;
+  const [draft,setDraft]=useState<{source?:string;goal?:VisitGoal}>({});
+  const goal=!repeat&&input?.match&&draft.source===input.match&&draft.goal?.end===input.eventEnd&&draft.goal?.opening===input.start?draft.goal:undefined;
+  const target=goal?.target??input?.start;
+  const plan=input&&target?leaveBy({...input,...params,start:target,travel:input.travel+params.access,now,delay}):null;
   const save=async(action:string,extra:Record<string,unknown>={})=>{
     if(!snapshot||busy)return;
     wait(true);warn("");
@@ -93,7 +97,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
     {legs.map(w=>{
       const id={id:w.id},r=w.report,done=w.done===today,moving=w.departed===today,skip=w.skip===today;
       return <div key={w.id} className="v7-rule">
-        <b>{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} 到场 · {labels[w.mode]}</b>
+        <b>{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} {w.goal?.kind==="moment"?"关键环节":w.goal?"到场 · 至少参加 "+Math.floor((w.goal.end-w.start)/60000)+" 分钟":"到场"} · {labels[w.mode]}</b>
         <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}{w.minimum?" · 前一场至少留 "+w.minimum+" 分钟":""}</small>
         {done&&w.elapsed!==undefined&&<div>
           <p>从标记出发到到达约 {w.elapsed} 分钟，计划 {w.travel} 分钟。按原方式走完、途中没有额外停留吗？</p>
@@ -112,15 +116,17 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
     })}
     {plan&&input?<div className="v7-rule">
       <b>本程提醒 · {labels[input.mode]}</b>
-      <label>工作日重复 30 天<input type="checkbox" checked={repeat} onChange={e=>weekdays(e.target.checked)}/></label>
+      <label>工作日重复 30 天<input type="checkbox" checked={repeat} onChange={e=>{setDraft({});weekdays(e.target.checked)}}/></label>
+      {!repeat&&input.match&&!!input.eventEnd&&<GoalPicker opening={input.start} end={input.eventEnd} goal={goal} disabled={busy} change={g=>setDraft({source:input.match,goal:g})}/>}
       <small>{pref&&!pref.paused?"已套用个人规则，可临时调整":"使用本次设置"} · 仅用于提醒，地图保留原试算</small>
       {field("准备","preparation")}{field("提前到达","early")}{field("额外缓冲","buffer")}
       {input.mode==="driving"&&field("接驳","access")}
       <p>准备 {time(plan.prepare)}　出发 {time(plan.leave)}　到达 {time(plan.arrival)}</p>
+      {goal&&<p>{plan.late?"预计比目标晚 "+plan.late+" 分钟，先换路线或调整目标。":"按原路线最迟 "+time(plan.edge)+" 走可留够早到时间（不含缓冲）。"}按时段估算可参与 {Math.max(0,Math.floor((goal.end-Math.max(plan.arrival,goal.opening))/60000))} 分钟。</p>}
       {select("假设晚走",delay,later)}
       <p>晚走 {delay} 分钟预计 {time(plan.scenario)} 到，{plan.scenarioSlack<0?"比早到目标晚 "+(-plan.scenarioSlack):"还余 "+plan.scenarioSlack} 分钟。</p>
       <small>加密保存固定起终点、时间和方式。高德首选路线定时复查，非实时定位。{input.match?"核对首日同步安排。":"独立计划，变更后请手动停止。"}工作日不自动排除节假日。提醒可能延迟，赶车请另设闹铃。</small>
-      <button disabled={!snapshot||busy||plan.leave<=now||legs.some(w=>w.start===input.start)} onClick={()=>save("start",{...params,start:input.start,mode:input.mode,match:input.match,from:point(input.from),to:point(input.to),travel:input.travel+params.access,repeat})}>确认跟踪这条路线</button>
+      <button disabled={!snapshot||busy||plan.leave<=now||!!(goal&&plan.late)||legs.some(w=>w.start===target||(w.goal?.opening??w.start)===input.start)} onClick={()=>save("start",{...params,start:target,goal,mode:input.mode,match:input.match,from:point(input.from),to:point(input.to),travel:input.travel+params.access,repeat})}>确认跟踪这条路线</button>
       {button((pref?"更新":"记住")+(repeat?"工作日":"单程")+labels[input.mode]+"偏好","remember",{...params,mode:input.mode,repeat})}
       {alarm&&<a download="Wayline.ics" href={"data:text/calendar;charset=utf-8,"+encodeURIComponent(alarm)}>导出一次性闹铃</a>}
     </div>:<p>选择未来行程，查询可用的首选路线后添加跟踪。</p>}
