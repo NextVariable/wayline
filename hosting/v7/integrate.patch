@@ -57,16 +57,17 @@ index a8f1ae8..9ff127d 100644
 + return <details className="journey-check trip-orders">
     <summary>{trip.cities.join(" · ")}　{missing.join("、")}待核实</summary>
 diff --git a/upstream/src/r3/PersonalLive.tsx b/upstream/src/r3/PersonalLive.tsx
-index 8b033fc..bfd3c06 100644
+index 8b033fc..d6d6453 100644
 --- a/upstream/src/r3/PersonalLive.tsx
 +++ b/upstream/src/r3/PersonalLive.tsx
-@@ -1,3 +1,5 @@
+@@ -1,3 +1,6 @@
 +import {Connections} from "../agent/Connections";
++import {tripRequest} from "../lib/mobilityV7";
 +import {Watch} from "../agent/Watch";
  import {StyleCheck} from "./StyleCheck";
  import {arrivalTime} from "./arrivalTime";
  import {MapConnection} from "./MapConnection";
-@@ -50,6 +52,7 @@ import "./live.css";
+@@ -50,6 +53,7 @@ import "./live.css";
  import {Atlas, Welcome, type Page} from "./Atlas";
  import type { BusinessTrip } from "../lib/businessTrips";
  import "./atlas.css";
@@ -74,16 +75,18 @@ index 8b033fc..bfd3c06 100644
  
  export type Props = {
    home:string;
-@@ -139,7 +142,7 @@ export default function PersonalLive(props: Props) {
+@@ -139,8 +143,9 @@ export default function PersonalLive(props: Props) {
    const seen="wayline.intro."+p.owner;
    const [welcome,intro]=useState(()=>sessionStorage.getItem(seen)!=="yes");
    const done=()=>{sessionStorage.setItem(seen,"yes");intro(false)};
 -  const [delay,simulate]=useState(false);
 +  const [delay,simulate]=useState<number|null>(null);
    const [expanded,expand]=useState(false);
++  const [instruction,planDay]=useState<{day:string;text:string;sequence:number}>();
    const agenda=useRef<HTMLDivElement>(null);
    const [panel, show] = useState<"day" | "settings" | "ask">("day");
-@@ -248,7 +251,7 @@ export default function PersonalLive(props: Props) {
+   const [height, resize] = useState(0);
+@@ -248,7 +253,7 @@ export default function PersonalLive(props: Props) {
      return () => clearTimeout(t);
    }, [state]);
    useEffect(()=>{
@@ -92,7 +95,7 @@ index 8b033fc..bfd3c06 100644
      const last=stored.current.get(routeKey);
      change(last?.response&&Date.now()-last.response.observed<1800000?last:undefined);
    },[routeKey]);
-@@ -344,7 +347,7 @@ export default function PersonalLive(props: Props) {
+@@ -344,7 +349,7 @@ export default function PersonalLive(props: Props) {
          const result={ ...value, response };
          if(stored.current.size>60)stored.current.clear();
          stored.current.set(routeKey,result);stored.current.set(timeKey,result);
@@ -101,10 +104,28 @@ index 8b033fc..bfd3c06 100644
        }
      } catch {
        if (!controller.signal.aborted) {
-@@ -356,6 +359,24 @@ export default function PersonalLive(props: Props) {
+@@ -356,6 +361,42 @@ export default function PersonalLive(props: Props) {
    async function ask() {
      const q = draft.trim();
      if (!q || !ready || sending) return;
++    const request=isSite?tripRequest(q):undefined;
++    if(request){
++      const target=request.day===undefined?day:new Date(Date.parse(p.today)+request.day*86400000).toISOString().slice(0,10);
++      const reason=stale||archive.failed||archive.expired||p.calendarError?"日程需要更新，请先核对行程来源。":kept?"请先退出单场预览，恢复整天安排。":
++        !source.some(v=>dayOf(v.start)===target&&!v.allDay&&!v.stay&&Date.parse(v.end)>p.now)?"这天没有可规划的未结束行程。":request.text.length>160?"行程要求请控制在 160 字以内。":"";
++      if(reason){
++        say(old=>[...old,{q,day,a:reason,source:"本机核对 · 未改行程"}]);write("");show("ask");resize(1);return;
++      }
++      planDay(old=>({day:target,text:request.text,sequence:(old?.sequence||0)+1}));
++      if(target!==day){pick("");p.onDay(target)}
++      write("");show("day");resize(1);
++      requestAnimationFrame(()=>requestAnimationFrame(()=>{
++        const node=scroll.current?.querySelector<HTMLDetailsElement>('[data-journey="'+target+'"]');
++        if(!node)return;
++        node.open=true;node.querySelector("summary")?.focus({preventScroll:true});node.scrollIntoView({block:"start"});
++      }));
++      return;
++    }
 +    const trade=q.match(/^(?:现在|我|今天|这场活动|这场)?(?:去|过去|赶过去)?(?:还)?(?:值不值得去|值得去吗|值得吗|要不要去|能待多久|能参加多久|能待多长时间|能待够(\d{1,3})分钟吗)[？?]?$/);
 +    if(trade){
 +      const a=!selected||selected.allDay||selected.terminal||selected.stay||selected.exit||!shape||!safeEstimate||Date.parse(selected.end)<=Date.parse(selected.start)
@@ -126,7 +147,7 @@ index 8b033fc..bfd3c06 100644
      const arrival=arrivalTime(q,selected&&!selected.allDay?clock(selected.start):undefined);
      if(arrival){
        say(old=>[...old,{q,day,a:arrival,source:"Wayline · 本机时间计算"}]);
-@@ -442,7 +463,7 @@ export default function PersonalLive(props: Props) {
+@@ -442,7 +483,7 @@ export default function PersonalLive(props: Props) {
    }
    const dateNav = (
      <div className="r-kicker">
@@ -135,7 +156,7 @@ index 8b033fc..bfd3c06 100644
        <label className="atlas-date">
          {displayDay(day,p.today).split(" · ").pop()} <ChevronDown/>
          <select aria-label="选择行程日期" value={day} onChange={e=>{pick("");p.onDay(e.target.value)}}>
-@@ -564,8 +585,14 @@ export default function PersonalLive(props: Props) {
+@@ -564,8 +605,14 @@ export default function PersonalLive(props: Props) {
    const available =
      useGPS || !previous ? p.now : Math.max(p.now, Date.parse(previous.end));
    const minutes=shape?Math.ceil(shape.duration/60):0;
@@ -152,7 +173,7 @@ index 8b033fc..bfd3c06 100644
    const routeControls = selected?.to && !selected.review && (
      <>
        <div className="live-start">
-@@ -611,7 +638,7 @@ export default function PersonalLive(props: Props) {
+@@ -611,7 +658,7 @@ export default function PersonalLive(props: Props) {
                <button
                  key={i}
                  aria-pressed={state.index === i}
@@ -161,23 +182,56 @@ index 8b033fc..bfd3c06 100644
                >
                  <b>{Math.ceil(r.duration / 60)} 分</b>{" "}
                  {(r.distance / 1000).toFixed(1)} km
-@@ -663,6 +690,15 @@ export default function PersonalLive(props: Props) {
+@@ -663,6 +710,30 @@ export default function PersonalLive(props: Props) {
    const following=rows[rows.indexOf(selected)+1];
    const stamp=(at:number)=>offsetLabel(at,day);
    const menu=<button className="r-avatar" aria-label="个人空间" onClick={()=>go("space")}>{p.initial||<Settings2/>}</button>;
 +  const titleParts=selected?.title.match(/^(.+?)(（[^（）]{1,12}）)$/u);
++  const visitHeading=selected?<div className="wl-visit" key={routeKey}>
++                    <h1 className="visit-name">{titleParts?<>{titleParts[1]}<span>{titleParts[2]}</span></>:selected.title}</h1>
++                    <p>{selected.allDay?"全天 · ":shape&&latest!==undefined||selected.end===selected.start?clock(selected.start)+" · ":""}{selected.where}</p>
++                    {shape&&latest!==undefined&&!selected.allDay?<div key={start} className="r-clock">
++                      <div><b className="blue">{stamp(start)}</b><small>{delay!==null&&safeEstimate?"试算出发":latest<available?"最早可出发":"最晚出发"}</small></div>
++                      <ArrowRight/>
++                      <div><b>{stamp(eta)}</b><small>预计到达</small></div>
++                    </div>:!selected.allDay&&selected.end!==selected.start&&<div className="r-clock">
++                       <div><b className="blue">{clock(selected.start)}</b><small>开始时间</small></div>
++                       <ArrowRight/><div><b>{stamp(Date.parse(selected.end))}</b><small>结束时间</small></div></div>}
++  </div>:null;
++  const intentForDay=instruction?.day===day?instruction:undefined;
 +  const travelChecks=<>
-+    {isSite&&<Watch owner={p.owner} key={routeKey} now={p.now} count={rows.filter(x=>!x.allDay&&Date.parse(x.start)>p.now).length}
++    {isSite&&<Watch owner={p.owner} key={p.owner} routeKey={routeKey} day={day} heading={visitHeading}
++                  canPlan={!stale&&!archive.failed&&!archive.expired&&!kept&&rows.some(v=>!v.allDay&&!v.stay&&Date.parse(v.end)>p.now)}
++                  expandSheet={()=>resize(1)} now={p.now} count={rows.filter(x=>!x.allDay&&Date.parse(x.start)>p.now).length}
 +                  input={origin&&selected?.to&&shape&&state?.response&&!selected.allDay&&!selected.review&&!clashes.length&&!kept&&!stale&&!archive.expired&&!p.calendarError&&p.now-state.response.observed<300000&&state.index===0?
 +        {from:origin,to:selected.to,available,eventEnd:selected.terminal||selected.stay||selected.exit?undefined:Date.parse(selected.end),start:Date.parse(selected.start),travel:minutes,mode:state.mode,early:reserve,
 +                    match:selected.id.startsWith("event:owner-import:feed:")?JSON.stringify([selected.title,selected.start,selected.where]):undefined}:undefined}/>}
-+    {!stale&&!archive.failed&&!archive.expired&&!kept&&<Connections key={JSON.stringify([reserve,rows.map(v=>[v.id,v.start,v.end,v.to,v.arrival,v.review])])} visits={rows} outlook={source} account={p.owner} early={reserve} day={day} now={p.now}/>}
++    {!isSite&&visitHeading}
++    {!stale&&!archive.failed&&!archive.expired&&!kept&&<Connections requestText={intentForDay?.text} key={JSON.stringify([intentForDay?.sequence,reserve,rows.map(v=>[v.id,v.start,v.end,v.to,v.arrival,v.review])])} visits={rows} outlook={source} account={p.owner} early={reserve} day={day} now={p.now}/>}
 +    {archive.date&&<button className="import-note" onClick={info}>{archive.updated?"日历与订单 · "+archive.date.slice(5).replace("-","/")+" "+clock(new Date(archive.updated).toISOString())+" 更新":"Google 日历 · "+archive.date.slice(5).replace("-","/")+" 一次导入"} <Info/></button>}
 +  </>;
    const evidence=<div className="r-ref">
      <button className="r-label" onClick={info}>依据与时间 <Info/></button>
      <div className="r-meta"><CalendarDays/>{selected?.source||"Google 日历"} · {selected?.id.startsWith("event:owner-import:")?archive.date:selected?.source==="Wayline"?"手动添加":selected?.source==="Gmail 订单"?synced(p.mail?.lastSync):p.calendar?.connected?synced(p.calendar.lastSync):"未连接"}</div>
-@@ -769,9 +805,7 @@ export default function PersonalLive(props: Props) {
+@@ -727,7 +798,7 @@ export default function PersonalLive(props: Props) {
+           <i />
+         </button>
+         <div className="r-body" ref={scroll}>
+-          <div className="r-in" key={panel + day+(selected?.id||"")}>
++          <div className="r-in" key={panel}>
+             {!ready ? (
+               access
+             ) : panel !== "day" ? (
+@@ -747,7 +818,7 @@ export default function PersonalLive(props: Props) {
+                   <>
+                     <h1>问 Wayline</h1>
+                     <p>{enabled?"DeepSeek · "+aiText:"本机核对 · DeepSeek "+aiText}</p>
+-                    {!talk.some(t=>t.day===day)&&<div className="journey-check">{["当天有哪些安排？","哪些安排时间重叠？","几点走能赶上？"].map(q=><button className="decision-row" key={q} onClick={()=>write(q)}>{q}<ChevronRight/></button>)}</div>}
++                    {!talk.some(t=>t.day===day)&&<div className="journey-check">{[...(isSite?["安排今天，优先地铁"]:[]),"当天有哪些安排？","哪些安排时间重叠？","几点走能赶上？"].map(q=><button className="decision-row" key={q} onClick={()=>write(q)}>{q}<ChevronRight/></button>)}</div>}
+                     <p>
+                       行程核对优先由 Wayline 计算。调用 DeepSeek
+                       时发送问题和当前安排摘要，不附带邮件正文。
+@@ -769,9 +840,7 @@ export default function PersonalLive(props: Props) {
                  {dateNav}
                  {archive.failed&&<button className="r-link amber" onClick={archive.refresh}>读取个人安排失败 · 重试</button>}
                  {archive.expired?<button className="r-link amber" onClick={info}>私人行程已过期 · {lastUpdate} 更新</button>:stale?<button className="r-link amber" onClick={info}>超过两小时未更新 · 请核对原日历</button>:null}
@@ -187,27 +241,22 @@ index 8b033fc..bfd3c06 100644
                  {((p.calendarError && p.calendar?.configured !== false) ||
                    p.calendar?.needsReconnect ||
                    p.mail?.uncertain ||
-@@ -785,27 +819,41 @@ export default function PersonalLive(props: Props) {
+@@ -785,27 +854,29 @@ export default function PersonalLive(props: Props) {
                      同步异常，当前安排可能已过期
                    </button>
                  )}
-+                {!selected&&<>
 +                {travelChecks}
-+                </>}
                  {selected ? (
                    <>
 -                    <h1>{selected.title}</h1>
 -                    <p>{selected.allDay?"全天":clock(selected.start)} · {selected.where}</p>
-+                    <h1 className="visit-name">{titleParts?<>{titleParts[1]}<span>{titleParts[2]}</span></>:selected.title}</h1>
-+                    <p>{selected.allDay?"全天 · ":shape&&latest!==undefined||selected.end===selected.start?clock(selected.start)+" · ":""}{selected.where}</p>
-                     {shape&&latest!==undefined&&!selected.allDay?<div key={start} className="r-clock">
+-                    {shape&&latest!==undefined&&!selected.allDay?<div key={start} className="r-clock">
 -                      <div><b className="blue">{stamp(start)}</b><small>{delay?"模拟出发":latest<available?"最早可出发":"最晚出发"}</small></div>
-+                      <div><b className="blue">{stamp(start)}</b><small>{delay!==null&&safeEstimate?"试算出发":latest<available?"最早可出发":"最晚出发"}</small></div>
-                       <ArrowRight/>
-                       <div><b>{stamp(eta)}</b><small>预计到达</small></div>
-                     </div>:!selected.allDay&&selected.end!==selected.start&&<div className="r-clock">
-                        <div><b className="blue">{clock(selected.start)}</b><small>开始时间</small></div>
-                        <ArrowRight/><div><b>{stamp(Date.parse(selected.end))}</b><small>结束时间</small></div></div>}
+-                      <ArrowRight/>
+-                      <div><b>{stamp(eta)}</b><small>预计到达</small></div>
+-                    </div>:!selected.allDay&&selected.end!==selected.start&&<div className="r-clock">
+-                       <div><b className="blue">{clock(selected.start)}</b><small>开始时间</small></div>
+-                       <ArrowRight/><div><b>{stamp(Date.parse(selected.end))}</b><small>结束时间</small></div></div>}
                      {shape&&latest!==undefined&&!selected.allDay&&<>
 -                      <div className={"r-tip "+(margin<reserve?"amber":"green")}><Sparkles/><span><b>{margin<0?"预计迟到 "+-margin+" 分钟":margin<reserve?"比预留时间少 "+(reserve-margin)+" 分钟":"可提前 "+margin+" 分钟到达"}</b><small>{modes[state!.mode]}约 {minutes} 分钟 · 已预留 {reserve} 分钟{delay?" · 假设用时不变":""}</small></span></div>
 +                      <div className={"r-tip "+(margin<reserve?"amber":"green")}><Sparkles/><span><b>{margin<0?"预计迟到 "+-margin+" 分钟":margin<reserve?"比预留时间少 "+(reserve-margin)+" 分钟":"可提前 "+margin+" 分钟到达"}</b><small>{modes[state!.mode]}约 {minutes} 分钟 · 希望提前 {reserve} 分钟到{delay!==null&&safeEstimate?" · 假设用时不变":""}</small></span></div>
@@ -229,22 +278,24 @@ index 8b033fc..bfd3c06 100644
 -                    {selected.to&&<button className="r-link" onClick={()=>see(!detail)}>{detail?"收起地点":"查看地点与来源"} <ChevronDown/></button>}
 +                    {selected.to&&<button className="r-link place-info" aria-expanded={detail} onClick={()=>see(!detail)}>{detail?"收起地点":"查看地点与来源"} <ChevronDown/></button>}
                      {detail&&selected.to&&<p>{selected.to.name} · {selected.source} <a href={amap(selected.to)} target="_blank" rel="noreferrer">高德核对</a></p>}
-+                    {travelChecks}
 +                    <Readiness rows={all} p={p} day={day}/>
 +
                      {selected.note && <p>{selected.note}</p>}
                      {!selected.to && !selected.review && (
                        <Resolve v={selected} p={p}/>
-@@ -875,7 +923,7 @@ export default function PersonalLive(props: Props) {
+@@ -875,9 +946,9 @@ export default function PersonalLive(props: Props) {
                aria-label="询问行程"
                value={draft}
                maxLength={420}
 -              placeholder={enabled ? "问这段行程…" : "查安排、时间冲突或出发时间…"}
-+              placeholder={safeEstimate&&selected&&!selected.terminal&&!selected.stay&&!selected.exit&&selected.end!==selected.start?"比如，赶过去还能待多久？":"查安排、冲突或出发时间…"}
++              placeholder={safeEstimate&&selected&&!selected.terminal&&!selected.stay&&!selected.exit&&selected.end!==selected.start?"比如，赶过去还能待多久？":isSite?"规划行程，或问我几点出发…":"查安排、冲突或出发时间…"}
                onFocus={() => {
-                 show("ask");
+-                show("ask");
++                if(!isSite)show("ask");
                  resize(1);
-@@ -910,3 +958,14 @@ export default function PersonalLive(props: Props) {
+               }}
+               onChange={(e) => write(e.target.value)}
+@@ -910,3 +981,14 @@ export default function PersonalLive(props: Props) {
      </main>
    );
  }

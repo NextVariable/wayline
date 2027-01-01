@@ -133,7 +133,7 @@ export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:s
 
 interface TrackedTransfer {
   id:string; start:number; mode:string; important?:boolean; paused?:boolean; changed?:boolean;
-  repeat:boolean; done?:string; departed?:string; skip?:string; stayUntil?:number;
+  repeat:boolean; done?:string; departed?:string; skip?:string; notBefore?:number; stayUntil?:number;
   early:number; buffer:number; preparation:number; travel:number;
   report?:{at:number;start:number;travel?:number;ready?:number;leave?:number;msg:string;
     alternative?:{mode:string;travel:number}};
@@ -164,7 +164,7 @@ export function nextDecision(legs:TrackedTransfer[],now:number){
       candidates.push(item(1,start,"核对这段行程",current?.msg||"上次未能确认行程，请更新后再出发"));continue;
     }
     const travel=current?.travel??leg.travel;
-    const ready=Math.max(now,leg.stayUntil||0,r?.start===start?r.ready||0:0);
+    const ready=Math.max(now,leg.stayUntil||0,r?.start===start?r.ready??leg.notBefore??0:leg.notBefore||0);
     const leave=current?.leave??start-(travel+leg.early+leg.buffer)*minute;
     const edge=start-travel*minute;
     const basis=current?time(current.at)+" 复核":"按原计划估算，请核对路况";
@@ -183,4 +183,30 @@ export function nextDecision(legs:TrackedTransfer[],now:number){
       label(leg.mode)+"约 "+travel+" 分钟 · "+basis));
   }
   return candidates.sort((a,b)=>a.rank-b.rank||(a.rank<3?Number(b.important)-Number(a.important):0)||a.at-b.at)[0];
+}
+
+// A planning instruction belongs to the local trip editor. No model call or save.
+export function tripRequest(raw:string){
+  const q=raw.normalize("NFKC").trim().replace(/[。!]+$/,"");
+  const lead=q.match(/^(?:请)?(?:帮我|给我)?(?:安排|规划|排)(?:一下|好)?(?:我)?(今天|明天|这天|当天|这趟|整趟|全天)?(?:的)?(?:行程|出行|路线|转场|安排)?(?=$|[,:、\s])/);
+  const constraint=/^(?:第[一二三四五六七八九十0-9]+场.*(?:重要|准时|迟到|至少|前到|留够|待够)|(?:优先|尽量|有时间就|来得及就)(?:用|坐)?(?:公交|地铁|公共交通)|时间优先|最快优先|怎么快怎么走)/;
+  if(!lead&&(!constraint.test(q)||/[?？]|吗$/.test(q)))return;
+  const text=q.slice(lead?.[0].length??0).replace(/^[,:、\s]+/,"");
+  return {text,day:lead?.[1]==="今天"?0:lead?.[1]==="明天"?1:undefined};
+}
+
+type JourneyDeadline={id:string;targetId:string;at:number;until:number;leave:number;target:number;shortfall:number;count:number;action:string;detail:string};
+export function dayFocus(legs:TrackedTransfer[],now:number,deadline?:JourneyDeadline){
+  const first=nextDecision(legs,now);
+  const date=(at:number)=>new Date(at+28800000).toISOString().slice(0,10);
+  const today=date(now);
+  const moving=legs.find(w=>w.departed===today&&w.done!==today&&!w.paused&&w.skip!==today&&
+    !w.repeat&&w.start<=now&&now-w.start<90*minute);
+  if(moving&&(!first||first.rank>1))return {id:moving.id,rank:2,at:moving.start,target:"已过预计到场时间",action:"到达了吗？",detail:"标记到达后，按实际时间核对下一程。",important:!!moving.important};
+  if(deadline&&now>=deadline.at&&deadline.until>now&&deadline.leave>now&&
+    date(deadline.target)===today&&[deadline.id,deadline.targetId].every(id=>legs.some(w=>w.id===id&&!w.paused&&!w.changed&&w.done!==today&&w.departed!==today&&w.skip!==today))&&
+    (!first||first.id===deadline.targetId||first.rank>2&&first.at>=deadline.leave)){
+    return {id:deadline.id,rank:1,at:deadline.leave,target:deadline.count+" 段联动 · "+new Date(deadline.target+28800000).toISOString().slice(11,16)+" 到场",action:deadline.action,detail:deadline.detail,chain:true,important:true};
+  }
+  return first;
 }
