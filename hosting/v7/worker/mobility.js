@@ -41,6 +41,29 @@ function learn(d,w,now){
   const same=prev&&Object.keys(x).every(f=>prev[f]===x[f]);
   d.patterns[k]={...x,count:same?prev.count+Number(prev.date!==day(now)):1,date:day(now),at:now};
 }
+// Resolve only an unambiguous, time-only update. Keep the confirmed anchor intact.
+async function indexFeed(rows){
+  const index=new Map();
+  for(const [key,row] of await Promise.all(rows.map(async r=>[await hash(JSON.stringify([r.title,r.start,r.location])),r]))){
+    index.set(key,index.has(key)?null:row);
+  }
+  return index;
+}
+function resolveReady(w,date,index){
+  if(w.repeat&&day(w.start)!==date)return 0;
+  if(w.match&&!index.get(w.match))return null;
+  if(!w.previous)return w.ready||0;
+  const prior=index.get(w.previous);
+  const end=Date.parse(prior?.end);
+  return prior&&!prior.allDay&&Number.isFinite(end)&&end>=Date.parse(prior.start)?end:null;
+}
+async function estimate(service,w,mode,departure,now){
+  const route=await service.route({places:[w.from,w.to],mode,
+    ...(mode==='transit'?{departure:new Date(departure).toISOString()}:{})});
+  if(route.source!=='amap'||route.mode!==mode||!Number.isFinite(route.duration)||route.duration<=0||
+    !Number.isFinite(route.observedAt)||Math.abs(now-route.observedAt)>300000)throw Error('stale');
+  return {travel:Math.ceil(route.duration/60)+w.access,observed:route.observedAt};
+}
 export async function configure(req,env,id,json,fail){
   if(!owner(env))return fail(403,'未开启个人同步');
   const vault=await store(env,await hash(owner(env))),d=vault.data;
@@ -57,13 +80,14 @@ export async function configure(req,env,id,json,fail){
     const feedData=(await openVault(env,'sync/'+await hash(owner(env)))).data;
     const feed=feedData.current;
     const fresh=feed&&feed.updated!==feedData.dismissed&&feed.expires>now&&now-feed.updated<2*3600000;
-    const matches=new Map(fresh?await Promise.all(feed.rows.map(async r=>[await hash(JSON.stringify([r.title,r.start,r.location])),r])):[]);
+    const matches=await indexFeed(fresh?feed.rows:[]);
     for(const w of d.legs){
       const start=occurrence(w,now-90*minute,w.skip) || occurrence(w,now,w.skip);
       if(!start||day(start)!==date||w.paused||w.done===date||w.skip===date||w.changed||now>=start+90*minute)continue;
-      if((!w.repeat||day(w.start)===date)&&((w.match&&!matches.has(w.match))||(w.previous&&Date.parse(matches.get(w.previous)?.end)!==w.ready)))
+      const ready=resolveReady(w,date,matches);
+      if(ready===null)
         return fail(409,'日程变更或来源过期，请重新同步');
-      legs.push({id:w.id,start,mode:w.mode,from:w.from,to:w.to,ready:day(w.start)===date?w.ready:0,
+      legs.push({id:w.id,start,mode:w.mode,from:w.from,to:w.to,ready,
         moving:w.departed===date,travel:w.travel,...settings(w)});
     }
     return json({legs:legs.sort((a,b)=>a.start-b.start)});
@@ -139,8 +163,8 @@ export async function pulse(req,env,json,fail){
   state(d,now);
   const enabled=w=>!w.paused&&w.done!==date&&w.departed!==date&&w.skip!==date;
   const receipt=()=>({checked:d.checked??null,revision:d.revision||0,active:d.legs.some(w=>enabled(w)&&!!occurrence(w,now,w.skip)),
-    due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(w.travel+w.early+w.buffer+w.preparation+120)*minute}),
-    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control'],tracked:d.legs.length});
+    due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute}),
+    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery'],tracked:d.legs.length});
   if(b.action==='receipt')return json(receipt());
   if(b.action!=='check')return fail(400,'无效操作');
   if(now-d.checked<60000)return json({...receipt(),alerts:[]});
@@ -148,25 +172,35 @@ export async function pulse(req,env,json,fail){
   const feed=snapshot.current;
   const fresh=!!feed&&feed.updated!==snapshot.dismissed&&feed.expires>now&&now-feed.updated<2*3600000;
   const rows=fresh?feed.rows.filter(r=>!r.allDay&&day(Date.parse(r.start))===date&&Date.parse(r.end)>now).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)):[];
-  const matches=new Map(fresh?await Promise.all(feed.rows.map(async r=>[await hash(JSON.stringify([r.title,r.start,r.location])),r])):[]);
+  const matches=await indexFeed(fresh?feed.rows:[]);
   const alerts=[];
   d.checked=now;d.summary={date,fresh,count:rows.length,first:rows[0]?.start};
   const tasks=d.legs.map(w=>({w,start:occurrence(w,now,w.skip)})).sort((a,b)=>a.start-b.start);
-  let service,reviewed=0;
+  let service,reviewed=0,alternatives=0;
   for(const {w,start} of tasks){
     if(!start||!enabled(w)){delete w.report;continue}
-    if(day(start)!==date&&start-now>(w.travel+w.early+w.preparation+w.buffer+120)*minute)continue;
+    const near=start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute;
+    if(day(start)!==date&&!near){delete w.report;continue}
     const linked=(w.match||w.previous)&&(!w.repeat||day(w.start)===date);
     let msg='',report={start,at:now},reason='';
-    if(linked&&(!fresh||(w.match&&!matches.has(w.match))||(w.previous&&(!matches.has(w.previous)||Date.parse(matches.get(w.previous).end)!==w.ready)))){
+    const ready=resolveReady(w,date,matches);
+    if(linked&&(!fresh||ready===null)){
       if(!fresh){msg='来源过期，请先核对安排';reason='source'}
       else{
         msg='日程有变，已暂停，请核对后重新添加';reason='change';
         if(w.repeat)w.skip=date;else {w.paused=true;w.changed=true}
         d.revision=(d.revision||0)+1;
       }
-    }else if(start-now>(w.travel+w.early+w.buffer+w.preparation+120)*minute&&
-        !(hour>=7&&hour<9&&day(start)===date&&reviewed===0)){
+    }else if(ready>=start){
+      reason='overlap';
+      msg='上一场预计 '+clock(ready)+' 结束，已与下一程冲突，请调整安排';
+    }else if(!near&&ready>now&&ready+w.travel*minute>start){
+      const gap=Math.floor((start-ready)/minute);
+      const shortfall=w.travel-gap;
+      reason='planned-conflict';
+      report={...report,ready,shortfall};
+      msg='两场之间只有 '+gap+' 分钟，按确认时的 '+w.travel+' 分钟路程，还差 '+shortfall+' 分钟，请提前协调';
+    }else if(!near&&!(hour>=7&&hour<9&&day(start)===date&&reviewed===0)){
       delete w.report;continue;
     }else try{
       if(!service){
@@ -175,11 +209,10 @@ export async function pulse(req,env,json,fail){
         service=createTravelServices({amapKey:map.route,minRequestIntervalMs:500});
       }
       reviewed++;
-      const route=await service.route({places:[w.from,w.to],mode:w.mode,...(w.mode==='transit'?{departure:new Date(now).toISOString()}:{})});
-      if(route.source!=='amap'||route.mode!==w.mode||!Number.isFinite(route.duration)||route.duration<=0||!Number.isFinite(route.observedAt)||Math.abs(now-route.observedAt)>300000)throw Error('stale');
-      const travel=Math.ceil(route.duration/60)+w.access;
-      const p=leaveBy({...w,start,now,available:Math.max(now,w.ready||0),travel,delay:0});
-      report={...report,travel,prepare:p.prepare,leave:p.leave,arrival:p.arrival,observed:route.observedAt};
+      const available=Math.max(now,ready);
+      const {travel,observed}=await estimate(service,w,w.mode,available,now);
+      const p=leaveBy({...w,start,now,available,travel,delay:0});
+      report={...report,travel,prepare:p.prepare,leave:p.leave,arrival:p.arrival,observed,ready};
       const baseline=start-(w.travel+w.early+w.buffer)*minute;
       msg=signal(p,baseline,now);
       // An hourly check must cover the next hour or a 09:35 preparation can be missed entirely.
@@ -190,22 +223,50 @@ export async function pulse(req,env,json,fail){
         else if(p.late)msg='按固定起点估算可能晚到 '+p.late+' 分钟，请核对';
         else if(baseline-p.leave>=5*minute)msg+='（提前 '+Math.round((baseline-p.leave)/minute)+' 分钟）';
       }
+      if(ready>now&&ready>p.leave){
+        reason=p.late?'late-transfer':p.slack<0?'tight-transfer':'buffer-transfer';
+        msg='上一场 '+clock(ready)+' 结束，按原方式预计 '+clock(p.arrival)+' 到达'+
+          (p.late?'，晚到 '+p.late+' 分钟':p.slack<0?'，早到目标差 '+(-p.slack)+' 分钟':'，预留时间缩短');
+        if(p.leave>now)msg+='。如能提前离场，建议 '+clock(p.leave)+' 出发';
+      }
+      // Bound optional calls. No alternate changes the confirmed route or preference.
+      if((p.late||p.slack<0)&&alternatives<2&&w.mode!=='walking'){
+        alternatives++;
+        const mode=w.mode==='driving'?'transit':'driving';
+        try{
+          const alt=await estimate(service,w,mode,available,now);
+          const arrival=available+alt.travel*minute;
+          if(arrival<=start&&arrival<=p.arrival-5*minute){
+            report.alternative={mode,arrival,...alt};
+            msg+='。可考虑 '+clock(available)+' 改用'+modeName[mode]+
+              '，按相同接驳时间估算 '+clock(arrival)+' 到达';
+          }
+        }catch{/* Retain the verified original route. */}
+      }
     }catch{msg='路线暂时无法更新，请核对交通';reason='map'}
     if(Date.now()>=start)continue;
     w.report={...report,msg};
-    if(w.sentDay!==date){w.sentDay=date;w.sent=[];delete w.lastAlertLeave}
+    if(w.sentDay!==date){delete w.lastTransferArrival;w.sentDay=date;w.sent=[];delete w.lastAlertLeave}
     const code=date+'|'+reason;
+    if(reason==='planned-conflict'&&report.shortfall>=w.lastShortfall+5){
+      w.sent=(w.sent||[]).filter(k=>k!==code);
+    }
+    if(reason==='late-transfer'&&report.arrival>=w.lastTransferArrival+5*minute){
+      w.sent=(w.sent||[]).filter(k=>k!==code);
+    }
     if(w.sent?.includes(code)&&report.leave&&report.leave>now&&w.lastAlertLeave-report.leave>=5*minute){
       w.sent=w.sent.filter(k=>k!==code);
     }
     if(msg&&!w.sent?.includes(code)){
+      if(reason==='planned-conflict')w.lastShortfall=report.shortfall;
+      if(reason==='late-transfer')w.lastTransferArrival=report.arrival;
       w.sent=[...(w.sent||[]),code];if(report.leave)w.lastAlertLeave=report.leave;
       alerts.push((day(start)===date?'':'次日 ')+clock(start)+' 到场 · '+modeName[w.mode]+' · '+msg+
-        (report.leave>Date.now()&&report.leave>=(w.ready||0)?'，建议 '+clock(report.leave)+' 出发':''));
+        (report.leave>Date.now()&&report.leave>=ready?'，建议 '+clock(report.leave)+' 出发':''));
     }
   }
   if(fresh&&d.brief!==false&&hour>=7&&hour<9&&rows.length&&d.morning!==date){
-    const first=tasks.find(({w,start})=>start&&day(start)===date&&enabled(w)&&w.report?.leave>now&&w.report.leave>=(w.ready||0));
+    const first=tasks.find(({w,start})=>start&&day(start)===date&&enabled(w)&&w.report?.leave>now&&w.report.leave>=(w.report.ready||0));
     d.morning=date;
     alerts.unshift('今日还有 '+rows.length+' 项安排，首项 '+rows[0].start.slice(11,16)+'。'+
       (first?'已跟踪的 '+clock(first.start)+' 这一程，'+modeName[first.w.mode]+'约 '+first.w.report.travel+' 分钟，建议 '+clock(first.w.report.leave)+' 出发。':'请核对出发地点与交通。'));
