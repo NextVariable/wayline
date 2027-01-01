@@ -20,3 +20,81 @@
 .wl-plan input:not([type=checkbox]):not([type=range]){min-width:0;max-width:60%;background:transparent;color:inherit;border:0;border-bottom:1px solid color-mix(in srgb,currentColor 28%,transparent);padding:7px 0}
 .v7-watch.wl-review{padding:4px 0 4px 12px;overflow-wrap:anywhere;border-bottom:0}
 .wl-review button{max-width:100%;text-align:start}
+
+/* The live sheet resets native controls. Keep these tap areas local to the trip. */
+.r3.r-live .v7-watch {overflow-wrap:anywhere;scroll-margin-block-start:8px;border-color:var(--line)}
+.r3.r-live .v7-watch :is(button,a) {
+  display:inline-flex;vertical-align:middle;align-items:center;justify-content:flex-start;
+  min-height:42px;padding:6px 0;margin:0 16px 0 0;max-width:100%;text-align:start;
+  font:inherit;font-weight:550;line-height:1.45;color:var(--blue);text-decoration:none;white-space:normal;
+}
+.r3.r-live .v7-watch :is(button,a,summary):focus-visible {outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+.r3.r-live .v7-watch :is(button,summary):disabled{cursor:default;opacity:.54}
+.r3.r-live .v7-watch :is(p,small) {font-size:13px;line-height:1.6;margin:4px 0;color:var(--muted);opacity:1}
+.r3.r-live .v7-watch p b {color:var(--ink)}
+.r3.r-live .v7-watch label{min-height:44px;gap:10px;line-height:1.5}
+.r3.r-live .v7-watch select,.r3.r-live .v7-watch input:not([type=checkbox]) {
+  border:1px solid var(--line);padding:7px 8px;border-radius:8px;max-width:58%;min-width:0;
+  font:inherit;color:var(--ink);background:var(--paper);min-height:40px;
+}
+.r3.r-live .v7-watch input[type=checkbox]{width:19px;height:19px;accent-color:var(--blue)}
+.r3.r-live .v7-watch input[data-trip-intent]{margin:6px 0 8px;font-size:16px!important}
+.r3.r-live .v7-watch .v7-rule {padding:10px 0;border-color:var(--line)}
+.r3.r-live .v7-watch .v7-rule:has(>details:only-child),.r3.r-live .v7-watch .wl-leg:not([open]){padding:0}
+.r3.r-live .v7-watch .wl-leg[open]{padding-top:0}
+.r3.r-live .v7-watch .wl-leg>summary b{font-size:14px;line-height:1.5}
+.r3.r-live .v7-watch .wl-leg>button:last-of-type{color:var(--amber)}
+.r3.r-live .r-in .wl-next {
+  border:0;border-bottom:1px solid var(--line);margin:6px 0 14px;padding:0 0 12px;
+  color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.r3.r-live .wl-next>small:first-child{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--blue);font-weight:600}
+.r3.r-live .wl-next>small:first-child::before{content:"";background:currentColor;width:8px;height:8px;border-radius:50%;flex:none}
+.r3.r-live .wl-next[data-risk=true]>small:first-child,.r3.r-live .wl-plan .wl-issue{color:var(--amber)}
+.r3.r-live .wl-next>strong{font-size:23px;letter-spacing:-.03em;line-height:1.35;text-wrap:pretty;margin:5px 0}
+.r3.r-live .wl-next>span{font-size:14px;color:var(--muted);opacity:1;line-height:1.6}
+.r3.r-live .wl-next>.wl-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin-top:10px}
+.r3.r-live .wl-next .wl-actions button{margin:0}
+.r3.r-live .v7-watch :is(.wl-actions button:first-child,.wl-confirm,.wl-plan-action) {
+  display:inline-flex;justify-content:center;background:var(--blue);color:var(--paper);padding:9px 16px;
+  min-height:42px;border-radius:10px;text-align:center;font-weight:600;
+}
+.r3.r-live .v7-watch .wl-plan :is(.wl-confirm,.wl-plan-action){width:100%;margin:9px 0}
+.r3.r-live .v7-watch .wl-plan:has(.wl-timeline) .wl-plan-action{color:var(--blue);background:var(--soft)}
+.r3.r-live .wl-next.wl-review summary{justify-content:flex-start;min-height:38px;color:var(--muted);font-size:13px}
+.r3.r-live .wl-next.wl-review>details{margin-top:4px}
+.r3.r-live .wl-undo{display:flex;align-items:center;gap:12px;color:var(--green);min-height:44px;padding:0}
+.r3.r-live .wl-visit .visit-name{margin:8px 0 3px;font-size:22px}
+.r3.r-live .wl-visit:has(.r-clock) .r-clock{margin:10px 0 12px}
+.r3.r-live .wl-visit .r-clock b{font-size:28px;line-height:1.25}
+.r3.r-live .wl-next~.wl-visit .r-clock {display:flex;align-items:center;gap:10px;margin:6px 0 14px}
+.r3.r-live .wl-next~.wl-visit .r-clock>div{display:flex;align-items:center;gap:6px}
+.r3.r-live .wl-next~.wl-visit .r-clock b{font-size:17px}
+.r3.r-live .wl-next~.wl-visit .r-clock small{font-size:12px}
+.r3.r-live .wl-next~.wl-visit .r-clock svg{width:16px}
+.r3.r-live .wl-next~.wl-visit .visit-name{font-size:18px}
+.wl-timeline {list-style:none;margin:12px 0;padding:0;position:relative}
+.v7-watch .wl-plan .wl-timeline .wl-step {display:grid;grid-template-columns:5.35em minmax(0,1fr);gap:14px;position:relative;padding:12px 0;border:0}
+.wl-timeline .wl-step::before{content:"";position:absolute;left:5.3em;top:0;bottom:0;width:1px;background:var(--line,#ccd5e3)}
+.wl-timeline .wl-step:first-child::before{top:22px}
+.wl-timeline .wl-step:last-child::before{bottom:calc(100% - 22px)}
+.wl-timeline .wl-step::after{content:"";position:absolute;left:calc(5.3em - 4px);top:18px;width:9px;height:9px;background:var(--blue,#1558ee);border-radius:50%}
+.wl-timeline .wl-step[data-risk=true]::after{background:var(--amber,#b9491d)}
+.wl-timeline time{font-weight:600;line-height:1.55;font-variant-numeric:tabular-nums;white-space:normal;padding-right:8px}
+.wl-timeline time small{font-weight:400}
+.wl-timeline .wl-step>div {min-width:0;overflow-wrap:anywhere}
+.r3.r-live .r-in .v7-watch .wl-timeline summary{min-height:40px;font-size:13px;color:var(--blue)}
+.r3.r-live .v7-watch .wl-timeline p.wl-issue{color:var(--amber)}
+@media(max-width:380px){
+ .r3.r-live .wl-next>strong{font-size:20px}
+ .r3.r-live .wl-next~.wl-visit .r-clock{gap:5px;flex-wrap:wrap}
+ .r3.r-live .wl-next~.wl-visit .r-clock b{font-size:16px}
+ .r3.r-live .wl-next .wl-actions button{font-size:13px}
+}
+.r3.r-live .wl-next~.wl-visit .r-clock svg,.r3.r-live .wl-next~.wl-visit .r-clock small{margin:0}
+.r3.r-live .wl-visit .r-clock b{letter-spacing:-.035em}
+.r3.r-live .wl-next~.wl-visit .r-clock b{letter-spacing:0}
+.r3.r-live .r-kicker>button,.r3.r-live .r-kicker .atlas-date{min-height:40px}
+.r3.r-live .r-in>.wl-next.wl-review details>summary{min-height:38px;justify-content:flex-start;color:var(--muted);font-size:13px}
+.r3.r-live .wl-next.wl-review>details:not([open]){margin:2px 0 -8px}
+.r3.r-live .v7-watch .wl-plan .wl-timeline>li.wl-step{display:grid}

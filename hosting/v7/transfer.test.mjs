@@ -650,3 +650,134 @@ test('consent cannot be smuggled through initial route or applied to walking',as
   assert.equal(f.d.legs[0].autoRescue,undefined);
   assert.equal(await f.save({action:'autoRescue',enabled:true}),400);
 });
+
+async function deadlineFixture(t,{three=false}={}){
+  let now=base,firstTravel=25;
+  t.mock.method(Date,'now',()=>now);
+  const rows=[['A',-10,20],['B',40,65],['C',80,105],['D',120,140]].slice(0,three?4:3)
+    .map(([title,a,b])=>({title,location:title,start:iso(a),end:iso(b),source:'calendar'}));
+  const keys=rows.map(r=>JSON.stringify([r.title,r.start,r.location]));
+  const current={updated:base,expires:base+180*min,rows},d={},calls=[];
+  const api=make((_,k)=>({data:k.startsWith('sync/')?{current}:d,save(){}}),
+    ()=>({route:async({mode,places})=>{
+      calls.push(mode);
+      if(mode!=='driving')throw Error('offline');
+      return {source:'amap',mode,duration:(places[0].lat===31?firstTravel:20)*60,observedAt:now};
+    }}),()=>({route:true}),timing.leaveBy,timing.signal);
+  const env={WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'};
+  const req=body=>new Request('https://example.invalid',body?{method:'POST',headers:{'content-length':'80'},body:JSON.stringify({owner:'a',revision:d.revision||0,...body})}:{});
+  const watch=body=>api.configure(req(body),env,'a',x=>x,assert.fail);
+  const point=i=>({lat:31+i*0.1,lng:121});
+  const legs=rows.slice(1).map((r,i)=>({mode:'driving',travel:20,access:0,buffer:0,preparation:0,early:0,
+    from:point(i),to:point(i+1),start:Date.parse(r.start),ready:Date.parse(rows[i].end),
+    previous:keys[i],match:keys[i+1],minimum:i?20:0,important:i===rows.length-2}));
+  await watch({action:'batch',legs});
+  return {d,current,calls,watch,time:n=>{now=base+n*min},congestion:n=>{firstTravel=n},
+    check:()=>api.pulse(req({action:'check'}),env,x=>x,assert.fail)};
+}
+for(const three of [false,true])test('protect a downstream arrival across '+(three?3:2)+' confirmed transfers in one alert',async t=>{
+  const f=await deadlineFixture(t,{three});
+  const starts=f.d.legs.map(w=>w.start);
+  const first=await f.check();
+  assert.equal(first.alerts.length,1);
+  assert.match(first.alerts[0],/提前 5 分钟，12:15 前离场.*至少留 20 分钟，13:00 前走/);
+  if(three)assert.match(first.alerts[0],/14:00.*13:40 前走/);
+  const hint=(await f.watch()).deadline;
+  assert.equal(hint.count,three?3:2);
+  assert.equal(hint.id,f.d.legs[0].id);assert.equal(hint.targetId,f.d.legs.at(-1).id);
+  assert.equal(hint.leave,base+15*min);assert.equal(hint.until,base+5*min);
+  assert.deepEqual(starts,f.d.legs.map(w=>w.start));
+  f.time(2);assert.deepEqual((await f.check()).alerts,[]);
+  f.time(4);f.congestion(30);
+  const slower=await f.check();assert.equal(slower.alerts.length,1);assert.match(slower.alerts[0],/12:10 前离场/);
+  f.time(9);assert.equal((await f.watch()).deadline,undefined);
+});
+test('an updated source or a paused route retires the prior suggestion immediately',async t=>{
+  const f=await deadlineFixture(t);await f.check();
+  assert.ok((await f.watch()).deadline);
+  f.time(2);f.current.updated+=min;assert.equal((await f.watch()).deadline,undefined);
+  await f.check();assert.ok((await f.watch()).deadline);
+  assert.equal((await f.watch({action:'pause',id:f.d.legs[0].id})).deadline,undefined);
+});
+for(const [reason,change] of Object.entries({
+  paused:f=>f.d.legs[0].paused=true,
+  moved:f=>f.d.legs[1].from.lat+=1,
+  unlinked:f=>f.d.legs[1].previous=null,
+  ambiguous:f=>f.current.rows.push(f.current.rows[1]),
+  stale:f=>f.current.updated=base-121*min,
+  cancelled:f=>f.current.rows.pop(),
+  'no confirmed stop length':f=>f.d.legs[1].minimum=0,
+  'not enough time before opening':f=>f.d.legs[1].minimum=25,
+  'preparation time missed':f=>f.d.legs[0].preparation=16,
+  'no route':f=>f.congestion(0),
+  'ordinary destination':f=>f.d.legs[1].important=false
+}))test('do not propose a multi-leg departure when '+reason,async t=>{
+  const f=await deadlineFixture(t);change(f);
+  await f.check();assert.equal((await f.watch()).deadline,undefined);
+});
+test('retain early arrival, preparation and buffer; do not suggest leaving before the first visit opens',async t=>{
+  const f=await deadlineFixture(t);Object.assign(f.d.legs[0],{buffer:2,preparation:8,early:3});
+  await f.check();
+  const {deadline}=await f.watch();
+  assert.equal(deadline.leave,base+10*min);
+  assert.equal(deadline.until,base+2*min);
+  assert.match(deadline.detail,/12:02 开始准备/);
+  f.time(2);assert.equal((await f.watch()).deadline,undefined);
+});
+test('never shorten the explicit duration goal even when the next leg has a smaller minimum',async t=>{
+  const f=await deadlineFixture(t);
+  const first=f.d.legs[0];
+  first.goal={kind:'duration',opening:first.start,target:first.start+min,end:base+65*min};
+  first.start=first.goal.target;
+  await f.check();assert.equal((await f.watch()).deadline,undefined);
+});
+
+test('only explicit itinerary requests are forwarded to the planner',()=>{
+  assert.deepEqual(timing.tripRequest('安排今天，优先地铁，第三场必须准时'),{day:0,text:'优先地铁,第三场必须准时'});
+  assert.deepEqual(timing.tripRequest('帮我规划明天的行程'),{day:1,text:''});
+  assert.equal(timing.tripRequest('今天有哪些安排？'),undefined);
+  assert.equal(timing.tripRequest('第三场必须准时吗？'),undefined);
+  assert.equal(timing.tripRequest('第二场至少待20分钟').text,'第二场至少待20分钟');
+});
+test('day view retires linked advice after the preparation deadline and after departure',async t=>{
+  const f=await deadlineFixture(t,{three:true});await f.check();
+  const {legs,deadline}=await f.watch();
+  assert.equal(timing.dayFocus(legs,base,deadline).chain,true);
+  assert.ok(!timing.dayFocus(legs,deadline.until,deadline)?.chain);
+  legs[0].departed='2027-01-01';
+  assert.ok(!timing.dayFocus(legs,base,deadline)?.chain);
+});
+test('past deadline still allows an in-progress visit to be marked arrived',()=>{
+  const w={start:base-1,id:'a',departed:'2027-01-01',mode:'driving'};
+  assert.equal(timing.dayFocus([w],base).action,'到达了吗？');
+  assert.equal(timing.dayFocus([w],base+91*min),undefined);
+});
+function earlyDraft(rows){
+  const key=r=>JSON.stringify([r.title,r.start,r.location]);
+  return {mode:'driving',travel:25,early:10,access:0,buffer:0,preparation:5,from:{lat:31,lng:121},to:{lat:31.1,lng:121},
+    start:Date.parse(rows[1].start),ready:base+45*min,scheduledEnd:Date.parse(rows[0].end),previous:key(rows[0]),match:key(rows[1])};
+}
+test('earlier release is private to the reminder and can be restored',async t=>{
+  const {watch,rows}=reviewFixture(t);
+  const leg=earlyDraft(rows),receipt=await watch({action:'batch',legs:[leg]});
+  assert.equal(receipt.legs[0].earlyExit,base+45*min);
+  assert.equal((await watch({action:'foreground'})).legs[0].ready,base+45*min);
+  assert.equal(rows[0].end,iso(60));
+  const undone=await watch({action:'restoreEnd',id:receipt.legs[0].id});
+  assert.equal(undone.legs[0].earlyExit,undefined);
+  assert.equal((await watch({action:'foreground'})).legs[0].ready,base+60*min);
+  assert.match(timing.dayFocus(undone.legs,base).action,/晚/);
+});
+test('a changed departure meeting invalidates an approved early exit',async t=>{
+  const {watch,rows,pulse}=reviewFixture(t);
+  await watch({action:'batch',legs:[earlyDraft(rows)]});
+  rows[0].end=iso(70);
+  assert.equal(await watch({action:'foreground'}),409);
+  assert.match((await pulse()).alerts[0],/暂停/);
+});
+for(const [name,patch] of Object.entries({
+  opening:{ready:base+5*min},moved:{scheduledEnd:base+59*min},minimum:{minimum:15},late:{ready:base+46*min},repeat:{repeat:true}
+}))test('reject invalid release '+name,async t=>{
+  const {watch,rows}=reviewFixture(t);
+  assert.ok([400,409].includes(await watch({action:'batch',legs:[{...earlyDraft(rows),...patch}]})));
+});

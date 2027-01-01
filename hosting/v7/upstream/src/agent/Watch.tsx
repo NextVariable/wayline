@@ -1,21 +1,28 @@
 import {GoalPicker,type VisitGoal} from "./Connections";
 import {useEffect,useState,useRef} from "react";
-import {calendarAlarm,leaveBy,nextDecision} from "../lib/mobilityV7";
+import {calendarAlarm,leaveBy,dayFocus} from "../lib/mobilityV7";
 import "./watch.css";
 import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
 export type Input={eventEnd?:number;from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
-type Leg=Pref&{autoRescue?:boolean;switched?:{original:{mode:Input["mode"]};at:number;late:number};hotelIn?:number;hotelOut?:number;station?:number;important?:boolean;stayUntil?:number;goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
+type Leg=Pref&{earlyExit?:number;autoRescue?:boolean;switched?:{original:{mode:Input["mode"]};at:number;late:number};hotelIn?:number;hotelOut?:number;station?:number;important?:boolean;stayUntil?:number;goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
   report?:{alternative?:{mode:Input["mode"];travel:number;edge?:number};personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
 type Cue={id:string;from:string;to:string;opening:number;end:number;start:number;until:number;gap:number;reserve:number;advice:string};
-type Snapshot={cue?:Cue;reserve:number;ignored:number;routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
+type Snapshot={deadline?:Parameters<typeof dayFocus>[2];cue?:Cue;reserve:number;ignored:number;routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
 const time=(n:number)=>local(n).slice(11,16);
 const point=({lat,lng}:Point)=>({lat,lng});
 const labels={driving:"驾车",transit:"公交地铁",walking:"步行"};
 const desc=(p:Pref)=>"准备 "+p.preparation+" 分 · 早到 "+p.early+" 分 · 缓冲 "+p.buffer+" 分"+(p.access?" · 接驳 "+p.access+" 分":"");
-export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:number;count:number}){
+export function Watch({input,now,count,owner,routeKey,day,heading,canPlan=true,expandSheet}:{
+  owner:string;input?:Input;now:number;count:number;routeKey?:string;day?:string;heading?:React.ReactNode;canPlan?:boolean;expandSheet?:()=>void
+}){
+  const [follow,toggleFollow]=useState(false);
+  const [lastMark,mark]=useState<{id:string;action:string}>();
+  const [lastRoute,route]=useState(routeKey);
+  const management=useRef<HTMLDetailsElement>(null);
+  const readSerial=useRef(0);
   const [snapshot,set]=useState<Snapshot>();
   const [busy,wait]=useState(false);
   const [error,warn]=useState("");
@@ -27,17 +34,20 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   useEffect(()=>{
     const c=new AbortController();
     const read=async()=>{
+      const serial=++readSerial.current;
       try{
         const res=await fetch("/api/v7/watch",{cache:"no-store",signal:c.signal});
         if(!res.ok)throw Error();
         const data:Snapshot=await res.json();
-        if(!c.signal.aborted)set(prev=>prev&&prev.revision>data.revision?prev:data);
+        if(!c.signal.aborted&&serial===readSerial.current)set(prev=>prev&&prev.revision>data.revision?prev:data);
       }catch{if(!c.signal.aborted)warn("暂时无法读取跟踪状态")}
     };
+    const resume=()=>{if(!document.hidden)void read()};
+    document.addEventListener("visibilitychange",resume);
     void read();
     const timer=setInterval(()=>{if(!document.hidden)void read()},60000);
     window.addEventListener("wayline-watch",read);
-    return ()=>{clearInterval(timer);c.abort();window.removeEventListener("wayline-watch",read)};
+    return ()=>{clearInterval(timer);c.abort();document.removeEventListener("visibilitychange",resume);window.removeEventListener("wayline-watch",read)};
   },[version]);
   const scope=input?.mode+(repeat?":weekday":":single"),pref=snapshot?.prefs[scope];
   const key=scope+input?.start+":"+input?.early;
@@ -62,6 +72,9 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const sameRoute=match?.key===lookup&&match.days>=3?match:undefined;
   const insight=sameRoute??snapshot?.insights?.[sampleKey];
   const [draft,setDraft]=useState<{source?:string;goal?:VisitGoal}>({});
+  if(routeKey!==lastRoute){
+    route(routeKey);weekdays(false);later(15);setDraft({});change({key:"",values:{}});
+  }
   const goal=!repeat&&input?.match&&draft.source===input.match&&draft.goal?.end===input.eventEnd&&draft.goal?.opening===input.start?draft.goal:undefined;
   const target=goal?.target??input?.start;
   const plan=input&&target?leaveBy({...input,...params,start:target,travel:input.travel+params.access,now,delay}):null;
@@ -72,7 +85,12 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       const res=await fetch("/api/v7/watch",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action,...extra,revision:snapshot.revision})});
       if(!res.ok)throw Error(res.status===409?"规则已变化或到场时间重复，请核对":"保存失败，请核对时间和地点");
-      set(await res.json());change({key:"",values:{}});
+      const data:Snapshot=await res.json();
+      readSerial.current++;
+      set(prev=>prev&&prev.revision>data.revision?prev:data);
+      mark((action==="arrive"||action==="depart")&&typeof extra.id==="string"?{action,id:extra.id}:undefined);
+      if(!data.legs.length)toggleFollow(false);
+      change({key:"",values:{}});
     }catch(e){warn(e instanceof Error?e.message:"未保存");bump(v=>v+1)}
     finally{wait(false)}
   };
@@ -82,32 +100,54 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const field=(name:string,k:keyof typeof params)=>select(name,params[k],n=>change({key,values:{...(edit.key===key?edit.values:{}),[k]:n}}));
   const alarm=plan&&typeof crypto.randomUUID==="function"?calendarAlarm(plan.leave,plan.prepare,now):"";
   const button=(name:string,action:string,data:Record<string,unknown>={})=><button disabled={busy||!snapshot} onClick={()=>save(action,data)}>{name}</button>;
-  const decision=nextDecision(legs,now);
-  const cue=snapshot?.cue&&snapshot.cue.until>now?snapshot.cue:null;
+  const displayingToday=!day||day===today;
+  const decision=displayingToday?dayFocus(legs,now,snapshot?.deadline):undefined;
+  const cue=displayingToday&&snapshot?.cue&&snapshot.cue.until>now?snapshot.cue:null;
   const [missing,note]=useState("");
-  const review=()=>{const el=document.querySelector<HTMLDetailsElement>('[data-journey="'+today+'"]');
+  const openPanel=(el:HTMLDetailsElement|null)=>{
     if(!el){note(cue?.id||"");return}
-    el.open=true;el.querySelector("summary")?.focus();el.scrollIntoView({block:"start"});
+    expandSheet?.();
+    el.open=true;el.querySelector("summary")?.focus({preventScroll:true});
+    requestAnimationFrame(()=>el.scrollIntoView({block:"start"}));
   };
-  const changedMode=legs.find(w=>w.id===decision?.id)?.switched;
-  const ordered=decision?[...legs].sort((a,b)=>Number(b.id===decision.id)-Number(a.id===decision.id)):legs;
-  return <>{decision&&<section className="wl-next" data-risk={decision.rank<=1}>
-    <small>{decision.target}</small>
+  const review=()=>openPanel(document.querySelector<HTMLDetailsElement>('[data-journey="'+(day||today)+'"]'));
+  const active=legs.find(w=>w.id===decision?.id);
+  const changedMode=active?.switched;
+  const moving=active?.departed===today;
+  const chain=decision&&"chain" in decision;
+  const unconfirmed=lastMark&&legs.find(w=>w.id===lastMark.id&&w[lastMark.action==="depart"?"departed":"done"]===today);
+  const ordered=active?[active,...legs.filter(w=>w!==active)]:legs;
+  const tracked=legs.filter(w=>!w.paused&&w.skip!==today&&w.done!==today).length;
+  return <>
+  {decision&&active&&<section className="wl-next v7-watch" data-risk={decision.rank<=1} aria-label="当前出行建议">
+    <small>{chain?"转场提醒":moving?"途中":"下一步"} · {decision.target}</small>
     <strong>{decision.action}</strong>
     <span>{decision.detail}</span>
-    {changedMode&&<small>已按授权调整本程提醒，原定{labels[changedMode.original.mode]}预计晚 {changedMode.late} 分钟。可在出行提醒里恢复。</small>}
+    {changedMode&&<small>原定{labels[changedMode.original.mode]}预计晚 {changedMode.late} 分钟，已按授权调整提醒。</small>}
+    <div className="wl-actions">
+      {chain||active.changed||decision.rank<=1&&!moving?
+        <button onClick={()=>openPanel(management.current)}>查看相关路段</button>:
+        button(moving?"我已到达":"我已出发",moving?"arrive":"depart",{id:active.id})}
+      {chain&&canPlan?<button onClick={review}>调整整趟行程</button>:
+        changedMode&&!moving&&!active.changed?button("恢复原定"+labels[changedMode.original.mode],"restoreMode",{id:active.id}):
+        !chain&&!active.changed&&decision.rank<=1&&!moving?button("我已出发","depart",{id:active.id}):
+        chain||active.changed?null:<button onClick={()=>openPanel(management.current)}>管理提醒</button>}
+    </div>
   </section>}
   {cue&&!decision&&<section className="wl-next v7-watch wl-review" data-risk="true">
-    <small>今天 · {local(cue.end).slice(11,16)} 结束，{local(cue.start).slice(11,16)} 开始下一场</small>
+    <small>转场提醒 · {time(cue.end)} 结束，{time(cue.start)} 开始下一场</small>
     <strong>{cue.opening<cue.start-cue.reserve*60000&&now>=cue.start-cue.reserve*60000?"已到预留时间，请核对下一场":cue.advice}</strong>
     <span>{cue.from} → {cue.to}</span>
-    <span>{cue.gap<0?"两场时间重叠":cue.gap?"只隔 "+cue.gap+" 分钟":"两场紧接"}。按{snapshot?.reserve?"你的预留时间":"示例"} {cue.reserve} 分钟倒推，尚未查询路况。</span>
-    <button onClick={review}>核对整趟行程</button>{button("忽略这次","ignoreGap",{id:cue.id})}
+    <span>{cue.gap<0?"两场时间重叠":cue.gap?"只隔 "+cue.gap+" 分钟":"两场紧接"}。{snapshot?.reserve?"按你预留的":"暂按"} {cue.reserve} 分钟倒推，未查路况。</span>
+    <div className="wl-actions">{canPlan&&<button onClick={review}>核对整趟行程</button>}{button("忽略这次","ignoreGap",{id:cue.id})}</div>
     {missing===cue.id&&<span>请切回今天并核对日历同步状态。</span>}
-    {!snapshot?.reserve&&button("以后不足 30 分钟时提醒我","reserve",{minutes:30})}
+    {!snapshot?.reserve&&<details><summary>设置转场提醒</summary>{button("以后不足 30 分钟时提醒我","reserve",{minutes:30})}</details>}
   </section>}
-  <details className="v7-watch">
-    <summary>出行提醒<span>{legs.some(w=>w.done===today&&w.elapsed!==undefined)?"核对实际用时":plan&&insight&&insight.extra>params.buffer?"有新的缓冲建议":legs.length?legs.length+" 条规则":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
+  {unconfirmed&&<div className="v7-watch wl-undo" role="status">{time(unconfirmed.report?.start??unconfirmed.start)} 这程已标记{lastMark?.action==="depart"?"出发":"到达"}{button("撤销","undo",{id:unconfirmed.id})}</div>}
+  {error&&<div className="v7-watch" role="alert">{error} <button onClick={()=>{warn("");bump(v=>v+1)}}>刷新</button></div>}
+  {heading}
+  <details ref={management} className="v7-watch wl-manage" onToggle={e=>{if(e.currentTarget.open)expandSheet?.()}}>
+    <summary>出行提醒<span>{follow?"本机随行中":legs.some(w=>w.done===today&&w.elapsed!==undefined)?"核对实际用时":plan&&insight&&insight.extra>params.buffer?"有新的缓冲建议":tracked?tracked+" 段跟踪中":legs.length?"查看已结束或暂停的行程":plan?"添加本程":count?"尚未跟踪":"偏好与晨报"}</span></summary>
     {snapshot?.calibration&&insight&&insight.extra>params.buffer&&plan&&<div className="v7-rule">
       <b>建议这程多预留 {insight.extra-params.buffer} 分钟</b>
       <p>近 {insight.days} 个有记录的日子，{sameRoute?"相同起终点的":"相近时长的"}{labels[input!.mode]}通常比计划慢。建议总缓冲 {insight.extra} 分钟，{plan.leave-(insight.extra-params.buffer)*60000<Math.max(now,input!.available)?"按这个余量，当前时间已偏紧":local(plan.leave-(insight.extra-params.buffer)*60000).slice(5,16).replace("T"," ")+" 前走"}。</p>
@@ -115,14 +155,14 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       <button onClick={()=>change({key,values:{...(edit.key===key?edit.values:{}),buffer:insight.extra}})}>试用这个时间</button>
       {!sameRoute&&button("清除此类记录","clearSamples",{key:sampleKey})}
     </div>}
-    {snapshot&&<Live key={owner} revision={snapshot.revision} count={legs.length}/>}
+    {snapshot&&<Live key={owner} revision={snapshot.revision} count={tracked} on={follow} toggle={toggleFollow}/>}
     {snapshot?.checked&&<small>上次检查 {local(snapshot.checked).slice(5,10)} {time(snapshot.checked)} · 北京时间</small>}
-    {error&&<p role="status">{error} <button onClick={()=>{warn("");bump(v=>v+1)}}>刷新</button></p>}
+
     {legs.length>1&&<>{button("全部暂停","pauseAll")}{button("恢复有效规则","resumeAll")}</>}
     {ordered.map(w=>{
       const id={id:w.id},r=w.report,done=w.done===today,moving=w.departed===today,skip=w.skip===today;
-      return <div key={w.id} className="v7-rule">
-        <b>{w.important?"重要 · ":""}{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} {w.hotelIn?"到店":w.station?"到站 · "+time(w.station)+" 班次":w.hotelOut?"从酒店出发 · 到场":w.goal?.kind==="moment"?"关键环节":w.goal?"到场 · 至少参加 "+Math.floor((w.goal.end-w.start)/60000)+" 分钟":"到场"} · {labels[w.mode]}</b>
+      return <details key={w.id} className="v7-rule wl-leg" open={active?.id===w.id||undefined}>
+        <summary><b>{w.important?"重要 · ":""}{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} {w.hotelIn?"到店":w.station?"到站 · "+time(w.station)+" 班次":w.hotelOut?"从酒店出发 · 到场":w.goal?.kind==="moment"?"关键环节":w.goal?"到场 · 至少参加 "+Math.floor((w.goal.end-w.start)/60000)+" 分钟":"到场"} · {labels[w.mode]}</b></summary>
         <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}{w.minimum?" · 前一场至少留 "+w.minimum+" 分钟":""}</small>
         {!done&&!moving&&!w.changed&&!w.repeat&&w.mode!=="walking"&&w.start>now&&(w.switched?<div>
           <small>{time(w.switched.at)} 原定{labels[w.switched.original.mode]}预计晚 {w.switched.late} 分钟，本程提醒已调整为{labels[w.mode]}。未叫车或购票。</small>
@@ -132,6 +172,10 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
           <label>允许本程改用{labels[w.mode==="driving"?"transit":"driving"]}提醒<input type="checkbox" checked={!!w.autoRescue} disabled={busy||!!w.paused&&!w.autoRescue} onChange={e=>save("autoRescue",{...id,enabled:e.target.checked})}/></label>
           <small>当天后台复查发现原方式会迟到，备选仍能留够准备、早到和缓冲时间时，调整一次。只改本程提醒，不叫车、不购票。检查可能延迟。</small>
         </details>)}
+        {w.earlyExit&&!done&&!moving&&!w.changed&&w.start>now&&<>
+          <small>已计划 {time(w.earlyExit)} 提前离场，原日历保持不变。</small>
+          {button("恢复日历结束时间","restoreEnd",id)}
+        </>}
         {w.stayUntil&&w.stayUntil>now&&!done&&!moving&&!w.paused&&<p>按前程到达标记，至少留到 {time(w.stayUntil)}。{w.stayUntil+w.travel*60000>w.start?"按确认时路程，留够时间后会晚到，请核对下一程。":""}</p>}
         {done&&w.elapsed!==undefined&&<div>
           <p>从标记出发到到达约 {w.elapsed} 分钟，计划 {w.travel} 分钟。按原方式走完、途中没有额外停留吗？</p>
@@ -146,7 +190,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
             {w.repeat&&button("跳过今天","skip",id)}
           </>}</>}
         {button("删除本程","stop",id)}
-      </div>
+      </details>
     })}
     {plan&&input?<div className="v7-rule">
       <b>本程提醒 · {labels[input.mode]}</b>
@@ -224,9 +268,9 @@ function refreshMs(leave:number,now:number,moving:boolean){
   const remaining=leave-now;
   return moving||remaining<=15*60000?60000:remaining<=3600000?180000:600000;
 }
-function Live({revision,count}:{revision:number;count:number}){
+function Live({revision,count,on,toggle}:{revision:number;count:number;on:boolean;toggle:(next:boolean)=>void}){
   const [auto,enableAuto]=useState(false);
-  const [on,toggle]=useState(false),[status,show]=useState(""),[lines,list]=useState<string[]>([]);
+  const [status,show]=useState(""),[lines,list]=useState<string[]>([]);
   const sentRef=useRef(new Set<string>());
   const [notice,notify]=useState("");
   async function test(){
@@ -350,7 +394,7 @@ function Live({revision,count}:{revision:number;count:number}){
     return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",visibility);if(watch!==undefined)navigator.geolocation.clearWatch(watch)};
   },[on,revision,auto]);
   return <div className="v7-rule">
-    <strong>本机随行</strong>
+    <details open={on||undefined}><summary>本机随行{on?" · 已开启":""}</summary>
     <small>仅此页面可见时定位。当前位置经私人站交给高德算路，不保存轨迹。接近目的地并停留后自动标记到达。</small>
     <label><input type="checkbox" checked={auto} onChange={e=>enableAuto(e.target.checked)}/> 本次随行自动识别出发</label>
     <small>从起点附近持续向目的地移动后，停止本程出门提醒。页面可见时按出发时间每 1 至 10 分钟复算，途中约每分钟一次。</small>
@@ -358,6 +402,7 @@ function Live({revision,count}:{revision:number;count:number}){
     <button onClick={test}>测试本机通知</button>
     <small role="status">{notice}</small><small role="status">{status}</small>
     {lines.map((s,i)=><p key={i}>{s}</p>)}
+    </details>
   </div>
 }
 
