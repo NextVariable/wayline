@@ -2,19 +2,17 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![CI](https://github.com/NextVariable/wayline/actions/workflows/ci.yml/badge.svg)](https://github.com/NextVariable/wayline/actions/workflows/ci.yml)
 
-**Wayline · 个人商务出行智能体（Personal Mobility Agent）**
+**Wayline 是为通勤和短途差旅设计的个人商务出行智能体（Personal Agent）。**
 
-[产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md)
+「再聊十分钟，还赶得上下一场吗？」Wayline 从你的日历和订单里串起一天的行程，按每一场的到场要求倒推，告诉你几点准备、最晚几点离开、怎么走还来得及。
 
-**Wayline 是面向日常通勤和短途商务差旅的 Personal Agent。** 它从你已经安排好的工作出发，把日历里的会面、邮箱里的车票和酒店订单放到同一张地图上，帮你判断今天怎么走、每段需要多久、上一场还能多留几分钟。
+你去开会，Wayline 继续核对你确认的下一程。路况变了，它会判断要不要提前走。你开启同向记录后，它还会参考你过去确认的实际用时，算上你平时容易低估的那几分钟。
 
-你照常安排工作。Wayline 在有安排的早晨汇总行程，定时复查你确认的路线。需要提前走时，告诉你发生了什么、现在怎么做。是否改行程，由你决定。
+[体验苏沪两日行程](https://wayline-preview.pages.dev/) · [观看演示](https://wayline-preview.pages.dev/entrance.mp4) · [阅读产品介绍](PRODUCT.md)
 
-[观看出行演示](https://wayline-preview.pages.dev/entrance.mp4) · [试用公开示例](https://wayline-preview.pages.dev/) · [打开私人工作台](https://wayline-r3-personal.beefylamb8.chatgpt.site/)
+公开演示使用模拟日程。[私人工作台](https://wayline-r3-personal.beefylamb8.chatgpt.site/)仅限所有者，授权后只读同步 Google 主日历和同账号 Gmail 中可识别的交通与住宿订单。关页后按固定起点定时复查，提醒可能延迟。[查看能力边界](docs/V7-COVERAGE.md)
 
-公开演示使用模拟行程，可查看地图、比较路线和试算时间。私人 V7 经授权后可同步主日历和同账号的交通、住宿订单，在你确认后分段跟踪通勤和跨城转场。可为工作日和单次出行分别记住准备、早到、缓冲和接驳时间。采用固定起点定时核对，变化可能延迟。[查看验收范围](docs/V7-COVERAGE.md)
-
-[产品介绍](PRODUCT.md) · [产品需求](docs/PRD.md) · [本地运行](#本地运行) · [开发路线](docs/ROADMAP.md) · [文档中心](docs/README.md) · [找回旧版](docs/archive/README.md)
+[产品定位](docs/design/positioning.md) · [产品哲学](PRODUCT_PHILOSOPHY.md) · [演变历史](docs/HISTORY.md) · [产品需求](docs/PRD.md) · [本地运行](#本地运行) · [开发路线](docs/ROADMAP.md) · [文档中心](docs/README.md) · [找回旧版](docs/archive/README.md)
 
 ## 从哪里开始
 
