@@ -171,7 +171,7 @@ index 8b033fc..bfd3c06 100644
 +                  input={origin&&selected?.to&&shape&&state?.response&&!selected.allDay&&!selected.review&&!clashes.length&&!kept&&!stale&&!archive.expired&&!p.calendarError&&p.now-state.response.observed<300000&&state.index===0?
 +        {from:origin,to:selected.to,available,eventEnd:selected.terminal||selected.stay||selected.exit?undefined:Date.parse(selected.end),start:Date.parse(selected.start),travel:minutes,mode:state.mode,early:reserve,
 +                    match:selected.id.startsWith("event:owner-import:feed:")?JSON.stringify([selected.title,selected.start,selected.where]):undefined}:undefined}/>}
-+    {!stale&&!archive.failed&&!archive.expired&&!kept&&<Connections key={JSON.stringify([reserve,rows.map(v=>[v.id,v.start,v.end,v.to,v.arrival,v.review])])} visits={rows} early={reserve} day={day} now={p.now}/>}
++    {!stale&&!archive.failed&&!archive.expired&&!kept&&<Connections key={JSON.stringify([reserve,rows.map(v=>[v.id,v.start,v.end,v.to,v.arrival,v.review])])} visits={rows} outlook={source} account={p.owner} early={reserve} day={day} now={p.now}/>}
 +    {archive.date&&<button className="import-note" onClick={info}>{archive.updated?"日历与订单 · "+archive.date.slice(5).replace("-","/")+" "+clock(new Date(archive.updated).toISOString())+" 更新":"Google 日历 · "+archive.date.slice(5).replace("-","/")+" 一次导入"} <Info/></button>}
 +  </>;
    const evidence=<div className="r-ref">

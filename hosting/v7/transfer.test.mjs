@@ -514,3 +514,44 @@ test('minimum stay overruns are visible before opening details',()=>{
   assert.match(decision.action,/晚 10 分钟/);
   assert.match(decision.detail,/12:15/);
 });
+
+async function twoDays(t){
+  let now=base;
+  t.mock.method(Date,'now',()=>now);
+  const rows=[['visit',-10,60],['hotel',120,1440],['client',1260,1320],['return',1560,1620]].map(([title,a,b])=>({title,source:title==='client'?'calendar':'gmail',location:title,start:iso(a),end:iso(b),allDay:title==='hotel'}));
+  const keys=rows.map(r=>JSON.stringify([r.title,r.start,r.location]));
+  const d={legs:[]},current={updated:base,expires:base+2880*min,rows};
+  const api=make((_,k)=>({data:k.startsWith('sync/')?{current}:d,save(){}}),
+    ()=>({route:async({mode})=>({source:'amap',mode,duration:1200,observedAt:now})}),
+    ()=>({route:true}),timing.leaveBy,timing.signal);
+  const env={WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'};
+  const req=body=>new Request('https://example.invalid',{method:'POST',headers:{'content-length':body.action==='check'?'50':'1400'},body:JSON.stringify({owner:'a',revision:d.revision||0,...body})});
+  const save=body=>api.configure(req(body),env,'a',x=>x,n=>n);
+  const legs=[{start:base+600*min,ready:base+60*min,hotelIn:base+1440*min},
+    {start:base+1260*min,ready:base+1140*min,hotelOut:base+1440*min},
+    {start:base+1500*min,ready:base+1320*min,station:base+1560*min,important:true}].map((l,i)=>({...l,mode:'driving',travel:20,early:0,preparation:0,access:0,buffer:0,from,to,match:keys[i+1],previous:keys[i]}));
+  return {rows,legs,d,submit:()=>save({action:'batch',legs}),advance:n=>{now=base+n*min;current.updated=now},
+    check:()=>api.pulse(req({action:'check'}),env,x=>x,assert.fail)};
+}
+test('overnight: use confirmed hotel departure floor and station deadline across midnight',async t=>{
+  const {submit,d,advance,check}=await twoDays(t);
+  assert.equal((await submit()).legs.length,3);
+  advance(1200);await check();
+  assert.equal(d.legs[0].report.ready,base+1140*min);
+  advance(1470);assert.match((await check()).alerts.join(' '),/13:00 到站（14:00 班次）/);
+  advance(1472);assert.deepEqual((await check()).alerts,[]);
+});
+for(const action of ['cancel stay','change checkout','change train'])test('overnight: pause on '+action,async t=>{
+  const {submit,d,advance,check,rows}=await twoDays(t);
+  assert.equal((await submit()).legs.length,3);
+  if(action==='cancel stay')rows.splice(1,1);
+  if(action==='change checkout')rows[1].end=iso(1450);
+  if(action==='change train')rows[3].start=iso(1570);
+  advance(1190);assert.match((await check()).alerts.join(' '),/暂停/);
+  assert.equal(d.legs[action==='change train'?1:0].paused,true);
+});
+test('overnight: never save an unverified hotel or forged departure margin',async t=>{
+  const {submit,legs}=await twoDays(t);
+  legs[0].hotelIn+=min;assert.equal(await submit(),409);
+  legs[0].hotelIn-=min;legs[2].station+=min;assert.equal(await submit(),400);
+});
