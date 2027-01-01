@@ -74,7 +74,7 @@ export function Connections({visits,day,early,now,outlook=[],account=""}:{visits
   const rows:SegmentVisit[]=linked&&!issue?[...today,{...hotel,hotel:{original:hotel.start,until:Date.parse(hotel.end)},
     start:new Date(checkIn).toISOString(),end:new Date(checkOut).toISOString()},...morning]:today;
   const dual=!!(hotels.length&&next.length);
-  return <details className="v7-watch"><summary>安排整趟行程<span>{linked?"两天一晚":today.length+" 项日程"}</span></summary>
+  return <details className="v7-watch" data-journey={day}><summary>安排整趟行程<span>{linked?"两天一晚":today.length+" 项日程"}</span></summary>
     {dual&&<label>连同住宿和次日安排一起规划<input type="checkbox" checked={join} onChange={e=>toggle(e.target.checked)}/></label>}
     {!dual&&!!next.length&&<small>次日有安排，未找到关联住宿，按当天规划。</small>}
     {linked&&<>

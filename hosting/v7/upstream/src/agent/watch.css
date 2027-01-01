@@ -18,3 +18,5 @@
 .v7-watch .wl-plan .wl-step{padding:9px 0;margin:0;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
 .v7-watch .wl-plan button.wl-plan-action{font-weight:600;margin:4px 0}
 .wl-plan input:not([type=checkbox]):not([type=range]){min-width:0;max-width:60%;background:transparent;color:inherit;border:0;border-bottom:1px solid color-mix(in srgb,currentColor 28%,transparent);padding:7px 0}
+.v7-watch.wl-review{padding:4px 0 4px 12px;overflow-wrap:anywhere;border-bottom:0}
+.wl-review button{max-width:100%;text-align:start}
