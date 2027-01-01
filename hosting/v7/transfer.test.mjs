@@ -156,3 +156,77 @@ test('morning advice accounts for delays already priced in and does not change a
     assert.equal(w.buffer,0);
   }
 });
+
+const from={lat:31.212,lng:121.451},to={lat:31.34,lng:121.35};
+async function regular(t){
+  const f=feedback(t);
+  await f.call('calibration',{enabled:true});
+  await f.call('routeMemory',{enabled:true});
+  for(const [day,gap] of [6,9,18].entries()){
+    const {id}=await f.trip(day,gap);
+    Object.assign(f.d.legs.at(-1),{from,to});
+    await f.call('countTrip',{id});
+  }
+  return f;
+}
+test('direction, new destination, mode and weekday scope cannot borrow route history',async t=>{
+  const {d,call}=await regular(t);
+  const lookup=overrides=>call('routeHistory',{from,to,mode:'transit',repeat:false,...overrides});
+  assert.deepEqual((await lookup({})).history,{extra:10,days:3});
+  for(const args of [{from:to,to:from},{to:{...to,lat:30}},{mode:'walking'},{repeat:true}]){
+    assert.equal((await lookup(args)).history,null);
+  }
+  assert.ok(!JSON.stringify(d.paths).includes('121.451'));
+  await call('routeMemory',{enabled:false});
+  assert.equal(d.paths.length,0);
+  assert.equal(d.samples.length,3);
+  assert.ok(!d.routeSalt);
+  await call('routeMemory',{enabled:true});
+  assert.equal((await lookup({})).history,null);
+});
+test('withdraw arrival and clear group remove matching evidence',async t=>{
+  const {d,call}=await regular(t);
+  await call('undo',{id:d.legs.at(-1).id});
+  assert.equal(d.paths.length,2);
+  await call('clearSamples',{key:'transit:single:short'});
+  assert.deepEqual(d.paths,[]);
+});
+for(const [travel,buffer,extra] of [[25,0,10],[30,0,5],[35,0,0],[25,10,0]]){
+  test('proactive review: duration '+travel+' buffer '+buffer,async t=>{
+    const {d}=await regular(t);
+    const now=Date.now(),start=now+70*min;
+    const w={from,to,start,expires:start,travel:25,mode:'transit',early:0,buffer,preparation:0,access:0};
+    d.legs=[w];
+    const feed={updated:now,expires:start,rows:[]};
+    const api=make((_,k)=>({data:k.startsWith('sync/')?{current:feed}:d,save(){}}),
+      ()=>({route:async()=>({source:'amap',mode:w.mode,duration:travel*60,observedAt:now})}),
+      ()=>({route:true}),timing.leaveBy,timing.signal);
+    const check=()=>api.pulse(new Request('https://example.invalid',{method:'POST',headers:{'content-length':'50'},body:JSON.stringify({action:'check',owner:'a'})}),
+      {WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'},x=>x,assert.fail);
+    const first=await check();
+    assert.equal(w.report.leave,start-(travel+buffer+extra)*min);
+    assert.equal(w.buffer,buffer);
+    assert.equal(first.alerts[0].includes('同向行程'),extra>0);
+    d.checked-=2*min;
+    assert.deepEqual((await check()).alerts,[]);
+  });
+}
+test('morning compares later handoffs, surfaces only the tightest and stays quiet on retry',async t=>{
+  const now=base-240*min;
+  t.mock.method(Date,'now',()=>now);
+  const leg=(hour,gap)=>({start:now+hour*60*min,expires:now+hour*60*min,ready:now+(hour*60-gap)*min,
+    mode:'driving',travel:30,early:10,buffer:5,preparation:0,access:0});
+  const d={legs:[leg(2,100),leg(6,50),leg(8,40),leg(10,100)]};
+  const feed={updated:now,expires:now+12*60*min,rows:[{start:iso(-120),end:iso(-90)}]};
+  const api=make((_,k)=>({data:k.startsWith('sync/')?{current:feed}:d,save(){}}),
+    ()=>({route:async()=>({source:'amap',mode:'driving',duration:1800,observedAt:now})}),
+    ()=>({route:true}),timing.leaveBy,timing.signal);
+  const check=()=>api.pulse(new Request('https://example.invalid',{method:'POST',headers:{'content-length':'50'},body:JSON.stringify({action:'check',owner:'a'})}),
+    {WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'},x=>x,assert.fail);
+  const first=await check();
+  assert.equal(first.alerts.length,1);
+  assert.match(first.alerts[0],/16:00.*早 5 分钟.*15:15/);
+  assert.doesNotMatch(first.alerts[0],/14:00|18:00/);
+  d.checked-=2*min;
+  assert.deepEqual((await check()).alerts,[]);
+});
