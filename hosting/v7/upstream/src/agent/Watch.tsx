@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useState,useRef} from "react";
 import {calendarAlarm,leaveBy} from "../lib/mobilityV7";
 import "./watch.css";
 import {wgsToGcj} from "../lib/trackCoordinates";
@@ -116,8 +116,30 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
 
 type LiveLeg=Input&Pref&{id:string;ready:number;moving:boolean};
 const distance=(a:Point,b:Point)=>111195*Math.hypot(a.lat-b.lat,(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180));
+// Keep only distances and timestamps for this visible session.
+function departureProbe(){
+  let at=0,near=0,progress=0,hits=0,previous=0;
+  return (time:number,from:number,to:number,accuracy:number)=>{
+    if(time-previous>60000||accuracy>50){at=hits=0}
+    previous=time;
+    if(accuracy>50)return false;
+    if(from+accuracy<=150){at=time;near=to;hits=0;return false}
+    if(!at||time-at>1800000||from-accuracy<250||near-to<200||to<160){
+      hits=0;return false;
+    }
+    if(!hits)progress=time;
+    hits++;
+    return hits>=3&&time-progress>=30000;
+  }
+}
+function refreshMs(leave:number,now:number,moving:boolean){
+  const remaining=leave-now;
+  return moving||remaining<=15*60000?60000:remaining<=3600000?180000:600000;
+}
 function Live({revision,count}:{revision:number;count:number}){
+  const [auto,enableAuto]=useState(false);
   const [on,toggle]=useState(false),[status,show]=useState(""),[lines,list]=useState<string[]>([]);
+  const sentRef=useRef(new Set<string>());
   const [notice,notify]=useState("");
   async function test(){
     try{
@@ -136,7 +158,8 @@ function Live({revision,count}:{revision:number;count:number}){
     let fix:Point|undefined,stamp=0,inside=0,hits=0,watch:number|undefined,working=false;
     let polled=0;
     let queue:LiveLeg[]=[],last=0,anchor:Point|undefined,arriving=false,epoch=0;
-    const sent=new Set<string>();
+    let probe=departureProbe(),interval=60000;
+    const sent=sentRef.current;
     function alertOnce(key:string,msg:string){
       if(sent.has(key))return;
       sent.add(key);show(msg);
@@ -155,12 +178,12 @@ function Live({revision,count}:{revision:number;count:number}){
         const data=await post({action:"foreground"});
         if(!valid())return;
         const now=Date.now(),rows:LiveLeg[]=data.legs;
-        if(rows[0]?.id!==queue[0]?.id){inside=hits=last=0;list([])}
+        if(rows[0]?.id!==queue[0]?.id){probe=departureProbe();inside=hits=last=0;list([])}
         queue=rows;
         if(!rows.length){show("今天暂无可跟踪路段");list([]);return}
         if(!fix||now-stamp>60000){last=0;show("等待精度 50 米以内的新定位");list([]);return}
         const origin=fix;
-        if(last&&now-last<180000&&anchor&&distance(anchor,origin)<300)return;
+        if(last&&now-last<interval&&anchor&&distance(anchor,origin)<300)return;
         let cursor=now;
         const result:string[]=[];
         for(const [i,w] of rows.entries()){
@@ -180,6 +203,7 @@ function Live({revision,count}:{revision:number;count:number}){
           }
           if(!valid())return;
           const leave=w.start-(best.mins+w.early+w.buffer)*60000;
+          if(!i)interval=refreshMs(leave,now,w.moving);
           cursor=(w.moving?available:Math.max(available,leave))+best.mins*60000;
           const late=Math.ceil((cursor-w.start)/60000);
           const action=late>0?"预计晚到 "+late+" 分":w.moving?"途中":now>=leave?"现在出发":now>=leave-w.preparation*60000?"开始准备":"建议 "+time(leave)+" 出发";
@@ -193,44 +217,53 @@ function Live({revision,count}:{revision:number;count:number}){
       finally{working=false}
     }
     function visibility(){
-      epoch++;polled=0;fix=undefined;last=stamp=hits=inside=0;queue=[];list([]);
+      epoch++;probe=departureProbe();polled=0;fix=undefined;last=stamp=hits=inside=0;queue=[];list([]);
       if(watch!==undefined)navigator.geolocation.clearWatch(watch);
       if(document.hidden||signal.aborted)return;
       show("等待定位");
       const current=epoch;
       watch=navigator.geolocation.watchPosition(({coords,timestamp})=>{
         if(current!==epoch||signal.aborted||timestamp<=stamp||Date.now()-timestamp>30000||timestamp>Date.now()+2000)return;
-        if(!(coords.accuracy<=50)){inside=hits=0;return}
+        if(!(coords.accuracy<=50)){probe=departureProbe();inside=hits=0;return}
         if(timestamp-stamp>60000)inside=hits=0;
         stamp=timestamp;
         const [lng,lat]=wgsToGcj(coords.longitude,coords.latitude);
         fix={lng,lat};
         if(!queue.length){if(Date.now()-polled>25000)void tick();return}
         const w=queue[0];
+        const depart=auto&&!w.moving&&timestamp>=w.ready&&w.start>timestamp&&
+          w.start-timestamp<=(w.travel+w.buffer+w.early+60)*60000&&
+          probe(timestamp,distance(fix,w.from),distance(fix,w.to),coords.accuracy);
+        if(!depart){
         if(distance(fix,w.to)+coords.accuracy>150||(!w.moving&&w.start-Date.now()>3600000)||(coords.speed??0)>2.5){hits=inside=0;return}
         inside||=timestamp;
-        if(++hits<3||timestamp-inside<45000||arriving)return;
+        if(++hits<3||timestamp-inside<45000)return;
+        }
+        if(arriving)return;
         arriving=true;
         void post({action:"foreground"}).then(data=>{
           if(current!==epoch||data.legs[0]?.id!==w.id||signal.aborted||document.hidden)throw Error();
-          return post({action:"arrive",id:w.id});
+          if(depart&&(data.legs[0].ready>stamp||data.legs[0].moving))throw Error();
+          return post({action:depart?"depart":"arrive",id:w.id});
         }).then(()=>{
           if(signal.aborted)return;
-          alertOnce(w.id+"arrived","已识别到达，可在出行提醒里撤销");
+          alertOnce(w.id+w.start+(depart?"depart":"arrived"),(depart?"已识别出发":"已识别到达")+"，可在出行提醒里撤销");
           window.dispatchEvent(new Event("wayline-watch"));
-        }).catch(()=>{arriving=false;hits=inside=0;show("到达未保存，请核对行程")});
-      },e=>{if(current===epoch){fix=undefined;hits=inside=0;show(e.code===1?"定位权限未开启":"定位暂时不可用")}},
+        }).catch(()=>{arriving=false;hits=inside=0;show("随行状态未保存，请核对行程")});
+      },e=>{if(current===epoch){probe=departureProbe();fix=undefined;hits=inside=0;show(e.code===1?"定位权限未开启":"定位暂时不可用")}},
       {enableHighAccuracy:true,maximumAge:0,timeout:30000});
     }
     visibility();
     const timer=setInterval(tick,30000);
     document.addEventListener("visibilitychange",visibility);
     return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",visibility);if(watch!==undefined)navigator.geolocation.clearWatch(watch)};
-  },[on,revision]);
+  },[on,revision,auto]);
   return <div className="v7-rule">
     <strong>本机随行</strong>
     <small>仅此页面可见时定位。当前位置经私人站交给高德算路，不保存轨迹。接近目的地并停留后自动标记到达。</small>
-    <button disabled={!on&&!count} onClick={()=>toggle(!on)}>{on?"停止随行":"开启随行"}</button>
+    <label><input type="checkbox" checked={auto} onChange={e=>enableAuto(e.target.checked)}/> 本次随行自动识别出发</label>
+    <small>从起点附近持续向目的地移动后，停止本程出门提醒。页面可见时按出发时间每 1 至 10 分钟复算，途中约每分钟一次。</small>
+    <button disabled={!on&&!count} onClick={()=>{if(on)enableAuto(false);toggle(!on)}}>{on?"停止随行":"开启随行"}</button>
     <button onClick={test}>测试本机通知</button>
     <small role="status">{notice}</small><small role="status">{status}</small>
     {lines.map((s,i)=><p key={i}>{s}</p>)}
