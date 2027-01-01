@@ -372,3 +372,18 @@ test('first verified fallback after an outage is not swallowed by the original w
   assert.match((await check()).alerts[0],/现在有可赶上的备选/);
   assert.deepEqual((await check()).alerts,[]);
 });
+
+test('batch confirmation checks both calendar anchors even without a custom arrival goal',async t=>{
+  const {leg,add,feed,row,d}=visitFixture(t);
+  const prior={...row,title:'first',start:iso(-30),end:iso(3)};
+  feed.current.rows.push(prior);
+  const part={...leg,start:base+10*min,goal:undefined,travel:4,ready:base+3*min,
+    previous:JSON.stringify([prior.title,prior.start,prior.location])};
+  const confirm=()=>add({action:'batch',legs:[part]});
+  prior.end=iso(6);assert.equal(await confirm(),409);
+  prior.end=iso(3);feed.current.rows.push(row);assert.equal(await confirm(),409);
+  feed.current.rows.pop();row.location='changed';assert.equal(await confirm(),409);
+  row.location='venue';feed.current.updated-=180*min;assert.equal(await confirm(),409);
+  assert.equal(d.legs.length,0);
+  feed.current.updated=base;assert.equal((await confirm()).legs.length,1);
+});
