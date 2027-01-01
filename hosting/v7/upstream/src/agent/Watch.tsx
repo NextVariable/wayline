@@ -5,9 +5,9 @@ import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
 export type Input={from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
-type Leg=Pref&{id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
+type Leg=Pref&{elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
   report?:{start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
-type Snapshot={revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
+type Snapshot={calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
 const time=(n:number)=>local(n).slice(11,16);
 const point=({lat,lng}:Point)=>({lat,lng});
@@ -42,6 +42,9 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const values={preparation:localPrep,buffer:0,access:0,early:input?.early??10,
     ...(!pref?.paused?pref:{}),...(edit.key===key?edit.values:{})};
   const params={early:values.early,preparation:values.preparation,buffer:values.buffer,access:input?.mode==="driving"?values.access:0};
+  const duration=(input?.travel??0)+params.access;
+  const sampleKey=scope+":"+(duration<=30?"short":duration<=60?"medium":"long");
+  const insight=snapshot?.insights?.[sampleKey];
   const plan=input?leaveBy({...input,...params,travel:input.travel+params.access,now,delay}):null;
   const save=async(action:string,extra:Record<string,unknown>={})=>{
     if(!snapshot||busy)return;
@@ -61,7 +64,14 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const alarm=plan&&typeof crypto.randomUUID==="function"?calendarAlarm(plan.leave,plan.prepare,now):"";
   const button=(name:string,action:string,data:Record<string,unknown>={})=><button disabled={busy||!snapshot} onClick={()=>save(action,data)}>{name}</button>;
   return <details className="v7-watch">
-    <summary>出行提醒<span>{legs.length?legs.length+" 条规则":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
+    <summary>出行提醒<span>{legs.some(w=>w.done===today&&w.elapsed!==undefined)?"核对实际用时":plan&&insight&&insight.extra>params.buffer?"有新的缓冲建议":legs.length?legs.length+" 条规则":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
+    {snapshot?.calibration&&insight&&insight.extra>params.buffer&&plan&&<div className="v7-rule">
+      <b>建议这程多预留 {insight.extra-params.buffer} 分钟</b>
+      <p>近 {insight.days} 个有记录的日子，相近时长的{labels[input!.mode]}通常比计划慢。建议总缓冲 {insight.extra} 分钟，{plan.leave-(insight.extra-params.buffer)*60000<Math.max(now,input!.available)?"按这个余量，当前时间已偏紧":local(plan.leave-(insight.extra-params.buffer)*60000).slice(5,16).replace("T"," ")+" 前走"}。</p>
+      <small>按同类行程估算，路线可能不同。只调整本次预览。</small>
+      <button onClick={()=>change({key,values:{...(edit.key===key?edit.values:{}),buffer:insight.extra}})}>试用这个时间</button>
+      {button("清除此类记录","clearSamples",{key:sampleKey})}
+    </div>}
     {snapshot&&<Live key={owner} revision={snapshot.revision} count={legs.length}/>}
     {snapshot?.checked&&<small>上次检查 {local(snapshot.checked).slice(5,10)} {time(snapshot.checked)} · 北京时间</small>}
     {error&&<p role="status">{error} <button onClick={()=>{warn("");bump(v=>v+1)}}>刷新</button></p>}
@@ -71,6 +81,10 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       return <div key={w.id} className="v7-rule">
         <b>{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} 到场 · {labels[w.mode]}</b>
         <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}</small>
+        {done&&w.elapsed!==undefined&&<div>
+          <p>从标记出发到到达约 {w.elapsed} 分钟，计划 {w.travel} 分钟。按原方式走完、途中没有额外停留吗？</p>
+          {button("是，计入估算","countTrip",id)}{button("这次不计入","ignoreTrip",id)}
+        </div>}
         {r&&!w.paused&&!done&&!moving&&!skip&&<Transfer key={r.start} leg={w} report={r} now={now}/>}
         {!w.changed&&<>{button(w.paused?"恢复":"暂停",w.paused?"resume":"pause",id)}
           {!w.paused&&!skip&&(w.repeat||local(w.start).startsWith(today))&&<>
@@ -98,6 +112,16 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
     </div>:<p>选择未来行程，查询可用的首选路线后添加跟踪。</p>}
     {snapshot&&<details><summary>个人偏好与晨报</summary>
       <label>有安排时发送晨报<input type="checkbox" disabled={busy} checked={snapshot.brief} onChange={e=>save("brief",{enabled:e.target.checked})}/></label>
+      <label>用已走完的行程校准路程时间<input type="checkbox" disabled={busy} checked={!!snapshot.calibration} onChange={e=>save("calibration",{enabled:e.target.checked})}/></label>
+      <small>开启后按当天出发和到达标记计时。只统计你确认的偏差，按交通方式、时长、工作日规则或单次分组。每组每天保留最后一次，近 30 天最多 5 天，至少 3 天才建议。关闭清空校准记录。</small>
+      {Object.entries(snapshot.insights??{}).map(([k,x])=>{
+        const [mode,kind,size]=k.split(":");
+        return <div className="v7-rule" key={k}>
+          <b>{labels[mode as Input["mode"]]} · {kind==="weekday"?"工作日":"单程"} · {size==="short"?"30 分钟内":size==="medium"?"31–60 分钟":"超过 60 分钟"}</b>
+          <p>已确认 {x.days} 天 · {x.extra?"建议总缓冲 "+x.extra+" 分钟":x.days<3?"还需 "+(3-x.days)+" 天记录":"暂不建议增加缓冲"}</p>
+          {button("清除此类记录","clearSamples",{key:k})}
+        </div>
+      })}
       <label>从确认跟踪中发现规律<input type="checkbox" disabled={busy} checked={snapshot.learning} onChange={e=>save("learning",{enabled:e.target.checked})}/></label>
       <small>开启后，只统计相同方式和范围下的时间设置，30 天未更新即失效。不同日期累计三次后提议，确认后才长期使用。关闭清除候选。账号偏好只应用于新提醒，不改已确认行程。</small>
       {Object.entries({...snapshot.prefs,...snapshot.candidates}).map(([k,x])=>{
