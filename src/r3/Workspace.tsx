@@ -107,7 +107,7 @@ function Step({
       <button
         aria-label={"减少" + label}
         disabled={value <= min}
-        onClick={() => set(value - step)}
+        onClick={() => set(Math.max(min,value - step))}
       >
         <Minus />
       </button>
@@ -117,7 +117,7 @@ function Step({
       <button
         aria-label={"增加" + label}
         disabled={value >= max}
-        onClick={() => set(value + step)}
+        onClick={() => set(Math.min(max,value + step))}
       >
         <Plus />
       </button>
@@ -211,7 +211,7 @@ export default function Workspace() {
   const [sim, setSim] = useState(
       () => new URLSearchParams(location.search).get("traffic") === "8",
     ),
-    [delay, setDelay] = useState(15),
+    [delay, setDelay] = useState(0),
     [reserves, setReserves] = useState<Partial<Record<Leg, number>>>({});
   const [prep, setPrep] = useState(() => savedPrep() ?? 45),
     [memory, setMemory] = useState(savedPrep),
@@ -272,6 +272,20 @@ export default function Workspace() {
     n = night(context),
     travel = (chosen?.mins ?? 0) + jam,
     plan = calc(from.end, to.start, travel, reserve, delay);
+  const room=to.start-from.end-travel;
+  const spare=room-reserve;
+  const limit=room-delay;
+  const alternatives=options.map(o=>({o,mins:o.mins+(sim&&leg===today&&o.mode==="driving"?8:0)}))
+    .filter(x=>x.mins<travel).sort((a,b)=>a.mins-b.mins);
+  const faster=alternatives[0];
+  const windowMinutes=Math.max(0,to.end-Math.max(to.start,plan.eta));
+  const timedVisit=to.end>to.start&&to.place!=="hotel";
+  const boundary=spare>0?"还能留多久？":room>=0?"怎么留够到场时间？":"现在换走法还赶得上吗？";
+  const decision=to.end===to.start&&limit<0?"预计赶不上计划时间，请核对车次或调整出发时间":limit>=reserve
+    ? (limit===reserve?"刚好留够时间":"还能多留 "+(limit-reserve)+" 分钟")+"，"+hm(to.start-travel-reserve)+" 前走"
+    : faster&&limit+travel-faster.mins>=0
+    ? "改用"+modeLabel(faster.o)+"，预计 "+hm(from.end+delay+faster.mins)+" 到，"+(limit+travel-faster.mins>=reserve?"能留够时间":"能准时，但预留不足")
+    : limit<0?"已查方案都赶不上，先确认"+to.title+"能否推迟":"还能准时到，预留时间会少 "+(reserve-limit)+" 分钟";
   const next = legs.find(
     (l) =>
       events(l)[0].place === to.place &&
@@ -294,7 +308,7 @@ export default function Workspace() {
     setPage(v);
     setHeight(v === "chat" || v === "add" ? 1 : 0);
     if (v === "compare") setPreview(chosen);
-    if (v === "delay") adjust(15);
+    if (v === "delay") adjust(delay);
     if (v === "home") adjust(0);
     if (v === "agenda" || v === "trip") setDay(to.day);
   };
@@ -303,7 +317,7 @@ export default function Workspace() {
     setLeg(l);
     setDay(events(l)[1].day);
     setPreview(undefined);
-    setDelay(15);
+    setDelay(0);
     adjust(0);
     append([]);
     write("");
@@ -419,6 +433,12 @@ export default function Workspace() {
     model.current?.abort();
     const ctrl = new AbortController();
     model.current = ctrl;
+    if(chosen&&timedVisit&&/^(?:现在|赶过去|过去)?还?能(?:待|参加)多久[？?]?$/.test(text)){
+      const eta=from.end+follow+travel;
+      const left=Math.max(0,to.end-Math.max(to.start,eta));
+      const a=hm(from.end+follow)+" 走，单程 "+travel+" 分钟，预计 "+hm(eta)+" 到。"+to.title+" 在 "+hm(to.end)+" 结束，"+(left?"最多能参加 "+left+" 分钟。":"抵达时已经结束。");
+      append(old=>[...old.slice(-11),{q:text,a,source:"按示例行程试算"}]);write("");go("chat");return;
+    }
     const intent = classify(text),
       a = answer(text, context, intent),
       delta = offset(text, context.start);
@@ -516,7 +536,7 @@ export default function Workspace() {
       </div>
       <h1>{point(to.place).label}</h1>
       <p>
-        {hm(to.start)} {to.title.replace(/^张江/, "")} · 从
+        {hm(to.start)} {to.title} · 从
         {point(from.place).label}出发
       </p>
       {chosen ? (
@@ -573,12 +593,11 @@ export default function Workspace() {
         onClick={() => {
           if (!chosen) go("compare");
           else {
-            setDelay(15);
             go("delay");
           }
         }}
       >
-        {chosen ? "晚走 15 分钟会怎样？" : "比较交通方式"}
+        {chosen ? boundary : "比较交通方式"}
         <Clock3 />
       </button>
       <button
@@ -758,8 +777,10 @@ export default function Workspace() {
           {verdict(plan.margin)}
         </b>
       </div>
+      {timedVisit&&<div className="r-next"><span>{to.title} · {hm(to.end)} 结束</span>
+        <b>{windowMinutes?"最多可参加 "+windowMinutes+" 分钟":"抵达时已结束"}</b></div>}
       <Step
-        label="晚走"
+        label={"从 "+hm(from.end)+" 起再留"}
         value={delay}
         set={(v) => {
           setDelay(v);
@@ -771,11 +792,9 @@ export default function Workspace() {
       <button className={"r-tip "+(plan.slack<0?"warn":"green")} onClick={() => go("agenda")}>
         {plan.slack<0?<TriangleAlert/>:<Check/>}
         <span>
-          <b>{plan.margin >= 0 ? "后续行程无需顺延" : "先确认能否晚到"}</b>
+          <b>{decision}</b>
           <small>
-            {plan.margin >= 0
-              ? "仍按原定时间抵达或提前到场。"
-              : "本次推演不会自动改动后续日程。"}
+            {"按当前路程估算，只试算到"+point(to.place).label+"这一段。查看全天安排"}
           </small>
         </span>
       </button>
@@ -947,14 +966,12 @@ export default function Workspace() {
         </div>
       ))}
       <div className="r-suggest">
-        {(dialog.length
-          ? ["换地铁呢？", "怎么安排更从容？", "明天有什么安排？"]
-          : [
-              "晚走 20 分钟呢？",
-              "今天哪段时间最紧？",
-              "明早几点起床？",
-              "怎么安排更从容？",
-            ]
+        {([
+          chosen?.mode==="transit"?"换打车呢？":"换地铁呢？",
+          ...(room>0?["晚走 "+Math.min(90,Math.max(1,spare>0?spare:room))+" 分钟呢？"]:["几点出发？"]),
+          timedVisit&&chosen?"赶过去还能待多久？":"今天哪段时间最紧？",
+          ...(dialog.length?["为什么？"]:[]),
+        ]
         ).map((t) => (
           <button key={t} onClick={() => ask(t)}>
             {t}
