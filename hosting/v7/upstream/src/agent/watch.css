@@ -10,3 +10,11 @@
 .v7-watch .v7-rule p{margin-block:6px}
 .v7-watch summary span{margin-left:10px;font-size:12px;font-weight:400}
 .v7-watch label input[type=checkbox]{width:18px;height:18px;flex:none}
+.wl-next{border-inline-start:3px solid currentColor;padding:3px 0 3px 12px;margin:12px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wl-next[data-risk=true]{border-color:#c57d26}
+.wl-next strong,.wl-next small,.wl-next span{display:block}
+.wl-next strong{font-size:17px;line-height:1.4;margin:3px 0}
+.wl-next small,.wl-next span{font-size:13px;line-height:1.5;opacity:.82}
+.v7-watch .wl-plan .wl-step{padding:9px 0;margin:0;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+.v7-watch .wl-plan button.wl-plan-action{font-weight:600;margin:4px 0}
+.wl-plan input:not([type=checkbox]):not([type=range]){min-width:0;max-width:60%;background:transparent;color:inherit;border:0;border-bottom:1px solid color-mix(in srgb,currentColor 28%,transparent);padding:7px 0}
