@@ -179,7 +179,8 @@ export async function pulse(req,env,json,fail){
   let service,reviewed=0,alternatives=0;
   for(const {w,start} of tasks){
     if(!start||!enabled(w)){delete w.report;continue}
-    if(day(start)!==date&&start-now>(w.travel+w.early+w.preparation+w.buffer+120)*minute)continue;
+    const near=start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute;
+    if(day(start)!==date&&!near){delete w.report;continue}
     const linked=(w.match||w.previous)&&(!w.repeat||day(w.start)===date);
     let msg='',report={start,at:now},reason='';
     const ready=resolveReady(w,date,matches);
@@ -193,8 +194,13 @@ export async function pulse(req,env,json,fail){
     }else if(ready>=start){
       reason='overlap';
       msg='上一场预计 '+clock(ready)+' 结束，已与下一程冲突，请调整安排';
-    }else if(start-now>(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute&&
-        !(hour>=7&&hour<9&&day(start)===date&&reviewed===0)){
+    }else if(!near&&ready>now&&ready+w.travel*minute>start){
+      const gap=Math.floor((start-ready)/minute);
+      const shortfall=w.travel-gap;
+      reason='planned-conflict';
+      report={...report,ready,shortfall};
+      msg='两场之间只有 '+gap+' 分钟，按确认时的 '+w.travel+' 分钟路程，还差 '+shortfall+' 分钟，请提前协调';
+    }else if(!near&&!(hour>=7&&hour<9&&day(start)===date&&reviewed===0)){
       delete w.report;continue;
     }else try{
       if(!service){
@@ -242,6 +248,9 @@ export async function pulse(req,env,json,fail){
     w.report={...report,msg};
     if(w.sentDay!==date){delete w.lastTransferArrival;w.sentDay=date;w.sent=[];delete w.lastAlertLeave}
     const code=date+'|'+reason;
+    if(reason==='planned-conflict'&&report.shortfall>=w.lastShortfall+5){
+      w.sent=(w.sent||[]).filter(k=>k!==code);
+    }
     if(reason==='late-transfer'&&report.arrival>=w.lastTransferArrival+5*minute){
       w.sent=(w.sent||[]).filter(k=>k!==code);
     }
@@ -249,6 +258,7 @@ export async function pulse(req,env,json,fail){
       w.sent=w.sent.filter(k=>k!==code);
     }
     if(msg&&!w.sent?.includes(code)){
+      if(reason==='planned-conflict')w.lastShortfall=report.shortfall;
       if(reason==='late-transfer')w.lastTransferArrival=report.arrival;
       w.sent=[...(w.sent||[]),code];if(report.leave)w.lastAlertLeave=report.leave;
       alerts.push((day(start)===date?'':'次日 ')+clock(start)+' 到场 · '+modeName[w.mode]+' · '+msg+
