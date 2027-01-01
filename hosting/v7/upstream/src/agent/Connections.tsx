@@ -1,15 +1,32 @@
+import {parseVisitIntent} from "../lib/mobilityV7";
 import {useEffect,useRef,useState} from "react";
 import {clock,queryLive,type Visit} from "../r3/personalAgenda";
 import {isSite,offsetLabel} from "../r3/decisions";
 
 export type VisitGoal={kind:"moment"|"duration";opening:number;end:number;target:number};
 const hhmm=(n:number)=>new Date(n+28800000).toISOString().slice(11,16);
+function IntentInput({opening,end,disabled,change}:Pick<Parameters<typeof GoalPicker>[0],"opening"|"end"|"change"|"disabled">){
+  const [sentence,setSentence]=useState("");
+  const parsed=parseVisitIntent(sentence,opening,end);
+  return <>
+    <label>这次想怎么参加？<input disabled={disabled} autoComplete="off" maxLength={48} value={sentence} placeholder="比如，至少待四十分钟" onChange={e=>setSentence(e.target.value)}/></label>
+    {sentence.trim()&&(parsed?<button type="button" disabled={disabled} onClick={()=>{change(parsed);setSentence("")}}>
+      {parsed.kind==="duration"?"留够 "+(end-parsed.target)/60000+" 分钟 · ":""}按 {hhmm(parsed.target)} 到场试算
+    </button>:<small>尚未应用。请写一个场内时间（24 小时制）或参与时长，也可以直接在下方选择。</small>)}
+  </>
+}
+
 export function GoalPicker({opening,end,goal,change,disabled}:{opening:number;end:number;goal?:VisitGoal;change:(g?:VisitGoal)=>void;disabled:boolean}){
   const total=Math.floor((end-opening)/60000);
   if(!Number.isFinite(total)||total<6||total>1440||Math.floor((opening+28800000)/86400000)!==Math.floor((end-1+28800000)/86400000))return null;
   const slots=Array.from({length:Math.floor((total-1)/5)},(_,i)=>(i+1)*5);
   const at=(kind:VisitGoal["kind"],n:number)=>kind==="duration"?end-n*60000:opening+n*60000;
+  if(goal){
+    const n=goal.kind==="duration"?(end-goal.target)/60000:(goal.target-opening)/60000;
+    if(!slots.includes(n)){slots.push(n);slots.sort((a,b)=>a-b)}
+  }
   return <>
+    <IntentInput key={opening+"-"+end+"-"+goal?.target} opening={opening} end={end} change={change} disabled={disabled}/>
     <label>这场怎么安排<select disabled={disabled} value={goal?.kind||""} onChange={e=>{
       const kind=e.target.value;
       if(kind==="moment"||kind==="duration")change({kind,opening,end,target:at(kind,slots[Math.floor((slots.length-1)/2)])});
@@ -168,7 +185,7 @@ function DayQueue({rows,early,day}:{rows:Visit[];early:number;day:string}){
           <option value="">不跟踪</option><option value="driving">驾车</option><option value="transit">公交地铁</option>
         </select>}
     </label>
-    {eligible(prev,v)&&match(v)&&!v.exit&&<GoalPicker opening={Date.parse(v.start)} end={Date.parse(v.end)} goal={goals[key]} disabled={saving} change={g=>{setGoals({...goals,[key]:g});reset()}}/>}
+    {eligible(prev,v)&&match(v)&&!v.exit&&<GoalPicker key={key} opening={Date.parse(v.start)} end={Date.parse(v.end)} goal={goals[key]} disabled={saving} change={g=>{setGoals({...goals,[key]:g});reset()}}/>}
     {eligible(prev,v)&&match(prev)&&!prev.terminal&&Date.parse(prev.end)>Date.parse(prev.start)&&<label>
       {clock(prev.start)} 这场至少留
       <select disabled={saving} value={protect[key]||0} onChange={e=>{setProtect({...protect,[key]:+e.target.value});reset()}}>

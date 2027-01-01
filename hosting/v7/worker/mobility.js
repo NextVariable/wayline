@@ -275,7 +275,7 @@ export async function pulse(req,env,json,fail){
   const enabled=w=>!w.paused&&w.done!==date&&w.departed!==date&&w.skip!==date;
   const receipt=()=>({checked:d.checked??null,revision:d.revision||0,active:d.legs.some(w=>enabled(w)&&!!occurrence(w,now,w.skip)),
     due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute}),
-    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals'],tracked:d.legs.length});
+    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals','intent-recovery'],tracked:d.legs.length});
   if(b.action==='receipt')return json(receipt());
   if(b.action!=='check')return fail(400,'无效操作');
   if(now-d.checked<60000)return json({...receipt(),alerts:[]});
@@ -377,17 +377,33 @@ export async function pulse(req,env,json,fail){
         try{
           const alt=await estimate(service,w,mode,available,now);
           const arrival=available+alt.travel*minute;
-          if(arrival<=start&&arrival<=p.arrival-5*minute){
-            report.alternative={mode,arrival,...alt};
+          // A one-minute gain matters if it saves the confirmed visit.
+          const viable=arrival<=start;
+          if(w.goal&&p.late){
+            const previous=w.rescue?.start===start?w.rescue:undefined;
+            const edge=start-alt.travel*minute;
+            const moved=previous?.viable&&viable&&previous.edge-edge>=5*minute;
+            if((previous&&previous.viable!==viable&&(viable||previous.viable===true))||moved){
+              reason=moved?'rescue-earlier':viable?'rescue-open':'rescue-lost';
+              if(!viable)msg+='。'+modeName[mode]+'也已赶不上，预计 '+clock(arrival)+' 到达';
+              else if(!moved)msg+='。现在有可赶上的备选';
+              w.sent=(w.sent||[]).filter(k=>k!==date+'|'+reason);
+            }
+            if(!previous||previous.viable!==viable||moved)w.rescue={start,viable,edge};
+          }
+          if(viable&&(p.late&&w.goal||arrival<=p.arrival-5*minute)){
+            report.alternative={mode,arrival,edge:start-alt.travel*minute,...alt};
             msg+='。可考虑 '+clock(available)+' 改用'+modeName[mode]+
               '，按相同接驳时间估算 '+clock(arrival)+' 到达';
           }
         }catch{/* Retain the verified original route. */}
       }
+      if(w.goal&&!p.late)delete w.rescue;
+      else if(w.goal&&p.late&&w.rescue?.start!==start)w.rescue={start,viable:null};
       if(w.goal&&p.late&&msg){
         const left=Math.max(0,Math.floor((w.goal.end-p.arrival)/minute));
         msg+='。按原方式'+(left?'预计还能参加 '+left+' 分钟':'预计赶不上本场');
-        if(report.alternative)msg+='，备选可赶上目标';
+        if(report.alternative)msg+='，备选可赶上目标，最迟 '+clock(report.alternative.edge)+' 出发（不含早到和缓冲）';
       }
       if(personal&&msg)msg+='（同向行程记录 '+history.days+' 天，另留 '+personal+' 分钟）';
     }catch{msg='路线暂时无法更新，请核对交通';reason='map'}
@@ -403,6 +419,7 @@ export async function pulse(req,env,json,fail){
     w.report={...report,msg};
     if(w.sentDay!==date){delete w.lastTransferArrival;w.sentDay=date;w.sent=[];delete w.lastAlertLeave}
     const code=date+'|'+reason;
+    if(reason.startsWith('rescue-')&&ready>now)w.lastTransferArrival=report.arrival;
     if(reason==='planned-conflict'&&report.shortfall>=w.lastShortfall+5){
       w.sent=(w.sent||[]).filter(k=>k!==code);
     }
