@@ -16,6 +16,19 @@ const settings=b=>({early:b.early,preparation:b.preparation,buffer:b.buffer,acce
 const valid=b=>modes.includes(b.mode)&&Object.values(settings(b)).every(x=>Number.isInteger(x)&&x>=0&&x<=180);
 const scope=b=>b.mode+(b.repeat?':weekday':':single');
 const maxLegs=16;
+// Compare only confirmed door-to-door trips in the same duration band.
+const band=w=>scope(w)+':'+(w.travel<=30?'short':w.travel<=60?'medium':'long');
+function insights(samples){
+  const result={};
+  for(const key of new Set(samples.map(s=>s.key))){
+    const recent=samples.filter(s=>s.key===key).slice(-5);
+    const gaps=recent.map(s=>s.gap).sort((a,b)=>a-b);
+    const median=gaps[Math.floor((gaps.length-1)/2)];
+    result[key]={days:gaps.length,extra:gaps.length>=3&&median>=5?
+      Math.min(30,Math.ceil(median/5)*5):0};
+  }
+  return result;
+}
 function state(d,now){
   // Migrate existing encrypted one-leg subscriptions without changing their scope.
   if(!d.legs){
@@ -23,15 +36,21 @@ function state(d,now){
     for(const k of ['watch','skip','report','sent','sentDay'])delete d[k];
   }
   d.legs=d.legs.filter(w=>now<w.expires+(w.repeat?0:90*minute));
+  d.samples=d.calibration?(d.samples||[]).filter(x=>now-x.at<30*86400000):[];
+  for(const w of d.legs){
+    if(!d.calibration||w.departed!==day(now))delete w.leftAt;
+    if(!d.calibration||w.done!==day(now))delete w.elapsed;
+  }
   d.prefs??={};d.patterns??={};
   for(const k of Object.keys(d.patterns))if(now-d.patterns[k].at>30*86400000)delete d.patterns[k];
   return d;
 }
 function view(d){
-  const legs=d.legs.map(({id,start,repeat,mode,report,skip,paused,done,departed,changed,match,expires,early,buffer,access,preparation})=>
-    ({id,start,repeat,mode,report,skip,paused,done,departed,changed,linked:!!match,expires,early,buffer,access,preparation}));
+  const legs=d.legs.map(({id,start,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,match,expires,early,buffer,access,preparation})=>
+    ({id,start,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,linked:!!match,expires,early,buffer,access,preparation}));
   return {revision:d.revision||0,checked:d.checked,summary:d.summary,active:legs[0]||null,legs,
     report:legs[0]?.report,skip:legs[0]?.skip,learning:!!d.learning,brief:d.brief!==false,
+    calibration:!!d.calibration,insights:insights(d.samples),
     prefs:d.prefs,candidates:Object.fromEntries(Object.entries(d.patterns).filter(([,x])=>x.count>=3))};
 }
 function learn(d,w,now){
@@ -127,17 +146,48 @@ export async function configure(req,env,id,json,fail){
     if(typeof b.enabled!=='boolean')return bad();
     d[b.action]=b.enabled;
     if(!d.learning)d.patterns={};
+  }else if(b.action==='calibration'){
+    if(typeof b.enabled!=='boolean')return bad();
+    d.calibration=b.enabled;
+    if(!b.enabled){
+      d.samples=[];
+      for(const w of d.legs){delete w.leftAt;delete w.elapsed}
+    }
+  }else if(b.action==='clearSamples'){
+    if(!d.samples.some(x=>x.key===b.key))return bad();
+    d.samples=d.samples.filter(x=>x.key!==b.key);
   }else if(['pauseAll','resumeAll'].includes(b.action)){
     for(const w of d.legs)if(!w.changed){w.paused=b.action==='pauseAll';delete w.report;}
   }else{
     const w=b.id?d.legs.find(x=>x.id===b.id):d.legs.length===1?d.legs[0]:null;
     if(!w)return bad();
-    if(b.action==='stop')d.legs=d.legs.filter(x=>x!==w);
+    if(b.action==='countTrip'||b.action==='ignoreTrip'){
+      if(!d.calibration||w.done!==day(now)||!w.elapsed)return bad();
+      if(b.action==='countTrip'){
+        const key=band(w),date=day(now);
+        d.samples=d.samples.filter(x=>x.key!==key||x.date!==date);
+        d.samples.push({key,date,at:Date.parse(date+'T00:00:00+08:00'),id:w.id,gap:w.elapsed-w.travel});
+        d.samples=d.samples.filter(x=>x.key!==key||d.samples.filter(y=>y.key===key).slice(-5).includes(x));
+      }
+      delete w.elapsed;
+    }else if(b.action==='stop')d.legs=d.legs.filter(x=>x!==w);
     else if(b.action==='pause'||b.action==='resume'){if(w.changed)return bad();w.paused=b.action==='pause';}
     else if(b.action==='skip'&&w.repeat)w.skip=day(now);
     else if(['depart','arrive','undo'].includes(b.action)){
       const active=occurrence(w,now,null)||occurrence(w,now-90*minute,null);
       if(!active||day(active)!==day(now)||w.paused||w.skip===day(now))return bad();
+      if(b.action==='undo'){
+        d.samples=d.samples.filter(x=>x.id!==w.id||x.date!==day(now));
+        delete w.elapsed;delete w.leftAt;
+      }else if(d.calibration){
+        if(w.done===day(now))return bad();
+        if(b.action==='depart')w.leftAt??=now;
+        else if(w.leftAt){
+          const elapsed=Math.round((now-w.leftAt)/minute);
+          if(elapsed>=2&&elapsed<=720)w.elapsed=elapsed;
+          delete w.leftAt;
+        }
+      }
       w.done=b.action==='arrive'?day(now):null;w.departed=b.action==='depart'?day(now):null;
     }else return bad();
     delete w.report;
@@ -164,7 +214,7 @@ export async function pulse(req,env,json,fail){
   const enabled=w=>!w.paused&&w.done!==date&&w.departed!==date&&w.skip!==date;
   const receipt=()=>({checked:d.checked??null,revision:d.revision||0,active:d.legs.some(w=>enabled(w)&&!!occurrence(w,now,w.skip)),
     due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute}),
-    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery'],tracked:d.legs.length});
+    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback'],tracked:d.legs.length});
   if(b.action==='receipt')return json(receipt());
   if(b.action!=='check')return fail(400,'无效操作');
   if(now-d.checked<60000)return json({...receipt(),alerts:[]});
@@ -268,8 +318,14 @@ export async function pulse(req,env,json,fail){
   if(fresh&&d.brief!==false&&hour>=7&&hour<9&&rows.length&&d.morning!==date){
     const first=tasks.find(({w,start})=>start&&day(start)===date&&enabled(w)&&w.report?.leave>now&&w.report.leave>=(w.report.ready||0));
     d.morning=date;
+    const history=first&&insights(d.samples)[band(first.w)];
+    // Count any live slowdown already included in this morning's estimate.
+    const extra=history?history.extra-first.w.buffer-Math.max(0,first.w.report.travel-first.w.travel):0;
+    const earlier=first&&first.w.report.leave-extra*minute;
+    const hint=extra>=5&&earlier>=Math.max(now,first.w.report.ready||0)?
+      '你确认过的相近行程常比计划久，想更稳妥可在 '+clock(earlier)+' 出发。':'';
     alerts.unshift('今日还有 '+rows.length+' 项安排，首项 '+rows[0].start.slice(11,16)+'。'+
-      (first?'已跟踪的 '+clock(first.start)+' 这一程，'+modeName[first.w.mode]+'约 '+first.w.report.travel+' 分钟，建议 '+clock(first.w.report.leave)+' 出发。':'请核对出发地点与交通。'));
+      (first?'已跟踪的 '+clock(first.start)+' 这一程，'+modeName[first.w.mode]+'约 '+first.w.report.travel+' 分钟，建议 '+clock(first.w.report.leave)+' 出发。'+hint:'请核对出发地点与交通。'));
   }
   const latest=(await openVault(env,'sync/'+key)).data;
   if(latest.current?.updated!==feed?.updated||latest.dismissed!==snapshot.dismissed)return fail(409,'来源已更新，请重新复核');
