@@ -230,3 +230,58 @@ test('morning compares later handoffs, surfaces only the tightest and stays quie
   d.checked-=2*min;
   assert.deepEqual((await check()).alerts,[]);
 });
+
+async function chain(t,{minimum=20,independent=false,paused=false,late=10}={}){
+  t.mock.method(Date,'now',()=>base);
+  const rows=[['A',-10,20],['B',40,60],['C',85,115],['D',140,180]].map(([title,a,b])=>({title,location:title,start:iso(a),end:iso(b)}));
+  const hashes=rows.map(r=>createHash('sha256').update(JSON.stringify([r.title,r.start,r.location])).digest('hex'));
+  const legs=rows.slice(1).map((r,i)=>({
+    id:r.title,from:{...from,name:r.title},to,mode:'driving',travel:20,early:0,preparation:0,buffer:0,access:0,
+    start:Date.parse(r.start),expires:Date.parse(r.start),match:hashes[i+1],previous:i===1&&independent?null:hashes[i],
+    ready:Date.parse(rows[i].end),minimum:i===1?minimum:0,paused:i===0&&paused
+  }));
+  const d={legs},current={updated:base,expires:base+6*3600000,rows};
+  const api=make((_,k)=>({data:k.startsWith('sync/')?{current}:d,save(){}}),
+    ()=>({route:async({places,mode})=>({source:'amap',mode,duration:(places[0].name==='B'?20+late:20)*60,observedAt:base})}),
+    ()=>({route:true}),timing.leaveBy,timing.signal);
+  const check=()=>api.pulse(new Request('https://example.invalid',{method:'POST',headers:{'content-length':'50'},body:JSON.stringify({action:'check',owner:'a'})}),
+    {WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'},x=>x,assert.fail);
+  const first=await check();
+  d.checked-=2*min;
+  assert.deepEqual((await check()).alerts,[]);
+  return {legs,first};
+}
+test('protect minimum visit and absorb delay before unaffected fourth event',async t=>{
+  const {legs,first}=await chain(t);
+  assert.equal(legs[1].report.ready,base+70*min);
+  assert.equal(legs[1].report.arrival,base+90*min);
+  assert.match(first.alerts.join(' '),/至少留 20 分钟.*晚到 5 分钟/);
+  assert.equal(legs[2].report.ready,base+115*min);
+});
+for(const args of [{minimum:0},{independent:true},{paused:true},{late:0}]){
+  test('do not manufacture downstream delay '+JSON.stringify(args),async t=>{
+    const {legs}=await chain(t,args);
+    assert.equal(legs[1].report.ready,base+60*min);
+    assert.equal(legs[1].report.inbound,undefined);
+  });
+}
+test('new conflict cannot propose leaving before inbound arrival',async t=>{
+  const {legs}=await chain(t,{late:35});
+  assert.match(legs[1].report.msg,/冲突/);
+  assert.equal(legs[1].report.leave,undefined);
+});
+
+test('preview keeps public transit when feasible and recovers with a faster mode when needed',async()=>{
+  const {stripTypeScriptTypes}=await import('node:module');
+  const source=read('./upstream/src/agent/Connections.tsx');
+  const code=source.slice(source.indexOf('function chooseRoute('),source.indexOf('function DayQueue('));
+  const {chooseRoute}=await import('data:text/javascript,'+encodeURIComponent(stripTypeScriptTypes('export '+code)));
+  const car={mode:'driving',travel:20,early:5,buffer:5};
+  const metro={...car,mode:'transit',travel:35};
+  const options=[car,metro];
+  assert.equal(chooseRoute(options,base,base+45*min,true),metro);
+  assert.equal(chooseRoute(options,base,base+44*min,true),car);
+  assert.equal(chooseRoute(options,base,base+60*min,false),car);
+  assert.equal(chooseRoute([],base,base+30*min,true),undefined);
+  assert.equal(chooseRoute([metro],base,base+30*min,true),metro);
+});
