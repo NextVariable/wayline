@@ -5,7 +5,7 @@ import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
 export type Input={from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
-type Leg=Pref&{elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
+type Leg=Pref&{minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
   report?:{personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
 type Snapshot={routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
@@ -94,7 +94,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       const id={id:w.id},r=w.report,done=w.done===today,moving=w.departed===today,skip=w.skip===today;
       return <div key={w.id} className="v7-rule">
         <b>{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} 到场 · {labels[w.mode]}</b>
-        <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}</small>
+        <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}{w.minimum?" · 前一场至少留 "+w.minimum+" 分钟":""}</small>
         {done&&w.elapsed!==undefined&&<div>
           <p>从标记出发到到达约 {w.elapsed} 分钟，计划 {w.travel} 分钟。按原方式走完、途中没有额外停留吗？</p>
           {button("是，计入估算","countTrip",id)}{button("这次不计入","ignoreTrip",id)}
@@ -157,7 +157,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   </details>
 }
 
-type LiveLeg=Input&Pref&{id:string;ready:number;moving:boolean};
+type LiveLeg=Input&Pref&{minimum?:number;inboundId?:string;id:string;ready:number;moving:boolean};
 const distance=(a:Point,b:Point)=>111195*Math.hypot(a.lat-b.lat,(a.lng-b.lng)*Math.cos(a.lat*Math.PI/180));
 // Keep only distances and timestamps for this visible session.
 function departureProbe(){
@@ -228,11 +228,13 @@ function Live({revision,count}:{revision:number;count:number}){
         const origin=fix;
         if(last&&now-last<interval&&anchor&&distance(anchor,origin)<300)return;
         let cursor=now;
+        const arrivals=new Map<string,number>();
         const result:string[]=[];
         for(const [i,w] of rows.entries()){
           if(!valid())return;
           const from=i?w.from:origin;
-          const available=Math.max(cursor,w.ready||0);
+          const inbound=w.inboundId?arrivals.get(w.inboundId):undefined;
+          const available=Math.max(now,w.moving?0:w.ready||0,!w.moving&&inbound?inbound+(w.minimum||0)*60000:0);
           const options=async(mode:LiveLeg["mode"])=>{
             const res=await fetch("/api/route",{method:"POST",signal:AbortSignal.any([signal,AbortSignal.timeout(16000)]),headers:{"Content-Type":"application/json"},body:JSON.stringify({places:[from,w.to],mode,departure:mode==="transit"?new Date(available).toISOString():undefined})});
             if(!res.ok)throw Error();
@@ -248,6 +250,7 @@ function Live({revision,count}:{revision:number;count:number}){
           const leave=w.start-(best.mins+w.early+w.buffer)*60000;
           if(!i)interval=refreshMs(leave,now,w.moving);
           cursor=(w.moving?available:Math.max(available,leave))+best.mins*60000;
+          arrivals.set(w.id,cursor);
           const late=Math.ceil((cursor-w.start)/60000);
           const action=late>0?"预计晚到 "+late+" 分":w.moving?"途中":now>=leave?"现在出发":now>=leave-w.preparation*60000?"开始准备":"建议 "+time(leave)+" 出发";
           result.push(time(w.start)+" · "+(best.mode!==w.mode?"建议改乘":"")+labels[best.mode]+" "+best.mins+" 分 · "+action+" · 预计 "+time(cursor)+" 到");
