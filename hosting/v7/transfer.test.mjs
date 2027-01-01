@@ -11,12 +11,12 @@ const make=new Function('openVault','createTravelServices','mapSettings','leaveB
   '\nreturn {pulse,configure}');
 const min=60000,base=Date.parse('2027-01-01T12:00:00+08:00');
 const iso=n=>new Date(base+n*min).toISOString();
-async function run(t,{end=40,cancel=false,duplicate=false,offline=false,stale=false}={}){
+async function run(t,{end=40,start=60,cancel=false,duplicate=false,offline=false,stale=false}={}){
   let now=base;
   t.mock.method(Date,'now',()=>now);
   const row={title:'A',location:'B',start:iso(-60),end:iso(end)};
   const previous=createHash('sha256').update(JSON.stringify([row.title,row.start,row.location])).digest('hex');
-  const w={start:base+60*min,expires:base+60*min,ready:base+10*min,previous,
+  const w={start:base+start*min,expires:base+start*min,ready:base+10*min,previous,
     mode:'transit',travel:30,access:0,early:0,preparation:0,buffer:0};
   const d={legs:[w]},feed={updated:base-(stale?150:1)*min,expires:base+120*min,rows:cancel?[]:duplicate?[row,row]:[row]};
   const calls=[];
@@ -65,4 +65,16 @@ test('early finish keeps the original mode',async t=>{
   const {calls,w}=await run(t,{end:5});
   assert.equal(w.report.ready,base+5*min);
   assert.ok(calls.every(c=>c.mode==='transit'));
+});
+test('detect evening handoff risk without pretending to know live evening traffic',async t=>{
+  const {first,calls,extend}=await run(t,{start:360,end:340});
+  assert.match(first.alerts[0],/只有 20 分钟.*还差 10 分钟/);
+  assert.deepEqual((await extend(342)).alerts,[]);
+  assert.match((await extend(346)).alerts[0],/还差 16 分钟/);
+  assert.equal(calls.length,0);
+});
+test('comfortable evening transfer stays quiet',async t=>{
+  const {first,calls}=await run(t,{start:360,end:300});
+  assert.deepEqual(first.alerts,[]);
+  assert.equal(calls.length,0);
 });
