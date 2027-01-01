@@ -78,3 +78,81 @@ test('comfortable evening transfer stays quiet',async t=>{
   assert.deepEqual(first.alerts,[]);
   assert.equal(calls.length,0);
 });
+
+function feedback(t){
+  let now=base;
+  t.mock.method(Date,'now',()=>now);
+  const d={legs:[]};
+  const api=make((_,key)=>({data:d,save(){}}),null,null,timing.leaveBy,timing.signal);
+  const call=async(action,extra={})=>api.configure(new Request('https://example.invalid',{method:'POST',
+    body:JSON.stringify({action,revision:d.revision||0,...extra})}),{WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'},'a',x=>x,(n,msg)=>{throw Error(n+msg)});
+  async function trip(day,gap,mode='transit',travel=25){
+    now=base+day*86400000;
+    const id='leg'+d.legs.length+'-'+day+'-'+mode;
+    d.legs.push({id,travel,start:now+60*min,expires:now+60*min,mode,repeat:false});
+    await call('depart',{id});
+    now+=(travel+gap)*min;
+    const result=await call('arrive',{id});
+    return {id,result};
+  }
+  return {trip,call,d};
+}
+test('opt in and count only confirmed samples, undo suppresses learning',async t=>{
+  const {trip,call,d}=feedback(t);
+  const off=await trip(0,10);
+  assert.equal(off.result.legs[0].elapsed,undefined);
+  await call('calibration',{enabled:true});
+  const {id,result}=await trip(1,10);
+  assert.equal(result.legs[0].elapsed,35);
+  assert.deepEqual(result.insights,{});
+  await call('countTrip',{id});
+  assert.equal(d.samples.length,1);
+  await call('undo',{id});
+  assert.equal(d.samples.length,0);
+});
+test('robust buffer respects bands, confirmed preferences and reset',async t=>{
+  const {trip,call,d}=feedback(t);
+  await call('calibration',{enabled:true});
+  for(const [i,gap] of [8,7,50].entries()){
+    const {id}=await trip(i,gap);
+    const result=await call('countTrip',{id});
+    assert.equal(result.insights['transit:single:short'].extra,i===2?10:0);
+  }
+  assert.deepEqual(d.prefs,{});
+  const {id}=await trip(3,10,'driving');
+  const x=await call('countTrip',{id});
+  assert.equal(x.insights['driving:single:short'].extra,0);
+  await call('clearSamples',{key:'transit:single:short'});
+  assert.equal(d.samples.length,1);
+  await call('calibration',{enabled:false});
+  assert.deepEqual(d.samples,[]);
+});
+test('skip, daily deduplication, expiry and cap',async t=>{
+  const {trip,call,d}=feedback(t);
+  await call('calibration',{enabled:true});
+  for(const day of [0,0,1,2,3,4,5]){
+    const {id}=await trip(day,6);
+    await call('countTrip',{id});
+    assert.equal(d.samples.length,Math.min(day+1,5));
+  }
+  const {id}=await trip(37,20);
+  await call('ignoreTrip',{id});
+  assert.equal(d.samples.length,0);
+});
+
+test('morning advice accounts for delays already priced in and does not change a rule',async t=>{
+  const now=base-240*min;
+  t.mock.method(Date,'now',()=>now);
+  for(const [duration,expected] of [[25,true],[33,false]]){
+    const w={start:now+120*min,expires:now+120*min,mode:'transit',travel:25,early:0,preparation:0,access:0,buffer:0};
+    const d={legs:[w],calibration:true,samples:[1,2,3].map(n=>({key:'transit:single:short',gap:10,at:now-86400000*n}))};
+    const feed={updated:now,expires:w.start,rows:[{start:iso(-120),end:iso(-90)}]};
+    const api=make((_,k)=>({data:k.startsWith('sync/')?{current:feed}:d,save(){}}),
+      ()=>({route:async()=>({source:'amap',mode:w.mode,duration:duration*60,observedAt:now})}),
+      ()=>({route:true}),timing.leaveBy,timing.signal);
+    const response=await api.pulse(new Request('https://example.invalid',{method:'POST',headers:{'content-length':'50'},body:JSON.stringify({action:'check',owner:'a'})}),
+      {WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'},x=>x,assert.fail);
+    assert.equal(response.alerts[0].includes('09:25'),expected);
+    assert.equal(w.buffer,0);
+  }
+});
