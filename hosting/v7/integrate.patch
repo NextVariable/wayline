@@ -57,7 +57,7 @@ index a8f1ae8..9ff127d 100644
 + return <details className="journey-check trip-orders">
     <summary>{trip.cities.join(" · ")}　{missing.join("、")}待核实</summary>
 diff --git a/upstream/src/r3/PersonalLive.tsx b/upstream/src/r3/PersonalLive.tsx
-index 8b033fc..0624fea 100644
+index 8b033fc..bfd3c06 100644
 --- a/upstream/src/r3/PersonalLive.tsx
 +++ b/upstream/src/r3/PersonalLive.tsx
 @@ -1,3 +1,5 @@
@@ -169,7 +169,7 @@ index 8b033fc..0624fea 100644
 +  const travelChecks=<>
 +    {isSite&&<Watch owner={p.owner} key={routeKey} now={p.now} count={rows.filter(x=>!x.allDay&&Date.parse(x.start)>p.now).length}
 +                  input={origin&&selected?.to&&shape&&state?.response&&!selected.allDay&&!selected.review&&!clashes.length&&!kept&&!stale&&!archive.expired&&!p.calendarError&&p.now-state.response.observed<300000&&state.index===0?
-+        {from:origin,to:selected.to,available,start:Date.parse(selected.start),travel:minutes,mode:state.mode,early:reserve,
++        {from:origin,to:selected.to,available,eventEnd:selected.terminal||selected.stay||selected.exit?undefined:Date.parse(selected.end),start:Date.parse(selected.start),travel:minutes,mode:state.mode,early:reserve,
 +                    match:selected.id.startsWith("event:owner-import:feed:")?JSON.stringify([selected.title,selected.start,selected.where]):undefined}:undefined}/>}
 +    {!stale&&!archive.failed&&!archive.expired&&!kept&&<Connections key={JSON.stringify([reserve,rows.map(v=>[v.id,v.start,v.end,v.to,v.arrival,v.review])])} visits={rows} early={reserve} day={day} now={p.now}/>}
 +    {archive.date&&<button className="import-note" onClick={info}>{archive.updated?"日历与订单 · "+archive.date.slice(5).replace("-","/")+" "+clock(new Date(archive.updated).toISOString())+" 更新":"Google 日历 · "+archive.date.slice(5).replace("-","/")+" 一次导入"} <Info/></button>}

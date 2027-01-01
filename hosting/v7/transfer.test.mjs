@@ -285,3 +285,47 @@ test('preview keeps public transit when feasible and recovers with a faster mode
   assert.equal(chooseRoute([],base,base+30*min,true),undefined);
   assert.equal(chooseRoute([metro],base,base+30*min,true),metro);
 });
+
+function visitFixture(t,kind='moment'){
+  let now=base;
+  t.mock.method(Date,'now',()=>now);
+  const row={source:'calendar',title:'session',location:'venue',start:iso(10),end:iso(75)};
+  const feed={current:{updated:base,expires:base+120*min,rows:[row]}};
+  const d={legs:[]};
+  const api=make((_,k)=>({data:k.startsWith('sync/')?feed:d,save(){}}),
+    ()=>({route:async({mode})=>({source:'amap',mode,observedAt:now,duration:mode==='driving'?600:1800})}),
+    ()=>({route:true}),timing.leaveBy,timing.signal);
+  const env={WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'};
+  const req=body=>new Request('https://example.invalid',{method:'POST',headers:{'content-length':'80'},
+    body:JSON.stringify({owner:'a',revision:d.revision||0,...body})});
+  const goal={kind,opening:base+10*min,target:base+20*min,end:base+75*min};
+  const leg={goal,match:JSON.stringify([row.title,row.start,row.location]),start:goal.target,
+    from:{lat:31,lng:121},to:{lat:32,lng:120},travel:15,mode:'transit',early:0,access:0,buffer:0,preparation:0};
+  const add=(extra={})=>api.configure(req({action:'start',...leg,...extra}),env,'a',x=>x,n=>n);
+  return {row,d,feed,leg,add,check:()=>{now+=2*min;return api.pulse(req({action:'check'}),env,x=>x,assert.fail)}};
+}
+for(const kind of ['moment','duration'])test('respect visit intent and suppress repeats: '+kind,async t=>{
+  const {add,check,d}=visitFixture(t,kind);
+  assert.equal((await add()).legs[0].goal.kind,kind);
+  const first=await check();
+  assert.match(first.alerts[0],kind==='moment'?/12:20 关键环节/:/至少参加 55 分钟/);
+  assert.match(first.alerts[0],/还能参加 43 分钟.*备选可赶上/);
+  assert.equal(d.legs[0].mode,'transit');
+  assert.deepEqual((await check()).alerts,[]);
+});
+test('changed end pauses instead of promising attendance',async t=>{
+  const {add,check,row,d}=visitFixture(t);
+  await add();row.end=iso(45);
+  assert.match((await check()).alerts[0],/已暂停/);
+  assert.equal(d.legs[0].paused,true);
+  assert.deepEqual((await check()).alerts,[]);
+});
+test('reject out-of-window, recurring, ambiguous, stale and duplicate goals',async t=>{
+  const {add,leg,feed,row}=visitFixture(t);
+  assert.equal(await add({repeat:true}),400);
+  assert.equal(await add({goal:{...leg.goal,end:leg.start}}),400);
+  assert.equal(await add({start:leg.start+min}),400);
+  feed.current.rows.push(row);assert.equal(await add(),409);feed.current.rows.pop();
+  feed.current.updated-=180*min;assert.equal(await add(),409);feed.current.updated=base;
+  await add();assert.equal(await add({goal:null,start:leg.goal.opening}),409);
+});
