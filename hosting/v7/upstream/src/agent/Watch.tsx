@@ -6,7 +6,7 @@ import {wgsToGcj} from "../lib/trackCoordinates";
 type Point={lat:number;lng:number};
 export type Input={eventEnd?:number;from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
-type Leg=Pref&{hotelIn?:number;hotelOut?:number;station?:number;important?:boolean;stayUntil?:number;goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
+type Leg=Pref&{autoRescue?:boolean;switched?:{original:{mode:Input["mode"]};at:number;late:number};hotelIn?:number;hotelOut?:number;station?:number;important?:boolean;stayUntil?:number;goal?:VisitGoal;minimum?:number;elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
   report?:{alternative?:{mode:Input["mode"];travel:number;edge?:number};personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
 type Cue={id:string;from:string;to:string;opening:number;end:number;start:number;until:number;gap:number;reserve:number;advice:string};
 type Snapshot={cue?:Cue;reserve:number;ignored:number;routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
@@ -89,11 +89,13 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
     if(!el){note(cue?.id||"");return}
     el.open=true;el.querySelector("summary")?.focus();el.scrollIntoView({block:"start"});
   };
+  const changedMode=legs.find(w=>w.id===decision?.id)?.switched;
   const ordered=decision?[...legs].sort((a,b)=>Number(b.id===decision.id)-Number(a.id===decision.id)):legs;
   return <>{decision&&<section className="wl-next" data-risk={decision.rank<=1}>
     <small>{decision.target}</small>
     <strong>{decision.action}</strong>
     <span>{decision.detail}</span>
+    {changedMode&&<small>已按授权调整本程提醒，原定{labels[changedMode.original.mode]}预计晚 {changedMode.late} 分钟。可在出行提醒里恢复。</small>}
   </section>}
   {cue&&!decision&&<section className="wl-next v7-watch wl-review" data-risk="true">
     <small>今天 · {local(cue.end).slice(11,16)} 结束，{local(cue.start).slice(11,16)} 开始下一场</small>
@@ -122,6 +124,14 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       return <div key={w.id} className="v7-rule">
         <b>{w.important?"重要 · ":""}{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} {w.hotelIn?"到店":w.station?"到站 · "+time(w.station)+" 班次":w.hotelOut?"从酒店出发 · 到场":w.goal?.kind==="moment"?"关键环节":w.goal?"到场 · 至少参加 "+Math.floor((w.goal.end-w.start)/60000)+" 分钟":"到场"} · {labels[w.mode]}</b>
         <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}{w.minimum?" · 前一场至少留 "+w.minimum+" 分钟":""}</small>
+        {!done&&!moving&&!w.changed&&!w.repeat&&w.mode!=="walking"&&w.start>now&&(w.switched?<div>
+          <small>{time(w.switched.at)} 原定{labels[w.switched.original.mode]}预计晚 {w.switched.late} 分钟，本程提醒已调整为{labels[w.mode]}。未叫车或购票。</small>
+          {button("恢复原定"+labels[w.switched.original.mode],"restoreMode",id)}
+        </div>:<details>
+          <summary>{w.autoRescue?"已授权本程自动调整一次":"赶不上时怎么办"}</summary>
+          <label>允许本程改用{labels[w.mode==="driving"?"transit":"driving"]}提醒<input type="checkbox" checked={!!w.autoRescue} disabled={busy||!!w.paused&&!w.autoRescue} onChange={e=>save("autoRescue",{...id,enabled:e.target.checked})}/></label>
+          <small>当天后台复查发现原方式会迟到，备选仍能留够准备、早到和缓冲时间时，调整一次。只改本程提醒，不叫车、不购票。检查可能延迟。</small>
+        </details>)}
         {w.stayUntil&&w.stayUntil>now&&!done&&!moving&&!w.paused&&<p>按前程到达标记，至少留到 {time(w.stayUntil)}。{w.stayUntil+w.travel*60000>w.start?"按确认时路程，留够时间后会晚到，请核对下一程。":""}</p>}
         {done&&w.elapsed!==undefined&&<div>
           <p>从标记出发到到达约 {w.elapsed} 分钟，计划 {w.travel} 分钟。按原方式走完、途中没有额外停留吗？</p>

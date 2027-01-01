@@ -286,14 +286,14 @@ test('preview keeps public transit when feasible and recovers with a faster mode
   assert.equal(chooseRoute([metro],base,base+30*min,true),metro);
 });
 
-function visitFixture(t,kind='moment',drive=()=>600){
+function visitFixture(t,kind='moment',drive=()=>600,transit=()=>1800){
   let now=base;
   t.mock.method(Date,'now',()=>now);
   const row={source:'calendar',title:'session',location:'venue',start:iso(10),end:iso(75)};
   const feed={current:{updated:base,expires:base+120*min,rows:[row]}};
   const d={legs:[]};
   const api=make((_,k)=>({data:k.startsWith('sync/')?feed:d,save(){}}),
-    ()=>({route:async({mode})=>({source:'amap',mode,observedAt:now,duration:mode==='driving'?drive():1800})}),
+    ()=>({route:async({mode})=>({source:'amap',mode,observedAt:now,duration:mode==='driving'?drive():transit()})}),
     ()=>({route:true}),timing.leaveBy,timing.signal);
   const env={WAYLINE_PRIVATE_SYNC:'1',WAYLINE_MAP_OWNER:'a'};
   const req=body=>new Request('https://example.invalid',{method:'POST',headers:{'content-length':'80'},
@@ -302,7 +302,7 @@ function visitFixture(t,kind='moment',drive=()=>600){
   const leg={goal,match:JSON.stringify([row.title,row.start,row.location]),start:goal.target,
     from:{lat:31,lng:121},to:{lat:32,lng:120},travel:15,mode:'transit',early:0,access:0,buffer:0,preparation:0};
   const add=(extra={})=>api.configure(req({action:'start',...leg,...extra}),env,'a',x=>x,n=>n);
-  return {row,d,feed,leg,add,check:()=>{now+=2*min;return api.pulse(req({action:'check'}),env,x=>x,assert.fail)}};
+  return {row,d,feed,leg,add,save:body=>api.configure(req({id:d.legs[0]?.id,...body}),env,'a',x=>x,n=>n),check:()=>{now+=2*min;return api.pulse(req({action:'check'}),env,x=>x,assert.fail)}};
 }
 for(const kind of ['moment','duration'])test('respect visit intent and suppress repeats: '+kind,async t=>{
   const {add,check,d}=visitFixture(t,kind);
@@ -605,4 +605,48 @@ for(const [name,change] of Object.entries({
 }))test('review excludes '+name,async t=>{
   const f=reviewFixture(t);await f.watch({action:'reserve',minutes:30});change(f);
   assert.equal((await f.watch()).cue,null);assert.deepEqual((await f.pulse()).alerts,[]);
+});
+
+test('delegate one recovery, update subsequent checks, restore original settings and withdraw authority',async t=>{
+  const {add,save,check,d}=visitFixture(t);
+  await add({buffer:1,early:1,preparation:2});
+  const consent=await save({action:'autoRescue',enabled:true});
+  const result=await check();
+  assert.match(result.alerts[0],/驾车.*公交地铁预计晚到 12 分钟.*已按授权.*12:06 准备.*12:18 到达.*12:08 出发/);
+  assert.equal(result.revision,consent.revision+1);
+  const w=d.legs[0];
+  assert.equal(w.mode,'driving');assert.equal(w.autoRescue,false);
+  assert.equal(w.report.alternative,undefined);
+  assert.equal(w.report.arrival,base+18*min);
+  assert.deepEqual((await check()).alerts,[]);
+  assert.equal(await save({action:'autoRescue',enabled:true}),400);
+  assert.equal(await save({action:'restoreMode',revision:consent.revision}),409);
+  const restored=(await save({action:'restoreMode'})).legs[0];
+  assert.equal(restored.mode,'transit');assert.equal(restored.travel,15);
+  assert.equal(restored.switched,undefined);assert.equal(restored.report,undefined);
+  await check();assert.equal(w.mode,'transit');
+});
+for(const [name,adjust] of Object.entries({
+  revoked:f=>f.save({action:'autoRescue',enabled:false}),
+  preference:f=>{f.d.prefs['driving:single']={access:9}},
+  preparation:f=>{f.d.legs[0].preparation=9},
+  stale:f=>{f.feed.current.updated=base-125*min},
+  changed:f=>{f.row.end=iso(30)},
+  paused:f=>f.save({action:'pause'}),
+  departed:f=>f.save({action:'depart'})
+}))test('no autonomous change when '+name,async t=>{
+  const f=visitFixture(t);await f.add();await f.save({action:'autoRescue',enabled:true});
+  await adjust(f);await f.check();assert.equal(f.d.legs[0].mode,'transit');
+});
+for(const feasible of [true,false])test('transit must work at actual planned departure '+feasible,async t=>{
+  let calls=0;
+  const f=visitFixture(t,'moment',()=>1800,()=>++calls===1||feasible?600:1200);
+  await f.add({mode:'driving'});await f.save({action:'autoRescue',enabled:true});
+  await f.check();
+  assert.equal(calls,2);assert.equal(f.d.legs[0].mode,feasible?'transit':'driving');
+});
+test('consent cannot be smuggled through initial route or applied to walking',async t=>{
+  const f=visitFixture(t);await f.add({mode:'walking',autoRescue:true});
+  assert.equal(f.d.legs[0].autoRescue,undefined);
+  assert.equal(await f.save({action:'autoRescue',enabled:true}),400);
 });
