@@ -6,8 +6,8 @@ type Point={lat:number;lng:number};
 export type Input={from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
 type Leg=Pref&{elapsed?:number;travel:number;id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
-  report?:{start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
-type Snapshot={calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
+  report?:{personal?:number;start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
+type Snapshot={routeMemory:boolean;routeCount:number;calibration:boolean;insights:Record<string,{days:number;extra:number}>;revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
 const time=(n:number)=>local(n).slice(11,16);
 const point=({lat,lng}:Point)=>({lat,lng});
@@ -44,7 +44,21 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
   const params={early:values.early,preparation:values.preparation,buffer:values.buffer,access:input?.mode==="driving"?values.access:0};
   const duration=(input?.travel??0)+params.access;
   const sampleKey=scope+":"+(duration<=30?"short":duration<=60?"medium":"long");
-  const insight=snapshot?.insights?.[sampleKey];
+  const [match,matched]=useState<{key:string;days:number;extra:number}>();
+  const lookup=input&&snapshot?.routeMemory?JSON.stringify({action:"routeHistory",revision:snapshot.revision,
+    from:point(input.from),to:point(input.to),mode:input.mode,repeat}):"";
+  useEffect(()=>{
+    matched(undefined);
+    if(!lookup)return;
+    const controller=new AbortController();
+    void fetch("/api/v7/watch",{method:"POST",headers:{"Content-Type":"application/json"},body:lookup,
+      signal:controller.signal,cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{
+        if(!controller.signal.aborted&&data?.history)matched({key:lookup,...data.history});
+      }).catch(()=>{ /* ordinary estimates remain available */ });
+    return ()=>controller.abort();
+  },[lookup]);
+  const sameRoute=match?.key===lookup&&match.days>=3?match:undefined;
+  const insight=sameRoute??snapshot?.insights?.[sampleKey];
   const plan=input?leaveBy({...input,...params,travel:input.travel+params.access,now,delay}):null;
   const save=async(action:string,extra:Record<string,unknown>={})=>{
     if(!snapshot||busy)return;
@@ -67,10 +81,10 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
     <summary>出行提醒<span>{legs.some(w=>w.done===today&&w.elapsed!==undefined)?"核对实际用时":plan&&insight&&insight.extra>params.buffer?"有新的缓冲建议":legs.length?legs.length+" 条规则":count?count+" 项待出发":"暂无待出发的行程"}</span></summary>
     {snapshot?.calibration&&insight&&insight.extra>params.buffer&&plan&&<div className="v7-rule">
       <b>建议这程多预留 {insight.extra-params.buffer} 分钟</b>
-      <p>近 {insight.days} 个有记录的日子，相近时长的{labels[input!.mode]}通常比计划慢。建议总缓冲 {insight.extra} 分钟，{plan.leave-(insight.extra-params.buffer)*60000<Math.max(now,input!.available)?"按这个余量，当前时间已偏紧":local(plan.leave-(insight.extra-params.buffer)*60000).slice(5,16).replace("T"," ")+" 前走"}。</p>
-      <small>按同类行程估算，路线可能不同。只调整本次预览。</small>
+      <p>近 {insight.days} 个有记录的日子，{sameRoute?"相同起终点的":"相近时长的"}{labels[input!.mode]}通常比计划慢。建议总缓冲 {insight.extra} 分钟，{plan.leave-(insight.extra-params.buffer)*60000<Math.max(now,input!.available)?"按这个余量，当前时间已偏紧":local(plan.leave-(insight.extra-params.buffer)*60000).slice(5,16).replace("T"," ")+" 前走"}。</p>
+      <small>{sameRoute?"按同向起终点和交通方式匹配，实际走法可能不同。":"按同类行程估算，路线可能不同。"}只调整本次预览。</small>
       <button onClick={()=>change({key,values:{...(edit.key===key?edit.values:{}),buffer:insight.extra}})}>试用这个时间</button>
-      {button("清除此类记录","clearSamples",{key:sampleKey})}
+      {!sameRoute&&button("清除此类记录","clearSamples",{key:sampleKey})}
     </div>}
     {snapshot&&<Live key={owner} revision={snapshot.revision} count={legs.length}/>}
     {snapshot?.checked&&<small>上次检查 {local(snapshot.checked).slice(5,10)} {time(snapshot.checked)} · 北京时间</small>}
@@ -114,6 +128,11 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       <label>有安排时发送晨报<input type="checkbox" disabled={busy} checked={snapshot.brief} onChange={e=>save("brief",{enabled:e.target.checked})}/></label>
       <label>用已走完的行程校准路程时间<input type="checkbox" disabled={busy} checked={!!snapshot.calibration} onChange={e=>save("calibration",{enabled:e.target.checked})}/></label>
       <small>开启后按当天出发和到达标记计时。只统计你确认的偏差，按交通方式、时长、工作日规则或单次分组。每组每天保留最后一次，近 30 天最多 5 天，至少 3 天才建议。关闭清空校准记录。</small>
+      {snapshot.calibration&&<>
+        <label>按常走的起终点提前提醒<input type="checkbox" disabled={busy} checked={!!snapshot.routeMemory} onChange={e=>save("routeMemory",{enabled:e.target.checked})}/></label>
+        <small>仅使用开启后你确认的行程。按约百米网格匹配同方向、同方式和相同重复规则，保存带随机盐的起终点标识，不保存轨迹。核对新路线时向私人站发送起终点。满 3 天后，晨报和复查可建议更早出发，不改原规则。关闭清空路线记录，保留普通校准。</small>
+        {snapshot.routeMemory&&<small>近 30 天 · {snapshot.routeCount} 条确认记录 · 每条路线最多 5 天</small>}
+      </>}
       {Object.entries(snapshot.insights??{}).map(([k,x])=>{
         const [mode,kind,size]=k.split(":");
         return <div className="v7-rule" key={k}>
@@ -305,6 +324,7 @@ function Transfer({leg,report:r,now}:{leg:Leg;report:NonNullable<Leg["report"]>;
   const stamp=(n:number)=>local(n).slice(0,10)===local(now).slice(0,10)?time(n):local(n).slice(5,10)+" "+time(n);
   return <>
     <p>{time(r.at)} 复核 · {r.travel} 分钟{r.leave>=ready?" · 建议 "+stamp(r.leave)+" 出发":""}</p>
+    {!!r.personal&&!r.msg&&<small>按同向行程另留 {r.personal} 分钟</small>}
     {r.msg&&<p>{r.msg}</p>}
     <label>从{ready>now?"散会时":"现在"}算起
       <select value={extra} onChange={e=>setExtra(Number(e.target.value))}>
