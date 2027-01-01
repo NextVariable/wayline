@@ -6,7 +6,7 @@ type Point={lat:number;lng:number};
 export type Input={from:Point;to:Point;start:number;travel:number;mode:"driving"|"transit"|"walking";early:number;match?:string;available:number};
 type Pref={early:number;buffer:number;preparation:number;access:number;paused?:boolean;basis?:string;at?:number;count?:number};
 type Leg=Pref&{id:string;start:number;repeat:boolean;mode:Input["mode"];linked:boolean;skip?:string;done?:string;departed?:string;changed?:boolean;
-  report?:{at:number;msg:string;travel?:number;leave?:number}};
+  report?:{start:number;ready?:number;at:number;msg:string;travel?:number;leave?:number}};
 type Snapshot={revision:number;checked?:number;legs:Leg[];prefs:Record<string,Pref>;candidates:Record<string,Pref>;learning:boolean;brief:boolean};
 const local=(n:number)=>new Date(n+28800000).toISOString();
 const time=(n:number)=>local(n).slice(11,16);
@@ -71,7 +71,7 @@ export function Watch({input,now,count,owner}:{owner:string;input?:Input;now:num
       return <div key={w.id} className="v7-rule">
         <b>{w.repeat?"工作日":local(w.start).slice(5,10)} {time(w.start)} 到场 · {labels[w.mode]}</b>
         <small>{w.changed?"日程变动，请删除后重设":w.paused?"已暂停":done?"已到达":moving?"已出发":skip?"今日跳过":"跟踪中"} · {w.linked?"核对同步安排":"固定计划"} · {desc(w)}</small>
-        {r&&<p>{time(r.at)} 复核 · {r.msg||"暂无变化"} {r.leave&&r.leave>now&&"预计 "+time(r.leave)+" 出发"}</p>}
+        {r&&!w.paused&&!done&&!moving&&!skip&&<Transfer key={r.start} leg={w} report={r} now={now}/>}
         {!w.changed&&<>{button(w.paused?"恢复":"暂停",w.paused?"resume":"pause",id)}
           {!w.paused&&!skip&&(w.repeat||local(w.start).startsWith(today))&&<>
             {!moving&&!done&&button("已出发","depart",id)}
@@ -235,4 +235,25 @@ function Live({revision,count}:{revision:number;count:number}){
     <small role="status">{notice}</small><small role="status">{status}</small>
     {lines.map((s,i)=><p key={i}>{s}</p>)}
   </div>
+}
+
+function Transfer({leg,report:r,now}:{leg:Leg;report:NonNullable<Leg["report"]>;now:number}){
+  const [extra,setExtra]=useState(0);
+  const ready=Math.max(now,r.ready||0);
+  if(!r.travel||!r.leave||!r.start)return <p>{time(r.at)} 复核 · {r.msg}</p>;
+  if(r.start<=now||now-r.at>90*60000)return <p>{time(r.at)} 的路线估算已过期，请重新查路。</p>;
+  const departure=ready+extra*60000;
+  const arrival=departure+r.travel*60000;
+  const margin=Math.floor((r.start-arrival)/60000);
+  const stamp=(n:number)=>local(n).slice(0,10)===local(now).slice(0,10)?time(n):local(n).slice(5,10)+" "+time(n);
+  return <>
+    <p>{time(r.at)} 复核 · {r.travel} 分钟{r.leave>=ready?" · 建议 "+stamp(r.leave)+" 出发":""}</p>
+    {r.msg&&<p>{r.msg}</p>}
+    <label>从{ready>now?"散会时":"现在"}算起
+      <select value={extra} onChange={e=>setExtra(Number(e.target.value))}>
+        {[0,5,10,15,30].map(n=><option key={n} value={n}>{n?"再留 "+n+" 分钟":"立即出发"}</option>)}
+      </select>
+    </label>
+    <p aria-live="polite">按上次路程试算，{stamp(arrival)} 到达 · {margin<0?"晚到 "+(-margin)+" 分钟":margin<leg.early?"比早到目标晚 "+(leg.early-margin)+" 分钟":"距开始还有 "+margin+" 分钟"}</p>
+  </>;
 }
