@@ -1,4 +1,12 @@
 const minute = 60000;
+export type RouteEvidence={days:number;extra:number};
+// A confirmed margin and a slower new quote already cover part of the observed delay.
+export function routeAllowance(history:RouteEvidence|null|undefined,buffer:number,increase=0){
+  if(!history||!Number.isInteger(history.days)||history.days<3||history.days>5||
+    !Number.isInteger(history.extra)||history.extra>30||history.extra%5!==0)return 0;
+  const remaining=history.extra-buffer-Math.max(0,increase);
+  return remaining>=5?remaining:0;
+}
 export interface Timing {
   start:number; now:number; available:number; travel:number;
   early:number; buffer:number; preparation:number; delay:number;
@@ -132,10 +140,11 @@ export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:s
 }
 
 interface TrackedTransfer {
+  history?:RouteEvidence;
   id:string; start:number; mode:string; important?:boolean; paused?:boolean; changed?:boolean;
   repeat:boolean; done?:string; departed?:string; skip?:string; notBefore?:number; stayUntil?:number;
   early:number; buffer:number; preparation:number; travel:number;
-  report?:{at:number;start:number;travel?:number;ready?:number;leave?:number;msg:string;
+  report?:{personal?:number;at:number;start:number;travel?:number;ready?:number;leave?:number;msg:string;
     alternative?:{mode:string;travel:number}};
 }
 
@@ -165,9 +174,11 @@ export function nextDecision(legs:TrackedTransfer[],now:number){
     }
     const travel=current?.travel??leg.travel;
     const ready=Math.max(now,leg.stayUntil||0,r?.start===start?r.ready??leg.notBefore??0:leg.notBefore||0);
-    const leave=current?.leave??start-(travel+leg.early+leg.buffer)*minute;
+    const allowance=current?.leave!=null?current.personal||0:routeAllowance(leg.history,leg.buffer,travel-leg.travel);
+    const leave=current?.leave??start-(travel+leg.early+leg.buffer+allowance)*minute;
     const edge=start-travel*minute;
-    const basis=current?time(current.at)+" 复核":"按原计划估算，请核对路况";
+    const basis=(current?time(current.at)+" 复核":"按原计划估算，请核对路况")+
+      (allowance?" · 同向记录多留 "+allowance+" 分钟":"");
     if(ready>edge){
       const alt=current?.alternative;
       const late=Math.ceil((ready-edge)/minute);

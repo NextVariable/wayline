@@ -1,7 +1,7 @@
 import {openVault} from './storage.js';
 import {createTravelServices} from '../upstream/server/travel-services.mjs';
 import {mapSettings} from './personal-map.js';
-import {leaveBy,signal} from '../upstream/src/lib/mobilityV7.ts';
+import {leaveBy,signal,routeAllowance} from '../upstream/src/lib/mobilityV7.ts';
 const minute=60000;
 const day=n=>new Date(n+8*3600000).toISOString().slice(0,10);
 const owner=env=>env.WAYLINE_PRIVATE_SYNC==='1'&&env.WAYLINE_MAP_OWNER?.trim().toLowerCase();
@@ -88,9 +88,13 @@ async function review(d,snapshot,now){
   }
   return null;
 }
-function view(d,cue=null){
+async function view(d,cue=null){
   const legs=d.legs.map(({scheduledEnd,ready,autoRescue,switched,id,start,goal,important,hotelIn,hotelOut,station,handoff,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,minimum,match,expires,early,buffer,access,preparation})=>
     ({notBefore:!repeat&&ready?ready:undefined,earlyExit:scheduledEnd?ready:undefined,autoRescue,switched,id,start,goal,important,hotelIn,hotelOut,station,stayUntil:handoff?handoff.at+minimum*minute:undefined,repeat,mode,report,skip,paused,done,departed,changed,elapsed,travel,minimum,linked:!!match,expires,early,buffer,access,preparation}));
+  if(d.paths.length)await Promise.all(legs.map(async (leg,i)=>{
+    const history=await routeHistory(d,d.legs[i]);
+    if(history)leg.history=history;
+  }));
   return {deadline:d.deadline?.hint,cue,ignored:d.ignored.length,reserve:d.reserve||0,revision:d.revision||0,checked:d.checked,summary:d.summary,active:legs[0]||null,legs,
     report:legs[0]?.report,skip:legs[0]?.skip,learning:!!d.learning,brief:d.brief!==false,
     routeMemory:!!d.routeSalt,routeCount:d.paths.length,calibration:!!d.calibration,insights:insights(d.samples),
@@ -155,7 +159,7 @@ async function tryRescue(d,w,service,mode,alt,available,now,late){
   }
   candidate.travel=alt.travel+candidate.access-w.access;
   const history=await routeHistory(d,{...w,...candidate});
-  const personal=Math.max(0,(history?.extra||0)-candidate.buffer);
+  const personal=routeAllowance(history,candidate.buffer);
   const plan=leaveBy({...candidate,buffer:candidate.buffer+personal,start:w.start,available,now,delay:0});
   if(!plan||candidate.travel>720||plan.leave<available||plan.prepare<=Date.now())return;
   let observed=alt.observed;
@@ -185,7 +189,7 @@ export async function configure(req,env,id,json,fail){
       d.deadline.hint.until<=now||d.deadline.hint.at>now))delete d.deadline;
     return review(d,snapshot,now);
   };
-  if(req.method==='GET')return json(view(d,await currentReview()));
+  if(req.method==='GET')return json(await view(d,await currentReview()));
   if(req.method!=='POST'||Number(req.headers.get('content-length'))>32768)return fail(400,'操作无效');
   const b=await req.json(),now=Date.now();
   if(!b||typeof b!=="object")return fail(400,"无效操作");
@@ -194,6 +198,17 @@ export async function configure(req,env,id,json,fail){
   if(b.action==='routeHistory'){
     if(!d.calibration||!d.routeSalt||!coord(b.from)||!coord(b.to)||!modes.includes(b.mode)||typeof b.repeat!=='boolean')return bad();
     return json({history:await routeHistory(d,b)??null});
+  }
+  if(b.action==='routeProfiles'){
+    // Return only aggregate evidence for the requested single-trip directions, never route keys.
+    if(!d.calibration||!d.routeSalt||!Array.isArray(b.pairs)||!b.pairs.length||b.pairs.length>maxLegs||
+      b.pairs.some(x=>!coord(x?.from)||!coord(x?.to)))return bad();
+    const profiles=await Promise.all(b.pairs.map(async ({from,to})=>{
+      const lookup=mode=>routeHistory(d,{from,to,mode,repeat:false})??null;
+      const [transit,driving]=await Promise.all([lookup('transit'),lookup('driving')]);
+      return {transit:transit??null,driving:driving??null};
+    }));
+    return json({profiles});
   }
   if(b.action==='foreground'){
     const date=day(now),legs=[];
@@ -207,7 +222,7 @@ export async function configure(req,env,id,json,fail){
       const ready=resolveReady(w,date,matches);
       if(ready===null)
         return fail(409,'日程变更或来源过期，请重新同步');
-      legs.push({id:w.id,start,mode:w.mode,from:w.from,to:w.to,
+      legs.push({id:w.id,start,mode:w.mode,from:w.from,to:w.to,history:await routeHistory(d,w),
         ready:w.handoff?Math.max(ready,w.handoff.at+w.minimum*minute):ready,
         minimum:w.minimum||0,inboundId:w.previous?d.legs.find(prev=>!prev.repeat&&prev.match===w.previous)?.id:undefined,moving:w.departed===date,travel:w.travel,...settings(w)});
     }
@@ -252,6 +267,11 @@ export async function configure(req,env,id,json,fail){
         if(leg[k]===undefined)continue;
         if(b.action!=='batch'||repeat||!Number.isSafeInteger(leg[k])||leg[k]<=0||!(k==='hotelOut'?w.previous:w.match))return bad();
         w[k]=leg[k];
+      }
+      if(b.action==='batch'&&leg.allowance!==undefined){
+        const expected=routeAllowance(await routeHistory(d,w),w.buffer);
+        if(leg.allowance!==expected||Math.max(now,w.ready)>w.start-(w.travel+w.early+w.buffer+expected)*minute)
+          return fail(409,'路线记录或剩余时间已变化，请重新核对');
       }
       if(leg.scheduledEnd!==undefined){
         if(b.action!=='batch'||repeat||!w.previous||!w.match||w.minimum||w.hotelIn||w.hotelOut||w.station||
@@ -319,7 +339,12 @@ export async function configure(req,env,id,json,fail){
     if(['stop','pause'].includes(b.action)){
       for(const next of d.legs)if(next.handoff?.id===w.id){delete next.handoff;delete next.report}
     }
-    if(b.action==='autoRescue'||b.action==='restoreMode'){
+    if(b.action==='forgetDirection'){
+      const key=await corridor(d,w);
+      if(!b.id||!key||!d.paths.some(s=>s.key===key))return bad();
+      d.paths=d.paths.filter(s=>s.key!==key);
+      for(const leg of d.legs)if(await corridor(d,leg)===key)delete leg.report;
+    }else if(b.action==='autoRescue'||b.action==='restoreMode'){
       if(!b.id||w.repeat||w.mode==='walking'||w.changed||w.start<=now||w.done===day(now)||w.departed===day(now))return bad();
       if(b.action==='autoRescue'){
         if(typeof b.enabled!=='boolean'||w.switched||(b.enabled&&w.paused))return bad();
@@ -387,7 +412,7 @@ export async function configure(req,env,id,json,fail){
   delete d.deadline;
   d.id=id;d.revision=(d.revision||0)+1;
   const cue=await currentReview();
-  await vault.save();return json(view(d,cue));
+  await vault.save();return json(await view(d,cue));
 }
 export function occurrence(w,now,skip){
   if(!w||now>=w.expires||skip===day(now))return null;
@@ -465,7 +490,7 @@ export async function pulse(req,env,json,fail){
   const enabled=w=>!w.paused&&w.done!==date&&w.departed!==date&&w.skip!==date;
   const receipt=()=>({checked:d.checked??null,revision:d.revision||0,active:d.legs.some(w=>enabled(w)&&!!occurrence(w,now,w.skip)),
     due:d.legs.some(w=>{const start=occurrence(w,now,w.skip);return enabled(w)&&start&&start-now<=(Math.max(w.travel,w.report?.travel||0)+w.early+w.buffer+w.preparation+120)*minute}),
-    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals','intent-recovery','day-draft','day-intent','protected-handoff','unified-journey','overnight','proactive-review','one-leg-rescue','journey-deadline'],tracked:d.legs.length});
+    brief:d.brief!==false,features:['day-queue','confirmed-memory','brief-control','transfer-recovery','confirmed-trip-feedback','route-aware-check','linked-day-plan','visit-goals','intent-recovery','day-draft','day-intent','protected-handoff','unified-journey','overnight','proactive-review','one-leg-rescue','journey-deadline','route-informed-plan'],tracked:d.legs.length});
   if(b.action==='receipt')return json(receipt());
   if(b.action!=='check')return fail(400,'无效操作');
   if(now-d.checked<60000)return json({...receipt(),alerts:[]});
@@ -543,8 +568,7 @@ export async function pulse(req,env,json,fail){
       const {travel,observed}=await estimate(service,w,w.mode,available,now);
 
       // Never count the same slowdown twice or weaken the confirmed safety margin.
-      const addition=(history?.extra||0)-w.buffer-Math.max(0,travel-w.travel);
-      const personal=addition>=5?addition:0;
+      const personal=routeAllowance(history,w.buffer,travel-w.travel);
       const p=leaveBy({...w,buffer:w.buffer+personal,start,now,available,travel,delay:0});
       report={...report,travel,personal,matchedDays:history?.days||0,prepare:p.prepare,leave:p.leave,arrival:p.arrival,observed,ready};
       const baseline=start-(w.travel+w.early+w.buffer)*minute;
