@@ -76,3 +76,53 @@ export function parseVisitIntent(raw:string,opening:number,end:number) {
   const target=dayStart+(hour*60+mins)*minute;
   if(target>opening&&target<end)return {kind:"moment" as const,opening,end,target};
 }
+
+type DayEvent={title:string;opening:number;end:number;canArrive:boolean;canCarry:boolean};
+type Deadline={kind:"duration"|"moment";opening:number;end:number;target:number};
+type DayRequest={prefer?:boolean;constraints:{index:number;goal:Deadline;minimum:number}[]};
+
+// Resolve event identities before interpreting times. Never apply a partial sentence.
+export function parseDayIntent(raw:string,events:DayEvent[]):DayRequest|{error:string}{
+  const clauses=raw.normalize("NFKC").trim().replace(/[。!]$/,"").split(/[,;、。\n]/).map(s=>s.trim());
+  if(!raw.trim()||raw.length>160||clauses.length>12||clauses.some(s=>!s))return {error:"请用逗号分开每个要求，每次最多 12 条。"};
+  const ordinals="一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 十六 十七".split(" ");
+  const limits=new Map<number,{moment?:Deadline;duration?:Deadline}>();
+  let prefer:boolean|undefined;
+  for(const clause of clauses){
+    const transit=/^(?:有余量就|有时间就|来得及就|尽量|优先)(?:坐|用)?(?:公共交通|公交地铁|地铁|公交)$/.test(clause);
+    if(transit||/^(?:时间优先|最快优先|怎么快怎么走)$/.test(clause)){
+      if(prefer!==undefined&&prefer!==transit)return {error:"时间和公共交通都写了优先，请选一个。"};
+      prefer=transit;continue;
+    }
+    const position=clause.match(/^第(\d{1,2}|[一二三四五六七八九十]+)场/);
+    let index=-1,rest="";
+    if(position){
+      index=/^\d+$/.test(position[1])?Number(position[1])-1:ordinals.indexOf(position[1]);
+      rest=clause.slice(position[0].length);
+    }else{
+      const matches=events.map((e,i)=>({title:e.title.normalize("NFKC").trim(),i}))
+        .filter(e=>e.title&&clause.startsWith(e.title));
+      if(matches.length!==1)return {error:"请用下方的场次编号指明日程，例如“第二场至少待20分钟”。"};
+      index=matches[0].i;rest=clause.slice(matches[0].title.length);
+    }
+    const event=events[index];
+    if(!event||index>=17)return {error:"没有找到这个场次，请核对下方顺序。"};
+    if(!index)return {error:"第一场的起点和到场目标请在首程提醒中设置。"};
+    if(!event.canArrive)return {error:"第"+(index+1)+"场缺少可核实的现场转场，请先核对地点或订单。"};
+    const goal=parseVisitIntent(rest.trim(),event.opening,event.end);
+    if(!goal)return {error:"第"+(index+1)+"场请写活动时段内的明确时间，或短于全场的参与时长。"};
+    const entry=limits.get(index)??{};
+    if(entry[goal.kind]&&entry[goal.kind]?.target!==goal.target)return {error:"第"+(index+1)+"场有两个不同的同类要求，请保留一个。"};
+    entry[goal.kind]=goal;limits.set(index,entry);
+  }
+  const constraints:DayRequest["constraints"]=[];
+  for(const [index,{duration,moment}] of limits){
+    const goal=moment&&(!duration||moment.target<=duration.target)?moment:duration!;
+    const minimum=duration?(duration.end-duration.target)/minute:0;
+    if(minimum>180)return {error:"连续转场最多保护 180 分钟的停留，请缩短时长或单独设置。"};
+    if(minimum&&index<events.length-1&&!events[index].canCarry)
+      return {error:"第"+(index+1)+"场之后的转场无法核实，不能保证停留时长，请单独安排。"};
+    constraints.push({index,goal,minimum});
+  }
+  return {prefer,constraints:constraints.sort((a,b)=>a.index-b.index)};
+}
